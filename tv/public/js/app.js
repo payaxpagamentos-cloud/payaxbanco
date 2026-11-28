@@ -259,11 +259,12 @@ async function telaHome() {
   const temSerie = home.fileiras.some((f) => f.tipo !== 'canais' && f.itens?.some((x) => x.tipo === 'serie'));
   const verTema = (tema) => ir(tema === 'todos' ? '#/canais' : `#/canais?tema=${tema}`);
 
-  // 1. A vitrine. Destaque escolhido pela curadoria no painel tem prioridade; sem nenhum, a
-  //    vitrine é dos próprios canais (ver inicio-tv.js).
-  const vitrine = home.destaques?.length
-    ? heroEl(home.destaques)
-    : vitrineDeCanais(canais, { aoAssistir: tocarCanal, aoVerTema: verTema, registrarParada: (parar) => { pararTela = parar; } });
+  // 1. A vitrine dos canais e dos programas deles (ver inicio-tv.js). Ela vale SEMPRE que há
+  //    canal. A primeira versão dava prioridade aos "destaques do topo" do painel — e o servidor
+  //    do cliente tinha os destaques de demonstração da instalação cadastrados: a tela nova
+  //    subiu com o destaque velho em cima. Os destaques do painel só entram quando não há canal.
+  const vitrineNova = vitrineDeCanais(canais, { aoAssistir: tocarCanal, aoVerTema: verTema, registrarParada: (parar) => { pararTela = parar; } });
+  const vitrine = vitrineNova ?? (home.destaques?.length ? heroEl(home.destaques) : null);
   if (vitrine) partes.push(vitrine);
 
   // 2. As categorias. "Filmes" e "Séries" levam ao catálogo quando ele existe; enquanto não
@@ -320,7 +321,7 @@ async function telaHome() {
   partes.push(rodape());
   // A home nova tem a vitrine DENTRO da página (não mais colada no topo, por baixo da barra):
   // a classe dá o recuo da barra e avisa o resto do estilo.
-  conteudo.classList.toggle('home-tv', !home.destaques?.length);
+  conteudo.classList.toggle('home-tv', Boolean(vitrineNova));
   limpar(conteudo, partes);
 }
 

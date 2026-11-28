@@ -822,6 +822,9 @@ async function telaHome(c) {
     botao('Nova fileira', 'vazio', async () => { if (await formFileira()) ir('home'); }),
     botao('Novo destaque', 'primario', async () => { if (await formDestaque()) ir('home'); }, 'mais')),
   el('h2', {}, 'Destaques do topo'),
+  el('p', { class: 'mini apagado', style: 'margin:0 0 10px;max-width:70ch' },
+    'Enquanto houver canais ao vivo, o topo da tela inicial é a vitrine dos programas dos canais (mais abaixo, em "Fotos dos programas da vitrine"). '
+    + 'Estes destaques só aparecem numa operação sem nenhum canal.'),
   tabela(['Ordem', 'O que mostra', 'Chamada', 'Situação', '>Ações'], destaques.map((d) => el('tr', {},
     td(d.ordem),
     td(d.titulo_nome ? el('span', {}, el('strong', {}, d.titulo_nome), el('div', { class: 'mini apagado' }, 'título do catálogo'))
