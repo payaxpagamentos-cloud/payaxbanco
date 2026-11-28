@@ -1352,8 +1352,8 @@ img.suave.pronta{ opacity: 1; }
 .canal-atalho.todos .quadro{ background: linear-gradient(140deg, #E50914, #6f0911); box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 10px 20px -14px #E50914; }
 .canal-atalho.todos .quadro::after{ display: none; }
 
-/* Página de um tema: a lista de canais vem logo abaixo da vitrine (sem o recuo da barra do topo). */
-.home-tv .secao.apos-vitrine{ padding-top: clamp(18px, 2.2vw, 32px); }
+/* Tela de canais: a lista vem logo abaixo dos botões das categorias (sem o recuo da barra do topo). */
+.secao.sem-topo{ padding-top: clamp(16px, 2vw, 28px); }
 
 /* O bloco branco dos logos escuros só aparece quando o logo chega: vazio, parecia defeito. */
 .canal-atalho .quadro.logo.logo-escuro:not(.pronta), .vitrine-logo .quadro.logo.logo-escuro:not(.pronta){ background: linear-gradient(160deg, #1d1d26, #101016) !important; }

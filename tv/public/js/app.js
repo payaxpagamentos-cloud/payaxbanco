@@ -396,21 +396,18 @@ async function telaCanais(params) {
   // A faixa de categorias da home traz o tema no endereço (#/canais?tema=esportes).
   let filtro = temas.includes(params?.get('tema')) ? params.get('tema') : 'todas';
   const corpo = el('div', { class: 'coluna', style: 'gap:26px' });
-  const pilulas = el('div', { class: 'pilulas-tema' });
 
   const grade = (lista) => el('div', { class: 'grade', style: 'grid-template-columns:repeat(auto-fill,minmax(300px,1fr))' },
     lista.map((c) => canalCartao(c, { aoAbrir: tocarCanal })));
 
-  const pintar = () => {
-    limpar(pilulas, ['todas', ...temas].map((c) => {
-      const quantos = c === 'todas' ? canais.length : canais.filter((x) => x.categoria === c).length;
-      return el('button', {
-        class: `btn pequeno${filtro === c ? ' primario' : ' vazio'}`,
-        // Trocar de tema redesenha a tela: a vitrine de cima é a do tema escolhido.
-        onclick: () => ir(c === 'todas' ? '#/canais' : `#/canais?tema=${c}`),
-      }, c === 'todas' ? 'Todos' : CATEGORIAS_CANAL[c] ?? c, el('span', { class: 'conta' }, quantos));
-    }));
+  // Os botões coloridos das categorias, os mesmos da tela inicial: dentro de uma categoria aparecem
+  // as OUTRAS (em Esportes: Filmes, Séries, Notícias…), para a pessoa passar de uma para outra sem
+  // voltar ao início. (Antes eram pílulas cinzas de filtro, com título e botão do guia em cima.)
+  const ordem = (c) => (ORDEM_DOS_TEMAS.includes(c) ? ORDEM_DOS_TEMAS.indexOf(c) : 99);
+  const faixa = faixaDeTemas(temas.filter((c) => c !== filtro).sort((a, b) => ordem(a) - ordem(b))
+    .map((chave) => ({ chave, rotulo: CATEGORIAS_CANAL[chave] ?? chave, aoAbrir: () => ir(`#/canais?tema=${chave}`) })));
 
+  const pintar = () => {
     const mostrar = filtro === 'todas' ? temas : [filtro];
     const secoes = mostrar.map((tema) => {
       const doTema = canais.filter((c) => c.categoria === tema);
@@ -435,11 +432,13 @@ async function telaCanais(params) {
     registrarParada: (parar) => paradas.push(parar),
   });
   conteudo.classList.toggle('home-tv', Boolean(vitrine));
-  limpar(conteudo, vitrine, el('div', { class: `secao${vitrine ? ' apos-vitrine' : ''}` },
+  // Na página de uma categoria: vitrine, botões das outras categorias e os canais. Em "todos os
+  // canais" (o "Canais ao vivo" do menu): título, guia, botões de todas as categorias e os canais.
+  const cabeca = vitrine ? null : el('div', { class: 'secao' },
     el('div', { class: 'linha entre' },
       el('h1', {}, 'Canais ao vivo'),
-      el('button', { class: 'btn pequeno', onclick: () => ir('#/guia') }, icone('tv'), 'Guia de programação')),
-    pilulas, corpo));
+      el('button', { class: 'btn pequeno', onclick: () => ir('#/guia') }, icone('tv'), 'Guia de programação')));
+  limpar(conteudo, vitrine, cabeca, faixa, el('div', { class: 'secao sem-topo' }, corpo));
   // O "no ar agora" muda sozinho: recarrega de 2 em 2 minutos.
   paradas.push(repetir(async () => {
     const r = await api.get('/tv/canais');

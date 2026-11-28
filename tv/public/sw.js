@@ -13,7 +13,7 @@
  * Ao publicar uma versão nova do app, mude VERSAO: o navegador troca tudo na próxima abertura.
  */
 
-const VERSAO = 'v21';
+const VERSAO = 'v22';
 const CASCA = `playtechvip-casca-${VERSAO}`;
 // O cache das artes NÃO leva a versão no nome. Levava, e cada atualização do app jogava fora
 // todas as imagens guardadas: o assinante baixava de novo fotos e logos que não tinham mudado.
