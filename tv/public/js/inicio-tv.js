@@ -85,6 +85,10 @@ const FOTOS_DO_TEMA = {
   filmes: [
     { arquivo: 'filmes-cinema.jpg', credito: 'Foto: Sam Howzit · CC BY 2.0' },
   ],
+  noticias: [
+    { arquivo: 'noticias-terra.jpg', credito: null },
+    { arquivo: 'noticias-terra-2.jpg', credito: null },
+  ],
 };
 const vezDoTema = {};
 function fotoDoTema(tema, qual = null) {
