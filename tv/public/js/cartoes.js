@@ -128,7 +128,7 @@ export function cartaz(item, { retrato = false, posicao = null, aoAbrir, aoTocar
 
 /** Cartão do canal ao vivo, com o que está no ar agora. */
 export function canalCartao(canal, { aoAbrir } = {}) {
-  const logo = arte(canal.logo);
+  const logo = arte(canal.logo, 160);
   // Logo escuro sobre o fundo preto da tela some. A claridade vem medida do servidor; abaixo de
   // 0,4 o quadro ganha fundo claro. Sem medida, fica o fundo de sempre.
   const escuro = typeof canal.logo_luz === 'number' && canal.logo_luz < 0.4;

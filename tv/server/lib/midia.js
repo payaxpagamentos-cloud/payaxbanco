@@ -206,6 +206,8 @@ function excluir(db, id) {
   if (usos(db, m.id) > 0) throw new ErroNegocio('Este arquivo está em uso. Troque-o no conteúdo antes de apagar.', 409);
   db.prepare('DELETE FROM midias WHERE id = ?').run(m.id);
   fs.rmSync(caminho(m), { force: true });
+  // As versões menores da imagem vão junto (lib/miniaturas.js; pedido aqui para não fechar um círculo de require).
+  if (m.tipo === 'imagem') require('./miniaturas').apagar(m.id);
   return m;
 }
 

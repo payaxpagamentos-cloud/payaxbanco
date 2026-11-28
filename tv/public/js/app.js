@@ -459,7 +459,7 @@ async function telaGuia(diaPedido) {
   const linhas = canais.map((c) => el('div', { class: 'guia-linha' },
     (() => {
       const b = el('button', { class: 'guia-canal' },
-        el('div', { class: 'logo' }, arte(c.logo) ? el('img', { src: arte(c.logo), alt: '', loading: 'lazy' }) : String(c.numero)),
+        el('div', { class: 'logo' }, arte(c.logo) ? el('img', { src: arte(c.logo, 160), alt: '', loading: 'lazy' }) : String(c.numero)),
         el('div', { class: 'meio' }, el('strong', { class: 'cortar' }, c.nome), el('div', { class: 'mini apagado' }, `canal ${c.numero}`)));
       b.addEventListener('click', () => tocarCanal(c));
       return b;

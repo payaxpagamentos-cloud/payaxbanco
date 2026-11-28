@@ -122,4 +122,10 @@ export const api = {
 };
 
 /** Endereço de uma arte (capa, banner, logo) pelo id do arquivo. */
-export const arte = (id) => (id ? `${BASE}/api/arte/${id}` : null);
+/**
+ * Endereço de uma imagem do acervo. Com `largura`, o servidor entrega a versão menor (160, 320,
+ * 480, 960 ou 1280 px) em vez do arquivo original — a foto de um programa cai de ~280 KB para
+ * ~60 KB. Use sempre a mesma largura para o mesmo lugar da tela: é o que deixa o navegador
+ * aproveitar o que já baixou.
+ */
+export const arte = (id, largura = null) => (id ? `${BASE}/api/arte/${id}${largura ? `?l=${largura}` : ''}` : null);

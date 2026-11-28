@@ -4,7 +4,8 @@
  *
  * Regras:
  *  - API (`/api/…`): sempre rede. Token, catálogo e reprodução nunca saem do cache.
- *  - Artes (capas e logos): mostra a guardada na hora e atualiza por trás.
+ *  - Artes (capas, fotos e logos): a guardada, sem ir à rede. Cada imagem tem um número só
+ *    dela e nunca muda (trocar a foto gera outro número), então a guardada é sempre a certa.
  *  - Páginas: tenta a rede e, sem rede, abre a última versão guardada.
  *  - Arquivos do app (css, js, fontes, ícones): guardados na instalação.
  *  - Vídeo nunca é guardado (são arquivos grandes e com link assinado de curta validade).
@@ -12,10 +13,13 @@
  * Ao publicar uma versão nova do app, mude VERSAO: o navegador troca tudo na próxima abertura.
  */
 
-const VERSAO = 'v20';
+const VERSAO = 'v21';
 const CASCA = `playtechvip-casca-${VERSAO}`;
-const ARTES = `playtechvip-artes-${VERSAO}`;
-const ARTES_MAX = 150;
+// O cache das artes NÃO leva a versão no nome. Levava, e cada atualização do app jogava fora
+// todas as imagens guardadas: o assinante baixava de novo fotos e logos que não tinham mudado.
+const ARTES = 'playtechvip-artes-fixo-1';
+// A tela inicial sozinha tem 116 logos e dezenas de fotos; com 150 o cache vivia se esvaziando.
+const ARTES_MAX = 600;
 
 const BASE = new URL('./', self.location).pathname;
 const arquivo = (caminho) => new URL(caminho, self.location).pathname;
@@ -76,16 +80,19 @@ self.addEventListener('fetch', (evento) => {
   const caminho = url.pathname;
   const api = caminho.startsWith(`${BASE}api/`);
 
-  // Artes: responde do cache e busca a versão nova por trás.
+  // Artes: a guardada, e só vai à rede quando não tem. (Antes ia à rede SEMPRE, "para atualizar
+  // por trás": a cada visita o celular baixava de novo todas as imagens que já tinha, disputando
+  // a rede com as que faltavam. Como a imagem de um número nunca muda, não há o que atualizar.)
   if (api && caminho.startsWith(`${BASE}api/arte/`)) {
     evento.respondWith((async () => {
       const cache = await caches.open(ARTES);
       const guardada = await cache.match(req);
-      const rede = fetch(req).then((r) => {
-        if (r.ok) cache.put(req, r.clone()).then(() => aparar(ARTES, ARTES_MAX));
-        return r;
-      }).catch(() => guardada);
-      return guardada ?? rede;
+      if (guardada) return guardada;
+      const resposta = await fetch(req);
+      // Só guarda resposta inteira e DEFINITIVA: 206 é pedaço de arquivo, e a resposta sem
+      // "immutable" é o original entregue enquanto o servidor ainda prepara a versão menor.
+      if (resposta.status === 200 && /immutable/.test(resposta.headers.get('cache-control') ?? '')) cache.put(req, resposta.clone()).then(() => aparar(ARTES, ARTES_MAX)).catch(() => {});
+      return resposta;
     })());
     return;
   }

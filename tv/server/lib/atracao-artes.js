@@ -198,6 +198,8 @@ function buscarQueFaltam(db, { por = null } = {}) {
         semFoto.push(a.nome);
       }
     }
+    // As versões menores das fotos novas ficam prontas antes de alguém pedir.
+    if (achadas) require('./miniaturas').adiantar(db);
     return { ligado: true, achadas, sem_foto: semFoto };
   })().finally(() => { buscando = null; });
   return buscando;

@@ -111,6 +111,8 @@ function imagemSuave(endereco, classe = '', extras = {}) {
   // Já estava guardada no navegador: o "load" pode ter passado antes de alguém escutar.
   if (img.complete && img.naturalWidth) queueMicrotask(pronta);
   else img.addEventListener('load', pronta, { once: true });
+  // Não veio (sem rede, arquivo apagado): a moldura para de piscar à espera e fica o fundo.
+  img.addEventListener('error', () => img.parentElement?.classList.add('pronta'), { once: true });
   return img;
 }
 
@@ -141,7 +143,7 @@ export function temasComCanal(canais) {
  * virava um quadrado roxo que ninguém associa ao canal. A cor agora é só o filete.)
  */
 function quadroDoLogo(canal, classe) {
-  const logo = arte(canal.logo);
+  const logo = arte(canal.logo, LOGO_DE_ATALHO);
   if (logo) {
     // Logo escuro sumiria no preto: ganha fundo claro.
     const escuro = typeof canal.logo_luz === 'number' && canal.logo_luz < 0.4;
@@ -161,14 +163,20 @@ function escalaDoNome(nome) {
 }
 
 /** A foto de uma atração deste canal (endereço da imagem), ou null quando ela não tem foto. */
-const fotoDaAtracao = (canal, programa) => arte(canal.atracoes_arte?.[programa]);
+const fotoDaAtracao = (canal, programa, largura = FOTO_GRANDE) => arte(canal.atracoes_arte?.[programa], largura);
+// As larguras pedidas ao servidor. A foto grande da vitrine: 960 no celular, 1280 nas telas largas.
+// (Decidido uma vez, ao abrir: girar o aparelho não troca a versão, para não baixar a mesma foto duas vezes.)
+const FOTO_GRANDE = window.innerWidth <= 760 ? 960 : 1280;
+const FOTO_DE_CARTAZ = 480;
+const LOGO_DE_ATALHO = 320;
+const LOGO_PEQUENO = 160;
 
 /**
  * O cartaz de um programa: a foto (inteira, no formato deitado em que ela vem) com o nome e o
  * canal embaixo. Sem foto, o mesmo cartão com o nome no lugar da imagem.
  */
 function cartazDoPrograma({ canal, programa }, { aoAssistir, aoParar, classe = '' } = {}) {
-  const foto = fotoDaAtracao(canal, programa);
+  const foto = fotoDaAtracao(canal, programa, FOTO_DE_CARTAZ);
   const imagem = foto ? el('img', { src: foto, alt: '', loading: 'lazy' }) : null;
   // Algumas atrações só têm cartaz em pé. Cortado para caber no formato deitado ele perderia
   // as cabeças; então aparece inteiro, centralizado, com o fundo escuro dos lados.
@@ -281,7 +289,7 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
   if (!quadros.length) return null;
   // As imagens de cada quadro: a foto do programa e o logo do canal; nos temas, as fotos de fundo.
   const imagensDoQuadro = (q) => (q.tipo === 'programa'
-    ? [fotoDaAtracao(q.canal, q.programa), arte(q.canal.logo)]
+    ? [fotoDaAtracao(q.canal, q.programa), arte(q.canal.logo, LOGO_PEQUENO)]
     : (FOTOS_DO_TEMA[q.tema] ?? []).map((f) => new URL(`../img/temas/${f.arquivo}`, import.meta.url).href));
   // A do primeiro quadro já; as outras um instante depois, para não disputarem a rede com ela.
   adiantar(imagensDoQuadro(quadros[0]));
@@ -344,7 +352,7 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
     caixa.classList.toggle('com-fundo', Boolean(v.fundo));
     // No quadro de programa, embaixo do título vai o canal: o logo dele (quando há), o nome e o número.
     const linhaDoCanal = v.canal ? el('div', { class: 'vitrine-canal' },
-      arte(v.canal.logo) ? el('span', { class: `logo${typeof v.canal.logo_luz === 'number' && v.canal.logo_luz < 0.4 ? ' logo-escuro' : ''}` }, imagemSuave(arte(v.canal.logo))) : null,
+      arte(v.canal.logo) ? el('span', { class: `logo${typeof v.canal.logo_luz === 'number' && v.canal.logo_luz < 0.4 ? ' logo-escuro' : ''}` }, imagemSuave(arte(v.canal.logo, LOGO_PEQUENO))) : null,
       el('strong', {}, v.canal.nome), el('span', {}, `Canal ${v.canal.numero}`)) : null;
     const direita = v.foto
       // A foto inteira, na proporção em que veio: nada é cortado, só a borda esquerda esmaece.
