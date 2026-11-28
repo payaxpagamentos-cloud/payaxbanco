@@ -80,12 +80,11 @@ export function temasComCanal(canais) {
 }
 
 /**
- * O quadro de um canal: o logo, quando há; sem logo, um bloco na cor do tema com o nome do canal
- * escrito grande e o número ao fundo, em marca d'água.
+ * O quadro de um canal: o logo, quando há; sem logo, o nome do canal escrito grande no mesmo
+ * bloco escuro dos outros, com o número ao fundo e um filete na cor do tema.
  *
- * Só 15 dos 116 canais têm logo oficial. Com um quadradinho cinza no lugar dos outros 101, a
- * tela inteira pareceria inacabada; o bloco colorido faz o canal sem logo parecer tão "pronto"
- * quanto os outros (é como os apps aparecem na tela inicial de uma TV: cada um com a sua cor).
+ * (A primeira versão pintava o bloco inteiro na cor do tema. Ficou carregado: canal de série
+ * virava um quadrado roxo que ninguém associa ao canal. A cor agora é só o filete.)
  */
 function quadroDoLogo(canal, classe) {
   const logo = arte(canal.logo);
@@ -95,10 +94,7 @@ function quadroDoLogo(canal, classe) {
     return el('span', { class: `${classe} logo${escuro ? ' logo-escuro' : ''}` }, el('img', { src: logo, alt: canal.nome, loading: 'lazy' }));
   }
   const nome = String(canal.nome ?? '').trim();
-  // Canais do mesmo tema ficam com tons vizinhos, não idênticos: uma fileira de vinte blocos
-  // exatamente iguais não se lê.
-  const giro = ((Number(canal.id) * 37) % 5 - 2) * 8;
-  return el('span', { class: `${classe} letreiro`, style: `${estiloDaCor(canal.categoria, giro)};--t:${escalaDoNome(nome)}` },
+  return el('span', { class: `${classe} letreiro`, style: `${estiloDaCor(canal.categoria)};--t:${escalaDoNome(nome)}` },
     el('span', { class: 'letreiro-num', 'aria-hidden': 'true' }, canal.numero),
     // O hífen comum deixaria "Five-0" quebrar no meio; o hífen que não quebra mantém junto.
     el('span', { class: 'letreiro-nome' }, nome.replace(/-/g, '\u2011')));
@@ -114,15 +110,43 @@ function escalaDoNome(nome) {
 const fotoDaAtracao = (canal, programa) => arte(canal.atracoes_arte?.[programa]);
 
 /**
- * O cartaz de um programa: o nome e, embaixo, o canal em que ele passa. Com foto, ela é o fundo
- * (escurecida embaixo, para o nome continuar legível); sem foto, o fundo é a cor do tema.
+ * O cartaz de um programa: a foto (inteira, no formato deitado em que ela vem) com o nome e o
+ * canal embaixo. Sem foto, o mesmo cartão com o nome no lugar da imagem.
  */
-function cartazDoPrograma({ canal, programa }, n) {
+function cartazDoPrograma({ canal, programa }, { aoAssistir, aoParar, classe = '' } = {}) {
   const foto = fotoDaAtracao(canal, programa);
-  const fundo = foto ? `;background-image:linear-gradient(0deg, rgba(8,8,12,.92) 0%, rgba(8,8,12,.35) 48%, rgba(8,8,12,0) 75%), url("${foto}")` : '';
-  return el('span', { class: `quadro letreiro programa${foto ? ' com-foto' : ''}`, style: `${estiloDaCor(canal.categoria, (n % 3 - 1) * 14)};--t:${escalaDoNome(programa)}${fundo}` },
-    el('span', { class: 'letreiro-nome' }, programa.replace(/-/g, '\u2011')),
-    el('span', { class: 'letreiro-canal' }, canal.nome));
+  const imagem = foto ? el('img', { src: foto, alt: '', loading: 'lazy' }) : null;
+  // Algumas atrações só têm cartaz em pé. Cortado para caber no formato deitado ele perderia
+  // as cabeças; então aparece inteiro, centralizado, com o fundo escuro dos lados.
+  imagem?.addEventListener('load', () => { if (imagem.naturalHeight > imagem.naturalWidth) imagem.classList.add('em-pe'); });
+  const b = el('button', { class: `cartaz-programa${classe ? ` ${classe}` : ''}`, title: `${programa} · ${canal.nome}`, 'aria-label': `${programa}, no canal ${canal.nome}` },
+    el('span', { class: `foto${foto ? '' : ' sem-foto'}` }, imagem ?? el('span', {}, programa.replace(/-/g, '\u2011'))),
+    el('strong', { class: 'cortar' }, programa),
+    el('small', { class: 'cortar' }, canal.nome));
+  b.addEventListener('click', () => aoAssistir?.(canal));
+  aoParar?.(b, canal);
+  return b;
+}
+
+/**
+ * A fileira "Em cartaz nos canais": um cartaz por programa que tem foto, misturando os canais
+ * (um de cada, depois o segundo de cada…) para não virar quatro seguidos do mesmo.
+ */
+export function cartazesEmCartaz(canais, acoes) {
+  const listas = canais.filter((c) => !c.bloqueado && c.atracoes?.length)
+    .sort((x, y) => (y.categoria === 'series') - (x.categoria === 'series'))
+    .map((c) => c.atracoes.filter((p) => fotoDaAtracao(c, p)).map((programa) => ({ canal: c, programa })));
+  const itens = [];
+  const vistos = new Set();
+  for (let k = 0; itens.length < 36 && listas.some((l) => l[k]); k += 1) {
+    for (const l of listas) {
+      const item = l[k];
+      if (!item || vistos.has(item.programa.toLowerCase())) continue;
+      vistos.add(item.programa.toLowerCase());
+      itens.push(item);
+    }
+  }
+  return itens.map((item) => cartazDoPrograma(item, acoes));
 }
 
 const emFrase = (nomes) => (nomes.length < 2 ? nomes.join('') : `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}`);
@@ -181,18 +205,16 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
     if (q.tipo === 'programa') {
       const c = q.canal;
       const outros = c.atracoes.filter((p) => p !== q.programa);
-      // Ao lado: o canal em destaque e mais quatro cartazes — os outros programas dele primeiro,
-      // depois os de canais do mesmo tema, depois os do resto.
+      // Sem foto, o lado direito mostra outros quatro cartazes — os do mesmo canal primeiro,
+      // depois os de canais do mesmo tema. Com foto, o lado direito é a foto, inteira.
       const vizinhos = todosOsProgramas.filter((x) => !(x.canal.id === c.id && x.programa === q.programa))
         .sort((x, y) => (y.canal.id === c.id) - (x.canal.id === c.id) || (y.canal.categoria === c.categoria) - (x.canal.categoria === c.categoria))
         .slice(0, 4);
-      // Com foto, ela toma a vitrine inteira e os outros cartazes viram uma fileira pequena embaixo
-      // (o quadro grande do canal sai: o nome dele já está no título).
-      const foto = fotoDaAtracao(c, q.programa);
       return {
-        foto,
-        selo: [nomeDoTema(c.categoria), `Canal ${c.numero}`],
-        titulo: [q.programa, c.nome],
+        canal: c,
+        foto: fotoDaAtracao(c, q.programa),
+        selo: [nomeDoTema(c.categoria)],
+        titulo: [q.programa],
         comprido: q.programa.length > 22,
         // Havendo grade, diz o que o canal está passando agora; sem grade, não promete horário.
         apoio: c.agora?.titulo ? `No ar agora: ${c.agora.titulo}${c.agora.fim ? ` · até ${hora(c.agora.fim)}` : ''}.`
@@ -200,7 +222,7 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
         tocar: c,
         // O botão diz o nome do canal: ele abre o canal, que pode estar passando outra atração.
         rotuloTocar: c.nome.length <= 18 ? `Assistir ${c.nome}` : 'Assistir o canal',
-        mosaico: foto ? vizinhos : [{ canal: c }, ...vizinhos],
+        cartazes: vizinhos,
       };
     }
     const [linha1, linha2, apoio] = CHAMADAS[q.tema] ?? CHAMADAS.todos;
@@ -225,29 +247,36 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
     assistir.addEventListener('click', () => aoAssistir(v.tocar));
 
     caixa.setAttribute('style', estiloDaCor(q.tema));
+    caixa.classList.toggle('programa', q.tipo === 'programa');
     caixa.classList.toggle('com-foto', Boolean(v.foto));
+    // No quadro de programa, embaixo do título vai o canal: o logo dele (quando há), o nome e o número.
+    const linhaDoCanal = v.canal ? el('div', { class: 'vitrine-canal' },
+      arte(v.canal.logo) ? el('span', { class: `logo${typeof v.canal.logo_luz === 'number' && v.canal.logo_luz < 0.4 ? ' logo-escuro' : ''}` }, el('img', { src: arte(v.canal.logo), alt: '' })) : null,
+      el('strong', {}, v.canal.nome), el('span', {}, `Canal ${v.canal.numero}`)) : null;
+    const direita = v.foto
+      // A foto inteira, na proporção em que veio: nada é cortado, só a borda esquerda esmaece.
+      ? el('div', { class: 'vitrine-imagem' }, el('img', { src: v.foto, alt: '' }))
+      : v.cartazes
+        ? el('div', { class: 'vitrine-cartazes' }, v.cartazes.map((item) => cartazDoPrograma(item, { aoAssistir })))
+        : el('div', { class: `vitrine-logos n${v.mosaico.length}` }, v.mosaico.map((item, n) => {
+          const b = el('button', { class: 'vitrine-logo', style: `--n:${n}`, title: item.canal.nome, 'aria-label': `Assistir ${item.canal.nome}` }, quadroDoLogo(item.canal, 'quadro'));
+          b.addEventListener('click', () => aoAssistir(item.canal));
+          return b;
+        }));
     limpar(caixa,
-      el('div', { class: 'vitrine-fundo', 'aria-hidden': 'true' },
-        // A foto do programa, com um véu escuro do lado do texto.
-        v.foto ? [el('img', { class: 'vitrine-foto', src: v.foto, alt: '' }), el('div', { class: 'vitrine-veu' })] : null),
+      el('div', { class: 'vitrine-fundo', 'aria-hidden': 'true' }),
       el('div', { class: 'vitrine-texto' },
         el('div', { class: 'vitrine-selo' },
           el('span', { class: 'ponto-vivo' }), 'AO VIVO',
           v.selo.filter(Boolean).map((t) => [el('span', { class: 'sep' }, '·'), t])),
-        el('h1', { class: v.comprido ? 'comprido' : '' }, v.titulo[0], ' ', el('em', {}, v.titulo[1])),
+        el('h1', { class: v.comprido ? 'comprido' : '' }, v.titulo[0], v.titulo[1] ? [' ', el('em', {}, v.titulo[1])] : null),
+        linhaDoCanal,
         el('p', { class: 'vitrine-apoio' }, v.apoio),
         el('div', { class: 'linha', style: 'gap:10px;flex-wrap:wrap' },
           assistir,
           el('button', { class: 'btn grande vitrine-mais', onclick: () => aoVerTema(q.tema) },
             q.tema === 'todos' ? 'Ver todos os canais' : `Ver ${nomeDoTema(q.tema)}`))),
-      el('div', { class: `vitrine-logos n${v.mosaico.length}` }, v.mosaico.map((item, n) => {
-        const b = el('button', {
-          class: 'vitrine-logo', style: `--n:${n}`, title: item.canal.nome,
-          'aria-label': item.programa ? `${item.programa}, no canal ${item.canal.nome}` : `Assistir ${item.canal.nome}`,
-        }, item.programa ? cartazDoPrograma(item, n) : quadroDoLogo(item.canal, 'quadro'));
-        b.addEventListener('click', () => aoAssistir(item.canal));
-        return b;
-      })),
+      direita,
       quadros.length > 1 ? pontos : null);
 
     // Os pontinhos são para o dedo e o mouse. Não são botões de propósito: na TV, o foco do
@@ -275,7 +304,7 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
       if (ponteiro || document.hidden) return;
       const foco = document.activeElement;
       const dentro = caixa.contains(foco);
-      if (dentro && !foco.closest('.vitrine-texto')) return;
+      if (dentro && !foco.closest('.vitrine-texto')) return; // escolhendo um canal ou cartaz: espera
       const qual = dentro ? [...caixa.querySelectorAll('.vitrine-texto button')].indexOf(foco) : -1;
       i = (i + 1) % quadros.length;
       pintar();

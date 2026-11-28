@@ -7,7 +7,7 @@ import { telaPerfis } from './perfis.js';
 import { telaTitulo, modalTitulo } from './titulo.js';
 import { telaConta } from './conta.js';
 import { cartaz, canalCartao, fileira, grade, vazio, fecharPrevia, avisarIntencao } from './cartoes.js';
-import { vitrineDeCanais, faixaDeTemas, canalAtalho, temasComCanal, atalhoVerTodos, tituloDoTema } from './inicio-tv.js';
+import { vitrineDeCanais, faixaDeTemas, canalAtalho, temasComCanal, atalhoVerTodos, tituloDoTema, cartazesEmCartaz } from './inicio-tv.js';
 import { tocar } from './player.js';
 import { ehTV, ligarControle, focarPrimeiro } from './tv.js';
 import { registrarServiceWorker, botaoInstalar, convidarUmaVez } from './instalar.js';
@@ -285,6 +285,9 @@ async function telaHome() {
     const atalhos = canais.slice(0, MOSTRAR).map((c) => canalAtalho(c, { aoAbrir: tocarCanal, aoParar: avisarIntencao }));
     if (canais.length > MOSTRAR) atalhos.push(atalhoVerTodos(canais.length - MOSTRAR, () => ir('#/canais')));
     partes.push(fileira('Canais ao vivo', atalhos, { atalhos: true, verTudo: () => ir('#/canais') }));
+    // Os programas dos canais que têm foto, um cartaz para cada: é a prateleira "em cartaz".
+    const emCartaz = cartazesEmCartaz(canais, { aoAssistir: tocarCanal, aoParar: avisarIntencao });
+    if (emCartaz.length >= 3) partes.push(fileira('Em cartaz nos canais', emCartaz, { classe: 'em-cartaz' }));
   }
 
   // 4. As prateleiras de sempre.

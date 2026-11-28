@@ -187,8 +187,8 @@ export function avisarIntencao(botao, canal) {
 }
 
 /** Fileira com rolagem lateral e setas nas pontas. */
-export function fileira(nome, itens, { larga = false, cartazes = false, atalhos = false, verTudo = null } = {}) {
-  const trilha = el('div', { class: `trilha${larga ? ' larga' : ''}${cartazes ? ' cartazes' : ''}${atalhos ? ' atalhos' : ''}` }, itens);
+export function fileira(nome, itens, { larga = false, cartazes = false, atalhos = false, classe = '', verTudo = null } = {}) {
+  const trilha = el('div', { class: `trilha${larga ? ' larga' : ''}${cartazes ? ' cartazes' : ''}${atalhos ? ' atalhos' : ''}${classe ? ` ${classe}` : ''}` }, itens);
   const rolar = (dir) => trilha.scrollBy({ left: dir * Math.max(260, trilha.clientWidth * 0.88), behavior: 'smooth' });
   return el('section', { class: 'fileira' },
     el('header', {},
