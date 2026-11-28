@@ -589,7 +589,7 @@ video::cue{ background: rgba(0,0,0,.6); color: #fff; font-family: inherit; }
   .topo{ gap: 10px; padding: 0 14px; background: transparent; }
   .topo::before{ background: linear-gradient(180deg, rgba(0,0,0,.95), rgba(0,0,0,.8) 70%, transparent); }
   .topo nav{ position: fixed; left: 0; right: 0; bottom: 0; z-index: 950; justify-content: space-between; gap: 2px;
-    background: rgba(10,10,12,.82); border-top: 1px solid rgba(255,255,255,.08);
+    background: rgba(10,10,12,.97); border-top: 1px solid rgba(255,255,255,.1);
     -webkit-backdrop-filter: blur(20px) saturate(130%); backdrop-filter: blur(20px) saturate(130%);
     padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); }
   /* Alvos de toque. O polegar precisa de uns 44px; a barra de baixo tinha 28px de altura,
@@ -1365,9 +1365,23 @@ body.tv .vitrine-logo:focus .quadro{ box-shadow: 0 0 0 4px #fff, 0 22px 44px -20
   .vitrine.com-foto .vitrine-texto{ padding: 16px 18px 40px; }
   .vitrine.programa .vitrine-texto{ padding-bottom: 40px; }
   .vitrine-cartazes{ padding: 0 18px 40px; margin-top: -22px; }
-  .trilha.em-cartaz{ grid-auto-columns: 62vw; }
-  .temas-home{ grid-auto-columns: minmax(128px, 40vw); }
-  .trilha.atalhos{ --lado: 76px; }
+  .trilha.em-cartaz{ grid-auto-columns: calc((100vw - 2 * clamp(16px, 4vw, 60px) - 8px - 12px) / 2); gap: 12px; scroll-snap-type: x mandatory; scroll-padding: 0 4px; }
+  /* No celular nada fica pela metade na borda: cabem três categorias, quatro canais e dois
+     cartazes INTEIROS por tela, e a rolagem para sempre num item inteiro. (Antes sobrava um
+     pedaço do quarto/quinto item na beirada — parecia que a tela estava comendo o logo.) */
+  /* A faixa rola DENTRO das margens (margem, não recuo interno): assim a quarta categoria não
+     aponta na beirada da tela. */
+  .temas-home{ --recuo: clamp(16px, 4vw, 60px); gap: 8px; margin: 0 var(--recuo); padding-left: 0; padding-right: 0; scroll-padding: 0;
+    grid-auto-columns: calc((100vw - 2 * var(--recuo) - 16px) / 3); scroll-snap-type: x mandatory; }
+  .tema-pilula{ padding: 0 6px; font-size: clamp(12px, 3.4vw, 14.5px); }
+  .trilha.atalhos{ --lado: calc((100vw - 2 * clamp(16px, 4vw, 60px) - 8px - 30px) / 4); gap: 10px; scroll-snap-type: x mandatory; scroll-padding: 0 4px; }
+  .canal-atalho .nome{ font-size: 12px; }
+  .vitrine-canal .logo{ width: 52px; height: 52px; }
+}
+/* Celular estreito: os dois botões da vitrine cabem lado a lado. */
+@media (max-width: 400px){
+  .vitrine .btn.grande{ padding-inline: 12px; font-size: 13.5px; }
+  .vitrine .btn.grande svg{ width: 16px; height: 16px; }
 }
 @media (prefers-reduced-motion: reduce){
   .vitrine-fundo::after, .ponto-vivo{ animation: none; }
