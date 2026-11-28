@@ -83,7 +83,8 @@ const FOTOS_DO_TEMA = {
     { arquivo: 'esportes-luta.jpg', credito: null },
   ],
   filmes: [
-    { arquivo: 'filmes-cinema.jpg', credito: 'Foto: Sam Howzit · CC BY 2.0' },
+    // foco: o ponto da foto que fica sempre à vista quando a tela corta (aqui, as poltronas).
+    { arquivo: 'filmes-sala.jpg', credito: 'Foto: Rob Chandler · CC BY 2.0', foco: 'center 78%' },
   ],
   noticias: [
     { arquivo: 'noticias-terra.jpg', credito: null },
@@ -376,7 +377,7 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
     limpar(caixa,
       el('div', { class: 'vitrine-fundo', 'aria-hidden': 'true' },
         // Foto de fundo do tema (estádio, arena), escurecida do lado do texto.
-        v.fundo ? [imagemSuave(v.fundo.endereco, 'vitrine-fundo-foto'), el('div', { class: 'vitrine-fundo-veu' })] : null),
+        v.fundo ? [imagemSuave(v.fundo.endereco, 'vitrine-fundo-foto', v.fundo.foco ? { style: `object-position:${v.fundo.foco}` } : {}), el('div', { class: 'vitrine-fundo-veu' })] : null),
       v.fundo?.credito ? el('small', { class: 'vitrine-credito' }, v.fundo.credito) : null,
       el('div', { class: 'vitrine-texto' },
         el('div', { class: 'vitrine-selo' },

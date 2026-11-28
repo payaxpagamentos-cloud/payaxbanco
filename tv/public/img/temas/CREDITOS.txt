@@ -10,9 +10,9 @@ esportes-luta.jpg
   "BRAVE Darius-7"
   Autor: Haribhagirath. Licença: CC0 (domínio público). Redimensionada.
 
-filmes-cinema.jpg
-  "Screen (48343956667)" — sala de cinema com a cortina iluminada
-  Autor: Sam Howzit. Licença: CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/).
+filmes-sala.jpg
+  "Piccadilly Cinema interior, Perth" — sala de cinema com as poltronas vermelhas iluminadas
+  Autor: Rob Chandler. Licença: CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/).
   Redimensionada. A licença exige crédito ao autor: ele aparece no canto do quadro, na própria tela.
 
 noticias-terra.jpg
