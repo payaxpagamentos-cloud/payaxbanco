@@ -15,6 +15,8 @@ const db = abrir();
 // um) e procura, sem segurar a subida, as fotos que ainda faltam.
 const atracaoArtes = require('./lib/atracao-artes');
 atracaoArtes.carregarToken(db);
+// Logos salvos antes de a medição reconhecer "fundo branco próprio": mede de novo, uma vez.
+require('./lib/logos').medirDeNovoSeARegraMudou(db);
 setTimeout(() => atracaoArtes.buscarEmSegundoPlano(db), 15_000).unref();
 const servidor = criarApp(db).listen(config.port, () => {
   const url = `http://localhost:${config.port}${config.basePath}`;

@@ -54,12 +54,22 @@ const PRECISA_DE_LOGO = "c.logo_midia_id IS NULL OR m.nome_original LIKE 'logo-%
  *
  * A medição reduz a imagem a 16x16 e tira a média ponderada pelo alpha: pixel transparente não
  * conta. O ffmpeg já está no servidor (é ele quem converte os vídeos) e lê PNG, WebP e SVG.
+ *
+ * Um caso à parte: logo que vem com FUNDO BRANCO PRÓPRIO (JPG, ou PNG sem transparência — o da
+ * Globo na lista pública é assim). Pela média ele é "claro" e ia para o bloco escuro, onde vira
+ * um quadrado branco solto no meio. Quando os quatro cantos são opacos e brancos, a resposta é
+ * 0: a tela dá a ele o bloco branco, e o quadrado some dentro dele.
  */
 function medirLuz(arquivo) {
   try {
     const bruto = execFileSync(config.ffmpeg,
       ['-v', 'error', '-i', arquivo, '-vf', 'scale=16:16', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'],
       { maxBuffer: 1 << 20, timeout: 20_000 });
+    const canto = (x, y) => {
+      const i = (y * 16 + x) * 4;
+      return bruto[i + 3] > 240 && Math.min(bruto[i], bruto[i + 1], bruto[i + 2]) > 232;
+    };
+    if (bruto.length >= 1024 && canto(0, 0) && canto(15, 0) && canto(0, 15) && canto(15, 15)) return 0;
     let soma = 0;
     let peso = 0;
     for (let i = 0; i + 3 < bruto.length; i += 4) {
@@ -98,6 +108,29 @@ function medirDoCanal(db, canalId) {
   const luz = medirLuz(path.join(config.midiaDir, linha.arquivo));
   if (luz !== null) db.prepare('UPDATE canais SET logo_luz = ? WHERE id = ?').run(luz, Number(canalId));
   return luz;
+}
+
+/**
+ * A regra de medição mudou? Então mede de novo os logos já salvos — aos poucos, um por vez, para
+ * não segurar o servidor (cada medição chama o ffmpeg). A versão da regra fica guardada: roda uma
+ * vez por versão, no início do servidor.
+ */
+const REGRA_DA_MEDICAO = '3';
+function medirDeNovoSeARegraMudou(db) {
+  const feita = db.prepare("SELECT valor FROM configuracoes WHERE chave = 'logos_regra'").get()?.valor;
+  if (feita === REGRA_DA_MEDICAO) return;
+  const fila = db.prepare('SELECT id FROM canais WHERE logo_midia_id IS NOT NULL').all().map((c) => c.id);
+  const proximo = () => {
+    const id = fila.shift();
+    if (id === undefined) {
+      db.prepare("INSERT INTO configuracoes (chave, valor) VALUES ('logos_regra', ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor").run(REGRA_DA_MEDICAO);
+      require('./embed').invalidar();   // a lista de canais guardada traz a medida antiga
+      return;
+    }
+    try { medirDoCanal(db, id); } catch { /* segue para o próximo */ }
+    setTimeout(proximo, 30).unref();
+  };
+  setTimeout(proximo, 5_000).unref();
 }
 
 /**
@@ -188,4 +221,4 @@ async function aplicarEmTodos(db, { forcar = false, pausaMs = 1200, aoAndar = nu
   return { com_logo: comLogo, sem_logo: semLogo, falharam, hosts_bloqueados: [...bloqueados], pulados };
 }
 
-module.exports = { aplicar, aplicarEmTodos, medirLuz, medirDoCanal, ehDeDemonstracao, PRECISA_DE_LOGO };
+module.exports = { aplicar, aplicarEmTodos, medirLuz, medirDoCanal, medirDeNovoSeARegraMudou, ehDeDemonstracao, PRECISA_DE_LOGO };
