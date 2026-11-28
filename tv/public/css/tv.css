@@ -1149,3 +1149,213 @@ body.tv .topo::before{ background: var(--bg-2); }
    isso que o fundo é escolhido por logo, e não igual para todos. */
 .logo.logo-escuro{ background: #F2F2F4 !important; }
 .logo.logo-escuro img{ padding: 4px; }
+
+/* ============================================================================================
+   Tela inicial no formato de "tela inicial de TV"
+   Vitrine em cima, faixa de categorias coloridas, canais como atalhos. Cada tema tem a sua cor,
+   que chega pronta do JavaScript em quatro variáveis: --cor, --cor-rgb (para transparência),
+   --cor-clara e --cor-escura (ver estiloDaCor em inicio-tv.js). Nada de color-mix() aqui: o
+   navegador das TVs Samsung e LG até 2023 não conhece e jogaria a regra inteira fora.
+   ============================================================================================ */
+
+/* ---------- A vitrine ---------- */
+.vitrine{ --cor: #E50914; --cor-rgb: 229,9,20; --cor-clara: #f0686e; --cor-escura: #6e040a;
+  position: relative; isolation: isolate; overflow: hidden;
+  margin: calc(var(--topo-total) + 12px) clamp(16px, 4vw, 60px) 0;
+  min-height: clamp(280px, 44vh, 500px); border-radius: 24px;
+  display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); align-items: center;
+  background: #0b0b11;
+  /* A moldura acesa na cor do tema: um fio de luz, o brilho para fora e um halo para dentro. */
+  box-shadow: 0 0 0 1.5px rgba(var(--cor-rgb), .85), 0 0 46px -8px var(--cor),
+    0 30px 60px -40px #000, inset 0 0 80px -34px var(--cor); }
+.vitrine-fundo{ position: absolute; inset: 0; z-index: -1;
+  background:
+    radial-gradient(70% 120% at 88% 12%, rgba(var(--cor-rgb), .6), transparent 62%),
+    radial-gradient(60% 110% at 4% 108%, rgba(var(--cor-rgb), .4), transparent 58%),
+    radial-gradient(40% 70% at 55% 50%, rgba(var(--cor-rgb), .16), transparent 70%),
+    linear-gradient(118deg, #0c0c12 0%, #15151f 55%, #0e0e15 100%); }
+/* Uma trama fina e um facho de luz que atravessa devagar: é o que tira o ar de "fundo chapado". */
+.vitrine-fundo::before{ content: ''; position: absolute; inset: 0; opacity: .5;
+  background: repeating-linear-gradient(115deg, rgba(255,255,255,.035) 0 1px, transparent 1px 22px);
+  mask-image: linear-gradient(90deg, transparent, #000 45%, #000); -webkit-mask-image: linear-gradient(90deg, transparent, #000 45%, #000); }
+.vitrine-fundo::after{ content: ''; position: absolute; top: -40%; bottom: -40%; left: -30%; width: 34%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.14), transparent);
+  transform: skewX(-18deg); filter: blur(22px); animation: vitrine-facho 9s ease-in-out infinite; }
+@keyframes vitrine-facho{ 0%{ left: -40%; opacity: 0; } 18%{ opacity: .9; } 60%{ opacity: .55; } 100%{ left: 115%; opacity: 0; } }
+
+.vitrine-texto{ padding: clamp(20px, 3.2vw, 48px); min-width: 0; animation: vitrine-entra .55s ease both; }
+@keyframes vitrine-entra{ from{ opacity: 0; transform: translateY(10px); } to{ opacity: 1; transform: none; } }
+.vitrine-selo{ display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 10px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #fff; white-space: nowrap; max-width: 100%;
+  background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.18); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.vitrine-selo .sep{ opacity: .5; }
+.ponto-vivo{ flex: none; width: 8px; height: 8px; border-radius: 50%; background: #ff3b47; box-shadow: 0 0 0 0 rgba(255,59,71,.7); animation: ponto-pulsa 1.8s infinite; }
+@keyframes ponto-pulsa{ 70%{ box-shadow: 0 0 0 9px rgba(255,59,71,0); } 100%{ box-shadow: 0 0 0 0 rgba(255,59,71,0); } }
+.vitrine h1{ margin: 16px 0 10px; font-size: clamp(27px, 3.9vw, 62px); line-height: 1.03; font-weight: 800; letter-spacing: -.035em; color: #fff;
+  text-shadow: 0 2px 24px rgba(0,0,0,.45); }
+.vitrine h1.comprido{ font-size: clamp(23px, 3vw, 46px); }
+.vitrine h1 em{ display: block; font-style: normal; color: var(--cor-clara); text-shadow: 0 0 34px rgba(var(--cor-rgb), .75); }
+.vitrine-apoio{ margin: 0 0 20px; max-width: 34em; color: #dcdce4; font-size: clamp(14px, 1.15vw, 17.5px); line-height: 1.45; }
+.vitrine .btn.claro{ box-shadow: 0 10px 30px -12px rgba(255,255,255,.55); }
+.vitrine-mais{ background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.24);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.vitrine-mais:hover{ background: rgba(255,255,255,.2); }
+
+/* O mosaico da direita: o primeiro quadro maior, os outros em volta. */
+.vitrine-logos{ align-self: stretch; display: grid; gap: clamp(8px, 1vw, 14px); padding: clamp(16px, 2.6vw, 38px) clamp(16px, 2.6vw, 38px) clamp(16px, 2.6vw, 38px) 0;
+  grid-template-columns: 1.3fr 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.vitrine-logos .vitrine-logo:first-child{ grid-row: span 2; }
+.vitrine-logos.n1{ grid-template-columns: minmax(0, 320px); grid-template-rows: 1fr; justify-content: center; }
+.vitrine-logos.n2{ grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; }
+.vitrine-logos.n1 .vitrine-logo:first-child, .vitrine-logos.n2 .vitrine-logo:first-child, .vitrine-logos.n4 .vitrine-logo:first-child{ grid-row: auto; }
+.vitrine-logos.n3{ grid-template-columns: 1.3fr 1fr; }
+.vitrine-logos.n4{ grid-template-columns: 1fr 1fr; }
+.vitrine-logo{ border: 0; background: none; padding: 0; cursor: pointer; min-width: 0; min-height: 0; color: inherit; font: inherit;
+  --base: clamp(15px, 1.55vw, 28px);
+  animation: vitrine-logo-entra .6s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--n) * 70ms + 80ms); }
+.vitrine-logo:first-child{ --base: clamp(19px, 2.1vw, 38px); }
+@keyframes vitrine-logo-entra{ from{ opacity: 0; transform: translateY(16px) scale(.94); } to{ opacity: 1; transform: none; } }
+.vitrine-logo .quadro{ width: 100%; height: 100%; min-height: 70px; border-radius: 20px; display: grid; place-items: center; overflow: hidden;
+  background: rgba(12,12,18,.66); border: 1px solid rgba(255,255,255,.14);
+  backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  box-shadow: 0 18px 40px -22px #000, inset 0 1px 0 rgba(255,255,255,.12);
+  transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+.vitrine-logo .quadro img{ width: 100%; height: 100%; object-fit: contain; padding: 16%; }
+.vitrine-logo:first-child .quadro img{ padding: 18%; }
+.vitrine-logo:hover .quadro, .vitrine-logo:focus .quadro{ transform: translateY(-3px) scale(1.03); border-color: #fff;
+  box-shadow: 0 0 0 2px #fff, 0 22px 44px -20px var(--cor); }
+.vitrine-logo:focus{ outline: 0; }
+
+.vitrine-pontos{ position: absolute; left: clamp(20px, 3.2vw, 48px); bottom: 14px; display: flex; gap: 6px; }
+.vitrine-pontos i{ display: block; width: 16px; height: 5px; border-radius: 99px; cursor: pointer; background: rgba(255,255,255,.3); transition: width .3s, background .3s; }
+.vitrine-pontos i.on{ width: 34px; background: #fff; }
+/* Área de toque maior que o tracinho, sem mudar o desenho. */
+.vitrine-pontos i{ position: relative; }
+.vitrine-pontos i::after{ content: ''; position: absolute; inset: -12px -3px; }
+
+/* ---------- A vitrine com foto do programa ----------
+   A foto ocupa a vitrine (encostada à direita) e um véu escurece o lado do texto; os outros
+   cartazes viram uma fileira pequena embaixo, para não tampar a imagem. */
+.vitrine-foto{ position: absolute; top: 0; right: 0; width: 74%; height: 100%; object-fit: cover; object-position: center 22%;
+  animation: vitrine-foto-entra 1.1s ease both; }
+@keyframes vitrine-foto-entra{ from{ opacity: 0; transform: scale(1.05); } to{ opacity: 1; transform: none; } }
+.vitrine-veu{ position: absolute; inset: 0;
+  background:
+    linear-gradient(90deg, #0b0b11 0%, #0b0b11 26%, rgba(11,11,17,.84) 42%, rgba(11,11,17,.2) 70%, rgba(11,11,17,.1) 100%),
+    linear-gradient(0deg, rgba(11,11,17,.9) 0%, rgba(11,11,17,0) 46%),
+    radial-gradient(60% 110% at 0% 108%, rgba(var(--cor-rgb), .42), transparent 58%); }
+.vitrine.com-foto .vitrine-fundo::before{ display: none; }
+.vitrine.com-foto .vitrine-logos, .vitrine.com-foto .vitrine-logos.n1, .vitrine.com-foto .vitrine-logos.n2, .vitrine.com-foto .vitrine-logos.n3, .vitrine.com-foto .vitrine-logos.n4{
+  align-self: end; justify-self: end; width: min(100%, 720px); grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: auto; justify-content: stretch; padding-top: 0; }
+.vitrine.com-foto .vitrine-logos .vitrine-logo:first-child{ grid-row: auto; }
+.vitrine.com-foto .vitrine-logo, .vitrine.com-foto .vitrine-logo:first-child{ --base: clamp(10.5px, .92vw, 16.5px); }
+.vitrine.com-foto .vitrine-logo .quadro{ aspect-ratio: 16 / 11; height: auto; min-height: 0; border-radius: 14px; box-shadow: 0 0 0 1px rgba(255,255,255,.22), 0 14px 28px -14px #000; }
+.vitrine.com-foto .letreiro-canal{ padding: 5px 6px; font-size: clamp(8.5px, .62vw, 11px); }
+
+/* O cartaz que tem foto: a imagem é o fundo e o nome desce para a base. */
+.quadro.letreiro.programa.com-foto{ background-color: #111118; background-size: cover; background-position: center 25%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), 0 12px 22px -14px #000; }
+.quadro.letreiro.programa.com-foto::before{ display: none; }
+.quadro.letreiro.programa.com-foto .letreiro-nome{ align-self: end; padding-bottom: 5%; font-size: calc(var(--base, 15px) * var(--t, 1) * .82); text-shadow: 0 1px 6px rgba(0,0,0,.8); }
+
+/* ---------- O bloco com nome: canal sem logo e cartaz de programa ----------
+   Em vez de um quadrado cinza, o nome escrito grande sobre a cor do tema, com um brilho no canto
+   e (no canal) o número ao fundo, em marca d'água. O tamanho da letra é --base × --t: --base vem
+   de onde o bloco está (atalho pequeno, mosaico grande) e --t do comprimento do nome. */
+.quadro.letreiro{ position: relative; isolation: isolate; display: grid; place-items: center; overflow: hidden; color: #fff; border: 0;
+  background: linear-gradient(150deg, var(--cor-clara) -10%, var(--cor) 46%, var(--cor-escura) 118%);
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.34), inset 0 -18px 30px -18px rgba(0,0,0,.35), 0 12px 22px -14px rgba(var(--cor-rgb), .8); }
+.quadro.letreiro::before{ content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(120% 85% at 0% 0%, rgba(255,255,255,.3), transparent 56%); }
+.letreiro-nome{ max-width: 100%; padding: 0 9%; text-align: center; font-weight: 800; letter-spacing: -.02em; line-height: 1.06;
+  font-size: calc(var(--base, 15px) * var(--t, 1)); text-shadow: 0 1px 2px rgba(0,0,0,.28);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.letreiro-num{ position: absolute; right: 5%; bottom: -9%; z-index: -1; font-weight: 900; line-height: 1; letter-spacing: -.05em;
+  font-size: calc(var(--base, 15px) * 3.1); color: rgba(255,255,255,.17); }
+/* O cartaz de programa: o nome em cima, o canal numa tarja embaixo. */
+.quadro.letreiro.programa{ grid-template-rows: 1fr auto; place-items: center stretch; }
+.quadro.letreiro.programa .letreiro-nome{ align-self: center; padding-top: 6%; }
+.letreiro-canal{ padding: 7px 8px; text-align: center; font-size: clamp(9.5px, .72vw, 12.5px); font-weight: 800; letter-spacing: .09em; text-transform: uppercase;
+  background: rgba(0,0,0,.3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- A faixa de categorias ---------- */
+.temas-home{ --recuo: clamp(16px, 4vw, 60px);
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(clamp(138px, 15vw, 236px), 1fr); gap: clamp(8px, .9vw, 14px);
+  padding: clamp(14px, 1.6vw, 22px) var(--recuo) 10px; overflow-x: auto; scrollbar-width: none;
+  /* Sem isto o encaixe da rolagem "come" o recuo e a primeira categoria gruda na borda da tela. */
+  scroll-snap-type: x proximity; scroll-padding: 0 var(--recuo); }
+.temas-home::-webkit-scrollbar{ display: none; }
+.tema-pilula{ scroll-snap-align: start;
+  min-height: clamp(48px, 4.4vw, 66px); padding: 0 18px; border: 0; border-radius: 13px; cursor: pointer; white-space: nowrap;
+  font-weight: 800; font-size: clamp(14.5px, 1.25vw, 19.5px); letter-spacing: .01em; color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.22);
+  background: var(--cor); background: linear-gradient(180deg, var(--cor-clara) -70%, var(--cor) 75%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 10px 22px -14px var(--cor);
+  transition: transform .16s ease, filter .16s ease, box-shadow .16s ease; }
+.tema-pilula:hover, .tema-pilula:focus{ transform: translateY(-2px) scale(1.03); filter: brightness(1.1);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.34), 0 14px 26px -12px var(--cor); }
+.tema-pilula:focus-visible{ outline: 3px solid #fff; outline-offset: 2px; }
+.tema-pilula:active{ transform: scale(.98); }
+
+/* ---------- Os canais como atalhos ---------- */
+.home-tv .fileira{ margin-bottom: clamp(16px, 1.9vw, 30px); }
+.home-tv .fileira:first-of-type{ margin-top: clamp(8px, 1vw, 16px); }
+.fileira > header h2 .tema-barra{ display: inline-block; width: 5px; height: 1em; margin-right: 10px; border-radius: 3px; vertical-align: -0.12em;
+  background: var(--cor); box-shadow: 0 0 12px rgba(var(--cor-rgb), .8); }
+.fileira > header h2 .tema-conta{ margin-left: 10px; font-size: .62em; font-weight: 600; color: var(--text-2); letter-spacing: .02em; }
+.trilha.atalhos, body.tv .trilha.atalhos{ --lado: clamp(76px, 7vw, 124px);
+  grid-auto-columns: var(--lado); gap: clamp(10px, 1.05vw, 18px); padding: 10px 4px 6px; align-items: start; }
+.canal-atalho{ display: grid; gap: 7px; border: 0; background: none; padding: 0; color: inherit; cursor: pointer; text-align: center; min-width: 0;
+  --base: calc(var(--lado, 96px) / 6.4); }
+.canal-atalho .quadro{ width: 100%; aspect-ratio: 1; border-radius: 23%; display: grid; place-items: center; overflow: hidden;
+  background: linear-gradient(160deg, #1d1d26, #101016); box-shadow: inset 0 0 0 1px rgba(255,255,255,.09), 0 10px 20px -14px #000;
+  transition: transform .18s ease, box-shadow .18s ease; }
+.canal-atalho .quadro.letreiro{ background: linear-gradient(150deg, var(--cor-clara) -10%, var(--cor) 46%, var(--cor-escura) 118%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.34), inset 0 -14px 22px -14px rgba(0,0,0,.35), 0 10px 18px -13px rgba(var(--cor-rgb), .9); }
+.canal-atalho .quadro img{ width: 100%; height: 100%; object-fit: contain; padding: 14%; }
+.canal-atalho .nome{ font-size: 11.5px; font-weight: 600; color: var(--text-2); transition: color .18s; }
+.canal-atalho:hover .quadro, .canal-atalho:focus .quadro{ transform: translateY(-3px) scale(1.07); box-shadow: 0 0 0 3px #fff, 0 16px 26px -12px #000; }
+.canal-atalho:hover .nome, .canal-atalho:focus .nome{ color: #fff; }
+.canal-atalho:focus{ outline: 0; }
+.canal-atalho.bloqueado .quadro{ opacity: .42; filter: grayscale(.6); }
+
+/* ---------- Na TV: tudo um pouco maior, e o recuo lateral das fileiras ---------- */
+/* A barra do topo na TV tem 88 px (não os 68 do resto): a vitrine começa abaixo dela. */
+body.tv .vitrine{ margin: 104px 56px 0; min-height: clamp(300px, 46vh, 540px); }
+body.tv .temas-home{ --recuo: 56px; }
+body.tv .trilha.atalhos{ --lado: clamp(104px, 7.6vw, 150px); padding: 14px 8px 8px; }
+body.tv .canal-atalho .nome{ font-size: 14px; }
+body.tv .canal-atalho:focus, body.tv .tema-pilula:focus, body.tv .vitrine-logo:focus{ outline: 0; box-shadow: none; }
+body.tv .tema-pilula:focus{ outline: 4px solid #fff; outline-offset: 3px; }
+body.tv .canal-atalho:focus .quadro{ box-shadow: 0 0 0 4px #fff, 0 16px 26px -12px #000; }
+body.tv .vitrine-logo:focus .quadro{ box-shadow: 0 0 0 4px #fff, 0 22px 44px -20px var(--cor); }
+
+/* ---------- Celular: a vitrine empilha (texto em cima, quatro quadros numa fileira) ---------- */
+@media (max-width: 760px){
+  .vitrine{ grid-template-columns: 1fr; min-height: 0; border-radius: 20px; margin-top: calc(var(--topo-total) + 8px); }
+  .vitrine-texto{ padding: 20px 18px 6px; }
+  .vitrine h1{ margin: 12px 0 8px; font-size: clamp(25px, 7.6vw, 36px); }
+  .vitrine h1.comprido{ font-size: clamp(21px, 6.2vw, 29px); }
+  .vitrine-apoio{ margin-bottom: 14px; }
+  .vitrine .btn.grande{ min-height: 44px; padding-inline: 16px; font-size: 14.5px; }
+  .vitrine-logos, .vitrine-logos.n1, .vitrine-logos.n2, .vitrine-logos.n3, .vitrine-logos.n4{
+    grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: auto; justify-content: stretch; padding: 14px 18px 36px; gap: 8px; }
+  .vitrine-logos .vitrine-logo:first-child{ grid-row: auto; }
+  .vitrine-logos .vitrine-logo:nth-child(n+5){ display: none; }
+  .vitrine-logo, .vitrine-logo:first-child{ --base: 12.5px; }
+  .vitrine-logo .quadro{ aspect-ratio: 1; min-height: 0; border-radius: 16px; }
+  .vitrine-logo .quadro img, .vitrine-logo:first-child .quadro img{ padding: 13%; }
+  .letreiro-canal{ padding: 4px 4px; font-size: 8px; letter-spacing: .05em; }
+  .vitrine-pontos{ left: 18px; bottom: 13px; }
+  /* Com foto: a imagem em cima, larga, e o texto por cima da parte de baixo dela. */
+  .vitrine-foto{ width: 100%; height: 58%; object-position: center 18%; }
+  .vitrine-veu{ background: linear-gradient(180deg, rgba(11,11,17,.5) 0%, rgba(11,11,17,.62) 26%, #0b0b11 58%), radial-gradient(70% 60% at 0% 100%, rgba(var(--cor-rgb), .4), transparent 60%); }
+  .vitrine.com-foto .vitrine-logos{ width: 100%; padding: 14px 18px 36px; }
+  .vitrine.com-foto .vitrine-logo, .vitrine.com-foto .vitrine-logo:first-child{ --base: 11px; }
+  .vitrine.com-foto .vitrine-logo .quadro{ aspect-ratio: 1; border-radius: 14px; }
+  .temas-home{ grid-auto-columns: minmax(128px, 40vw); }
+  .trilha.atalhos{ --lado: 76px; }
+}
+@media (prefers-reduced-motion: reduce){
+  .vitrine-fundo::after, .ponto-vivo{ animation: none; }
+  .vitrine-texto, .vitrine-logo, .vitrine-foto{ animation: none; }
+}

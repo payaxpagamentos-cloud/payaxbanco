@@ -300,6 +300,13 @@ async function telaCanais(c) {
         escolha('Classificação', 'classificacao', CLASSIFICACOES_OPCOES, canal?.classificacao ?? 0),
         escolha('Plano mínimo', 'plano_minimo_id', [['', 'Todos os planos'], ...planos.map((p) => [p.id, p.nome])], canal?.plano_minimo_id ?? '')),
       area('Descrição', { name: 'descricao', maxlength: 500, rows: 2 }, canal?.descricao ?? ''),
+      // O que o canal anuncia na vitrine da tela inicial do assinante.
+      el('label', { class: 'campo' }, 'Programas em destaque na tela inicial (um por linha)',
+        el('textarea', { name: 'atracoes', rows: 4, maxlength: 600, placeholder: 'Chicago Fire\nChicago P.D.\nChicago Med' }),
+        el('div', { class: 'mini apagado', style: 'margin-top:6px' },
+          'As séries e os programas pelos quais este canal é conhecido. A vitrine da tela inicial anuncia um de cada vez '
+          + '("Chicago Fire, no Universal TV") e o botão abre o canal. Até 8 nomes; em branco, o canal não aparece na vitrine de programas. '
+          + 'Escreva só o que o canal realmente exibe: não é a grade, não tem horário.')),
       campo('Identificador na grade (XMLTV)', { name: 'id_epg', maxlength: 120, value: canal?.id_epg ?? '' },
         'Como o provedor da grade chama este canal no arquivo. O comando "npm run epg" preenche sozinho; use este campo para corrigir um canal que não casou.'),
       el('label', { class: 'campo' }, 'Logo do canal', entradaLogo,
@@ -321,6 +328,7 @@ async function telaCanais(c) {
 
     f.querySelector('textarea[name=descricao]').value = canal?.descricao ?? '';
     f.querySelector('textarea[name=observacao]').value = canal?.observacao ?? '';
+    f.querySelector('textarea[name=atracoes]').value = canal?.atracoes ?? '';
     trocarFonte(canal?.fonte ?? 'hls');
     f.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -337,6 +345,7 @@ async function telaCanais(c) {
         observacao: d.observacao || null,
         id_epg: d.id_epg || null,
         melhoria: d.melhoria || 'nenhuma',
+        atracoes: d.atracoes || null,
         classificacao: Number(d.classificacao),
         plano_minimo_id: d.plano_minimo_id ? Number(d.plano_minimo_id) : null,
         descricao: d.descricao || null,
@@ -730,8 +739,8 @@ async function telaGrade(c, canalIdPedido) {
 // ---------------------------------------------------------------- Destaques e fileiras
 
 async function telaHome(c) {
-  const [{ destaques, fileiras }, { titulos }, { canais }] = await Promise.all([
-    api.get('/admin/home'), api.get('/admin/titulos'), api.get('/admin/canais'),
+  const [{ destaques, fileiras }, { titulos }, { canais }, fotos] = await Promise.all([
+    api.get('/admin/home'), api.get('/admin/titulos'), api.get('/admin/canais'), api.get('/admin/atracoes'),
   ]);
   const generos = (await api.get('/tv/generos').catch(() => ({ generos: [] }))).generos ?? [];
 
@@ -832,7 +841,70 @@ async function telaHome(c) {
     td(el('div', { class: 'linha', style: 'gap:6px' },
       fl.tipo === 'manual' ? botao('Escolher itens', 'vazio', async () => { if (await itensDaFileira(fl)) ir('home'); }) : null,
       botao('Editar', 'vazio', async () => { if (await formFileira(fl)) ir('home'); }),
-      botao('Excluir', 'perigo', async () => { await api.del(`/admin/fileiras/${fl.id}`); ir('home'); })), true)))));
+      botao('Excluir', 'perigo', async () => { await api.del(`/admin/fileiras/${fl.id}`); ir('home'); })), true)))),
+  secaoFotosDosProgramas(fotos));
+}
+
+/**
+ * As fotos dos programas que a vitrine da tela inicial anuncia. A lista de programas é a de cada
+ * canal (Canais → Editar → "Programas em destaque"); aqui só se cuida da imagem de cada um.
+ */
+function secaoFotosDosProgramas({ tmdb_ligado: tmdbLigado, atracoes }) {
+  const comFoto = atracoes.filter((a) => a.arte).length;
+  const linha = (a) => {
+    const entrada = el('input', { type: 'file', accept: 'image/*', style: 'display:none' });
+    entrada.addEventListener('change', async () => {
+      if (!entrada.files[0]) return;
+      try {
+        const m = await enviarImagem(entrada.files[0]);
+        await api.put('/admin/atracoes/arte', { nome: a.nome, midia_id: m.id });
+        toast(`Foto de "${a.nome}" trocada.`);
+        ir('home');
+      } catch (err) { toast(err.message, true); }
+    });
+    return el('tr', {},
+      td(a.arte ? el('img', { class: 'prev-arte deitada', src: arte(a.arte), alt: '', style: 'width:120px;margin:0' })
+        : el('span', { class: 'etiqueta' }, a.origem === 'removida' ? 'sem foto (tirada)' : 'sem foto')),
+      td(el('strong', {}, a.nome)),
+      td(el('span', { class: 'mini apagado' }, a.canais.join(', '))),
+      td(el('div', { class: 'linha', style: 'gap:6px' }, entrada,
+        botao(a.arte ? 'Trocar foto' : 'Enviar foto', 'vazio', () => entrada.click()),
+        a.arte ? botao('Tirar', 'perigo', async () => { await api.put('/admin/atracoes/arte', { nome: a.nome, midia_id: null }); ir('home'); }) : null), true));
+  };
+
+  const buscar = el('button', { class: 'btn primario' }, 'Buscar as fotos que faltam');
+  buscar.addEventListener('click', () => acao(buscar, async () => {
+    toast('Procurando as fotos… leva alguns segundos por programa.');
+    const r = await api.post('/admin/atracoes/buscar', {});
+    toast(r.achadas ? `${r.achadas} foto(s) nova(s).${r.sem_foto.length ? ` Sem foto: ${r.sem_foto.join(', ')}.` : ''}`
+      : r.sem_foto.length ? `Nenhuma foto nova. Sem foto: ${r.sem_foto.join(', ')}.` : 'Todos os programas já têm foto.');
+    ir('home');
+  }));
+
+  const campoToken = el('input', { type: 'password', autocomplete: 'off', placeholder: 'Token de leitura da API do TMDB', style: 'flex:1;min-width:220px' });
+  const salvarToken = el('button', { class: 'btn primario' }, 'Ligar a busca de fotos');
+  salvarToken.addEventListener('click', () => acao(salvarToken, async () => {
+    await api.put('/admin/atracoes/tmdb-token', { token: campoToken.value });
+    toast('Busca ligada. As fotos começam a chegar em instantes.');
+    ir('home');
+  }));
+
+  return el('div', {},
+    el('h2', { style: 'margin-top:26px' }, 'Fotos dos programas da vitrine'),
+    el('p', { class: 'mini apagado', style: 'margin:0 0 12px;max-width:70ch' },
+      'A vitrine da tela inicial anuncia os programas de cada canal (cadastrados em Canais → Editar → "Programas em destaque"). '
+      + `Com foto, o anúncio ocupa a vitrine inteira; sem foto, aparece só o nome sobre a cor do tema. ${comFoto} de ${atracoes.length} programa(s) com foto. `
+      + 'Use imagem de divulgação que o canal ou a programadora autoriza (formato deitado, de preferência 1280×720 ou maior).'),
+    tmdbLigado
+      ? el('div', { class: 'linha', style: 'gap:8px;margin-bottom:12px' }, buscar)
+      : el('div', { class: 'cartao fundo', style: 'margin-bottom:12px' },
+        el('strong', {}, 'Busca automática de fotos: desligada'),
+        el('p', { class: 'mini apagado', style: 'margin:6px 0 10px' },
+          'A plataforma busca a foto de cada programa na base do TMDB (a mesma das capas de filmes). Falta o token: crie uma conta gratuita em '
+          + 'themoviedb.org, abra Configurações → API e copie o "Token de leitura da API". Cole aqui — ele fica guardado no servidor e não aparece mais.'),
+        el('div', { class: 'linha', style: 'gap:8px;flex-wrap:wrap' }, campoToken, salvarToken)),
+    tabela(['Foto', 'Programa', 'Canais', '>Ações'], atracoes.map(linha),
+      'Nenhum programa cadastrado: abra um canal em Canais → Editar e preencha "Programas em destaque".'));
 }
 
 iniciar();

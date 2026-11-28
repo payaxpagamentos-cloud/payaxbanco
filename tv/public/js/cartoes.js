@@ -165,7 +165,7 @@ export function canalCartao(canal, { aoAbrir } = {}) {
  * toque, que chega um instante antes do clique.
  */
 const avisados = new Map();   // canalId -> quando foi o último aviso
-function avisarIntencao(botao, canal) {
+export function avisarIntencao(botao, canal) {
   if (canal.bloqueado || canal.fonte !== 'rtmp') return;
   let relogio = null;
   const avisar = () => {
@@ -187,8 +187,8 @@ function avisarIntencao(botao, canal) {
 }
 
 /** Fileira com rolagem lateral e setas nas pontas. */
-export function fileira(nome, itens, { larga = false, cartazes = false, verTudo = null } = {}) {
-  const trilha = el('div', { class: `trilha${larga ? ' larga' : ''}${cartazes ? ' cartazes' : ''}` }, itens);
+export function fileira(nome, itens, { larga = false, cartazes = false, atalhos = false, verTudo = null } = {}) {
+  const trilha = el('div', { class: `trilha${larga ? ' larga' : ''}${cartazes ? ' cartazes' : ''}${atalhos ? ' atalhos' : ''}` }, itens);
   const rolar = (dir) => trilha.scrollBy({ left: dir * Math.max(260, trilha.clientWidth * 0.88), behavior: 'smooth' });
   return el('section', { class: 'fileira' },
     el('header', {},

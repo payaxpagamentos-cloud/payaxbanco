@@ -12,7 +12,7 @@
  * Ao publicar uma versão nova do app, mude VERSAO: o navegador troca tudo na próxima abertura.
  */
 
-const VERSAO = 'v12';
+const VERSAO = 'v13';
 const CASCA = `playtechvip-casca-${VERSAO}`;
 const ARTES = `playtechvip-artes-${VERSAO}`;
 const ARTES_MAX = 150;
@@ -36,7 +36,7 @@ const DO_APP = [
   // primeiro `import` dele falha e derruba a cadeia inteira. Já aconteceu — faltavam sete.
   // Os `admin*` ficam de fora de propósito: o painel é outra página e não funciona sem rede.
   ...['api', 'app', 'autoplay', 'cartazes-demo', 'cartoes', 'conta', 'entrada', 'envio',
-    'excluir-conta', 'instalar', 'login-icones', 'mascotes', 'motor-nativo', 'perfis',
+    'excluir-conta', 'inicio-tv', 'instalar', 'login-icones', 'mascotes', 'motor-nativo', 'perfis',
     'player', 'ritmo', 'titulo', 'tv', 'ui', 'vigia', 'vitrine']
     .map((n) => `./js/${n}.js`),
 ].map(arquivo);

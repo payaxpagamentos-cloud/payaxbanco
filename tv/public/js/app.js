@@ -6,7 +6,8 @@ import { urlMascote } from './mascotes.js';
 import { telaPerfis } from './perfis.js';
 import { telaTitulo, modalTitulo } from './titulo.js';
 import { telaConta } from './conta.js';
-import { cartaz, canalCartao, fileira, grade, vazio, fecharPrevia } from './cartoes.js';
+import { cartaz, canalCartao, fileira, grade, vazio, fecharPrevia, avisarIntencao } from './cartoes.js';
+import { vitrineDeCanais, faixaDeTemas, canalAtalho, temasComCanal, atalhoVerTodos, tituloDoTema } from './inicio-tv.js';
 import { tocar } from './player.js';
 import { ehTV, ligarControle, focarPrimeiro } from './tv.js';
 import { registrarServiceWorker, botaoInstalar, convidarUmaVez } from './instalar.js';
@@ -164,12 +165,13 @@ async function desenharRota() {
   pararTela?.();
   pararTela = null;
   const { caminho, params } = rotaAtual();
+  conteudo.classList.remove('home-tv');
   marcarNav(caminho);
   window.scrollTo({ top: 0 });
   const recarregar = () => desenharRota();
   try {
     if (caminho === '#/' || caminho === '') await telaHome();
-    else if (caminho === '#/canais') await telaCanais();
+    else if (caminho === '#/canais') await telaCanais(params);
     else if (caminho === '#/guia') await telaGuia(params.get('dia'));
     else if (caminho === '#/filmes') await telaCatalogo('filme', 'Filmes', params);
     else if (caminho === '#/series') await telaCatalogo('serie', 'Séries', params);
@@ -248,13 +250,50 @@ async function tocarCanal(canal) {
 
 async function telaHome() {
   limpar(conteudo, el('div', { class: 'secao' }, el('div', { class: 'cartao vazio' }, 'Carregando sua TV…')));
-  const home = await api.get('/tv/home');
+  // A lista inteira de canais vem junto: a home só trazia uma amostra, e os atalhos e a vitrine
+  // precisam de todos. (No servidor ela sai de memória; custa 2 ms.)
+  const [home, todos] = await Promise.all([api.get('/tv/home'), api.get('/tv/canais').catch(() => ({ canais: [] }))]);
+  const canais = todos.canais ?? [];
   const partes = [];
+  const temFilme = home.fileiras.some((f) => f.tipo !== 'canais' && f.itens?.some((x) => x.tipo === 'filme'));
+  const temSerie = home.fileiras.some((f) => f.tipo !== 'canais' && f.itens?.some((x) => x.tipo === 'serie'));
+  const verTema = (tema) => ir(tema === 'todos' ? '#/canais' : `#/canais?tema=${tema}`);
 
-  if (home.destaques?.length) partes.push(heroEl(home.destaques));
+  // 1. A vitrine. Destaque escolhido pela curadoria no painel tem prioridade; sem nenhum, a
+  //    vitrine é dos próprios canais (ver inicio-tv.js).
+  const vitrine = home.destaques?.length
+    ? heroEl(home.destaques)
+    : vitrineDeCanais(canais, { aoAssistir: tocarCanal, aoVerTema: verTema, registrarParada: (parar) => { pararTela = parar; } });
+  if (vitrine) partes.push(vitrine);
+
+  // 2. As categorias. "Filmes" e "Séries" levam ao catálogo quando ele existe; enquanto não
+  //    existe, levam aos canais de filmes e de séries — o botão nunca dá em tela vazia.
+  const temas = temasComCanal(canais);
+  const itensDeTema = [...new Set([...(temFilme ? ['filmes'] : []), ...(temSerie ? ['series'] : []), ...temas])]
+    .sort((a, b) => ORDEM_DOS_TEMAS.indexOf(a) - ORDEM_DOS_TEMAS.indexOf(b))
+    .map((chave) => ({
+      chave,
+      rotulo: CATEGORIAS_CANAL[chave] ?? chave,
+      aoAbrir: () => (chave === 'filmes' && temFilme ? ir('#/filmes') : chave === 'series' && temSerie ? ir('#/series') : verTema(chave)),
+    }));
+  const faixa = faixaDeTemas(itensDeTema);
+  if (faixa) partes.push(faixa);
+
+  // 3. Os canais como atalhos, feito os apps na tela inicial de uma TV.
+  if (canais.length) {
+    const MOSTRAR = 40;
+    const atalhos = canais.slice(0, MOSTRAR).map((c) => canalAtalho(c, { aoAbrir: tocarCanal, aoParar: avisarIntencao }));
+    if (canais.length > MOSTRAR) atalhos.push(atalhoVerTodos(canais.length - MOSTRAR, () => ir('#/canais')));
+    partes.push(fileira('Canais ao vivo', atalhos, { atalhos: true, verTudo: () => ir('#/canais') }));
+  }
+
+  // 4. As prateleiras de sempre.
   for (const f of home.fileiras) {
     if (f.tipo === 'canais') {
-      partes.push(fileira(f.nome, f.itens.map((c) => canalCartao(c, { aoAbrir: tocarCanal })), { larga: true, verTudo: () => ir('#/canais') }));
+      // Com os atalhos em cima, a prateleira de canais só se justifica quando há grade: aí ela
+      // mostra o que cada canal está passando, que é informação que o atalho não tem.
+      if (!f.itens.some((c) => c.agora?.titulo)) continue;
+      partes.push(fileira('No ar agora', f.itens.map((c) => canalCartao(c, { aoAbrir: tocarCanal })), { larga: true, verTudo: () => ir('#/guia') }));
     } else if (f.tipo === 'em_alta') {
       // Os dez mais assistidos ganham o numeral gigante ao lado do cartaz.
       partes.push(fileira('Top 10 de hoje na PLAY TECH VIP',
@@ -264,12 +303,26 @@ async function telaHome() {
         { larga: f.tipo === 'continuar', verTudo: f.tipo === 'minha_lista' ? () => ir('#/lista') : null }));
     }
   }
-  if (!home.fileiras.length) {
+  // 5. Uma fileira por tema, com todos os canais dele: a pessoa que desce a tela encontra
+  //    "Esportes", "Filmes", "Kids" já abertos, sem precisar entrar em lugar nenhum.
+  for (const tema of temas) {
+    const doTema = canais.filter((c) => c.categoria === tema);
+    if (doTema.length < 2) continue;
+    partes.push(fileira(tituloDoTema(tema, doTema.length),
+      doTema.map((c) => canalAtalho(c, { aoAbrir: tocarCanal, aoParar: avisarIntencao })), { atalhos: true, verTudo: () => verTema(tema) }));
+  }
+  if (!home.fileiras.length && !canais.length) {
     partes.push(el('div', { class: 'secao' }, vazio('A programação está sendo montada. Volte em instantes.')));
   }
   partes.push(rodape());
+  // A home nova tem a vitrine DENTRO da página (não mais colada no topo, por baixo da barra):
+  // a classe dá o recuo da barra e avisa o resto do estilo.
+  conteudo.classList.toggle('home-tv', !home.destaques?.length);
   limpar(conteudo, partes);
 }
+
+// A ordem das categorias na faixa da home: primeiro o que a operação pediu em destaque.
+const ORDEM_DOS_TEMAS = ['esportes', 'filmes', 'series', 'noticias', 'infantil', 'aberta', 'documentarios', 'variedades', 'musica', 'religioso', 'local'];
 
 /** Rodapé da home. */
 function rodape() {
@@ -327,13 +380,14 @@ function heroEl(destaques) {
 
 // ---------------------------------------------------------------- Canais ao vivo
 
-async function telaCanais() {
+async function telaCanais(params) {
   const { canais } = await api.get('/tv/canais');
   // Separado por tema. Com mais de cem canais, uma lista só vira uma parede de cartões em que
   // ninguém acha nada; por tema, a pessoa vai direto em Esportes ou Kids e pronto.
   const temas = ORDEM_CATEGORIAS.filter((c) => canais.some((x) => x.categoria === c))
     .concat([...new Set(canais.map((c) => c.categoria))].filter((c) => !ORDEM_CATEGORIAS.includes(c)));
-  let filtro = 'todas';
+  // A faixa de categorias da home traz o tema no endereço (#/canais?tema=esportes).
+  let filtro = temas.includes(params?.get('tema')) ? params.get('tema') : 'todas';
   const corpo = el('div', { class: 'coluna', style: 'gap:26px' });
   const pilulas = el('div', { class: 'pilulas-tema' });
 

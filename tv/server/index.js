@@ -11,6 +11,11 @@ const { atualizarGradeAutomatica, limparAntigos } = require('./lib/epg');
 const transcodificar = require('./lib/transcodificar');
 
 const db = abrir();
+// As fotos das atrações da vitrine: usa o token do TMDB guardado pelo painel (se o .env não tem
+// um) e procura, sem segurar a subida, as fotos que ainda faltam.
+const atracaoArtes = require('./lib/atracao-artes');
+atracaoArtes.carregarToken(db);
+setTimeout(() => atracaoArtes.buscarEmSegundoPlano(db), 15_000).unref();
 const servidor = criarApp(db).listen(config.port, () => {
   const url = `http://localhost:${config.port}${config.basePath}`;
   console.log(`[${config.marca}] Assinante: ${url}/  ·  Operação: ${url}/admin/`);

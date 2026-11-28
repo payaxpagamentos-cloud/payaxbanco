@@ -405,6 +405,18 @@ CREATE TABLE IF NOT EXISTS auditoria (
 );
 CREATE INDEX IF NOT EXISTS idx_auditoria_data ON auditoria(criado_em);
 
+-- A foto de cada atração que os canais anunciam na vitrine (ver lib/atracao-artes.js). A chave é
+-- o nome da atração sem acento, espaço ou caixa: a mesma série em dois canais usa a mesma foto.
+-- midia_id nulo = procurada e não achada (origem 'tmdb') ou tirada pela operação ('removida').
+CREATE TABLE IF NOT EXISTS atracao_artes (
+  chave TEXT PRIMARY KEY,
+  nome TEXT NOT NULL,
+  midia_id INTEGER REFERENCES midias(id),
+  origem TEXT NOT NULL,
+  tentado_em TEXT,
+  criado_em TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS configuracoes (
   chave TEXT PRIMARY KEY,
   valor TEXT NOT NULL
@@ -552,6 +564,13 @@ function migrar(db) {
   // máquina. Por isso é por canal e não geral: em 4 núcleos cabem ~5 canais limpando, ou ~2
   // esticando, contra ~768 copiando.
   if (!colunas.includes('melhoria')) db.exec("ALTER TABLE canais ADD COLUMN melhoria TEXT NOT NULL DEFAULT 'nenhuma'");
+  // Os programas que o canal anuncia na vitrine da tela inicial, um por linha (ver
+  // lib/programas-canal.js). Na criação da coluna os canais conhecidos já ganham uma lista de
+  // partida — uma vez só: daí em diante quem manda é o que a operação escrever no painel.
+  if (!colunas.includes('atracoes')) {
+    db.exec('ALTER TABLE canais ADD COLUMN atracoes TEXT');
+    require('./lib/programas-canal').sugerirProgramas(db);
+  }
 
   // A partir de que instante (ms) as sessões desta conta valem. Trocar a senha grava "agora"
   // aqui, e todo token emitido antes deixa de servir. Sem isto, senha trocada não derrubava

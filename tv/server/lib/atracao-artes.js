@@ -1,0 +1,165 @@
+'use strict';
+
+/**
+ * As fotos das atrações que os canais anunciam na vitrine ("Chicago Fire", "Jornal Nacional").
+ *
+ * A foto é da ATRAÇÃO, não do canal: a mesma série em dois canais usa a mesma imagem. Por isso a
+ * tabela `atracao_artes` é indexada pelo nome (sem acento, espaço ou caixa) e não pelo canal.
+ *
+ * Há dois caminhos para a foto chegar:
+ *   - a operação envia a imagem pelo painel (Destaques e home → Fotos dos programas);
+ *   - a busca automática no TMDB, a mesma base das capas do catálogo, quando há token.
+ * O que a operação enviou nunca é trocado pela busca. E foto que a operação TIROU não volta: fica
+ * anotado que aquela atração é para ficar sem foto.
+ */
+
+const config = require('../config');
+const { agora } = require('../db');
+const { ErroNegocio } = require('./erros');
+const { lerProgramas, chaveDoNome } = require('./programas-canal');
+const tmdb = require('./tmdb');
+const midia = require('./midia');
+const { baixarImagem } = require('./baixar');
+
+/** De quantos em quantos dias vale procurar de novo uma atração que o TMDB não tinha. */
+const TENTAR_DE_NOVO_DIAS = 7;
+
+/** Todas as atrações cadastradas, cada uma com os canais em que aparece e a foto (ou null). */
+function listar(db) {
+  const artes = new Map(db.prepare('SELECT chave, midia_id, origem FROM atracao_artes').all().map((a) => [a.chave, a]));
+  const porChave = new Map();
+  for (const canal of db.prepare("SELECT nome, atracoes FROM canais WHERE atracoes IS NOT NULL AND atracoes <> '' ORDER BY ordem, numero").all()) {
+    for (const nome of lerProgramas(canal.atracoes)) {
+      const chave = chaveDoNome(nome);
+      if (!chave) continue;
+      if (!porChave.has(chave)) porChave.set(chave, { chave, nome, canais: [], arte: artes.get(chave)?.midia_id ?? null, origem: artes.get(chave)?.origem ?? null });
+      porChave.get(chave).canais.push(canal.nome);
+    }
+  }
+  return [...porChave.values()];
+}
+
+/** nome da atração (como está escrito no canal) → id da imagem. Só as que têm foto. */
+function fotosPorChave(db) {
+  return new Map(db.prepare('SELECT chave, midia_id FROM atracao_artes WHERE midia_id IS NOT NULL').all().map((a) => [a.chave, a.midia_id]));
+}
+
+/** Para a lista de canais do app: { 'Chicago Fire': 12 } com as atrações deste canal que têm foto. */
+function fotosDoCanal(fotos, atracoes) {
+  const saida = {};
+  for (const nome of atracoes) {
+    const id = fotos.get(chaveDoNome(nome));
+    if (id) saida[nome] = id;
+  }
+  return saida;
+}
+
+function gravar(db, nome, midiaId, origem) {
+  const chave = chaveDoNome(nome);
+  if (!chave) throw new ErroNegocio('Diga de qual programa é a foto.', 422);
+  db.prepare(`INSERT INTO atracao_artes (chave, nome, midia_id, origem, tentado_em, criado_em) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(chave) DO UPDATE SET nome = excluded.nome, midia_id = excluded.midia_id, origem = excluded.origem, tentado_em = excluded.tentado_em`)
+    .run(chave, String(nome).slice(0, 80), midiaId, origem, agora(), agora());
+}
+
+/** A operação escolheu a foto (ou tirou: midiaId null). Vale sobre a busca automática. */
+const definir = (db, nome, midiaId) => gravar(db, nome, midiaId, midiaId ? 'painel' : 'removida');
+
+/**
+ * O resultado do TMDB é mesmo esta atração? A busca sempre devolve ALGUMA coisa, e foto de outra
+ * série é pior que foto nenhuma. Aceita quando um nome contém o outro, ou quando começam iguais
+ * por um bom trecho ("Lei & Ordem: SVU" × "Lei & Ordem: Unidade de Vítimas Especiais").
+ */
+function parecido(procurado, achado) {
+  const a = chaveDoNome(procurado);
+  const b = chaveDoNome(achado);
+  if (!a || !b) return false;
+  if (a.includes(b) || b.includes(a)) return true;
+  let iguais = 0;
+  while (iguais < a.length && iguais < b.length && a[iguais] === b[iguais]) iguais += 1;
+  return iguais >= Math.min(8, a.length, b.length);
+}
+
+let buscando = null;
+
+/**
+ * Procura no TMDB a foto das atrações que ainda não têm nenhuma. Uma busca por vez: chamada
+ * enquanto outra roda devolve a mesma promessa.
+ *
+ * @returns {Promise<{ ligado: boolean, achadas: number, sem_foto: string[] }>}
+ */
+function buscarQueFaltam(db, { por = null } = {}) {
+  if (!tmdb.ligado()) return Promise.resolve({ ligado: false, achadas: 0, sem_foto: [] });
+  if (buscando) return buscando;
+  buscando = (async () => {
+    const dono = por ?? db.prepare("SELECT id FROM usuarios WHERE perfil = 'admin' AND ativo = 1 ORDER BY id LIMIT 1").get();
+    if (!dono) return { ligado: true, achadas: 0, sem_foto: [] };
+    const tentadas = new Map(db.prepare('SELECT chave, tentado_em FROM atracao_artes').all().map((a) => [a.chave, a.tentado_em]));
+    const limite = Date.now() - TENTAR_DE_NOVO_DIAS * 86_400_000;
+    let achadas = 0;
+    const semFoto = [];
+    for (const a of listar(db)) {
+      // Já tem foto, foi tirada pela operação, ou foi procurada há pouco: não mexe.
+      if (a.arte || a.origem === 'painel' || a.origem === 'removida') continue;
+      if (tentadas.has(a.chave) && Date.parse(tentadas.get(a.chave)) > limite) { semFoto.push(a.nome); continue; }
+      try {
+        let escolhido = null;
+        for (const tipo of ['serie', 'filme']) {
+          const resultados = await tmdb.buscar(a.nome, { tipo, limite: 5 });
+          escolhido = resultados.find((r) => r.banner && (parecido(a.nome, r.nome) || parecido(a.nome, r.nome_original)));
+          if (escolhido) break;
+        }
+        if (!escolhido) { gravar(db, a.nome, null, 'tmdb'); semFoto.push(a.nome); continue; }
+        // A busca devolve o banner em 780 px; a vitrine ocupa a tela, então vai o de 1280.
+        const conteudo = await baixarImagem(escolhido.banner.replace('/w780/', '/w1280/'), { tentativas: 2 });
+        const m = midia.salvarImagem(db, dono, conteudo, { nome: `atracao-${a.chave}` });
+        gravar(db, a.nome, m.id, 'tmdb');
+        achadas += 1;
+      } catch (err) {
+        // Uma atração que falhou não derruba as outras; fica para a próxima rodada.
+        console.error(`[${config.marca}] Foto de "${a.nome}" não veio:`, err.message);
+        semFoto.push(a.nome);
+      }
+    }
+    return { ligado: true, achadas, sem_foto: semFoto };
+  })().finally(() => { buscando = null; });
+  return buscando;
+}
+
+/** Dispara a busca sem esperar nem deixar erro escapar (início do servidor, canal salvo). */
+function buscarEmSegundoPlano(db) {
+  buscarQueFaltam(db).catch((err) => console.error(`[${config.marca}] Busca de fotos das atrações:`, err.message));
+}
+
+// ---------------------------------------------------------------- token do TMDB pelo painel
+//
+// O token sempre pôde vir do .env (TV_TMDB_TOKEN). Mas mexer no .env pede terminal no servidor, e
+// a operação trabalha do celular; então ele também pode ser digitado no painel. Fica na tabela de
+// configurações, que NÃO é devolvida por rota nenhuma (lerConfig lista as chaves que entrega, e
+// esta não está lá): o painel só fica sabendo se há token ou não.
+
+const CHAVE_DO_TOKEN = 'tmdb_token';
+
+/** No início do servidor: sem token no .env, usa o que foi guardado pelo painel. */
+function carregarToken(db) {
+  if (config.tmdb.token) return;
+  const guardado = db.prepare('SELECT valor FROM configuracoes WHERE chave = ?').get(CHAVE_DO_TOKEN);
+  if (guardado?.valor) config.tmdb.token = guardado.valor;
+}
+
+/** Confere o token no próprio TMDB antes de guardar: token errado não entra. */
+async function guardarToken(db, token) {
+  const novo = String(token ?? '').trim();
+  if (novo.length < 20 || novo.length > 400 || /\s/.test(novo)) throw new ErroNegocio('Cole o token do TMDB inteiro, sem espaços.', 422);
+  const anterior = config.tmdb.token;
+  config.tmdb.token = novo;
+  try {
+    await tmdb.buscar('Chicago Fire', { tipo: 'serie', limite: 1 });
+  } catch (err) {
+    config.tmdb.token = anterior;
+    throw new ErroNegocio(`O TMDB não aceitou este token (${err.message}). Confira se copiou o "Token de leitura da API" inteiro.`, 422);
+  }
+  db.prepare('INSERT INTO configuracoes (chave, valor) VALUES (?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor').run(CHAVE_DO_TOKEN, novo);
+}
+
+module.exports = { listar, fotosPorChave, fotosDoCanal, definir, buscarQueFaltam, buscarEmSegundoPlano, parecido, carregarToken, guardarToken };

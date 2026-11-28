@@ -7,6 +7,8 @@ const v = require('./validacao');
 const qualidades = require('./qualidades');
 const embed = require('./embed');
 const { memoriaPorBanco } = require('./memoria');
+const { lerProgramas } = require('./programas-canal');
+const atracaoArtes = require('./atracao-artes');
 
 /**
  * Consultas do catálogo (o que o assinante vê). Tudo passa por dois filtros:
@@ -173,7 +175,7 @@ const memoriaCanais = memoriaPorBanco({ validadeMs: 20_000, maximo: 60 });
 /** Canais com o programa do momento e o seguinte, sem nada que dependa de quem pede. */
 function baseDosCanais(db, idadeMaxima, limite) {
   const canais = db.prepare(`SELECT c.id, c.numero, c.nome, c.slug, c.descricao, c.categoria, c.regiao, c.classificacao, c.logo_midia_id AS logo, c.logo_luz,
-      c.sinal_status, c.relay, c.fonte,
+      c.sinal_status, c.relay, c.fonte, c.atracoes,
       (SELECT nivel FROM planos p WHERE p.id = c.plano_minimo_id) AS nivel_minimo,
       (SELECT nome FROM planos p WHERE p.id = c.plano_minimo_id) AS plano_nome
     FROM canais c WHERE c.ativo = 1 AND c.classificacao <= ? ORDER BY c.ordem, c.numero LIMIT ?`).all(idadeMaxima, limite);
@@ -190,7 +192,13 @@ function baseDosCanais(db, idadeMaxima, limite) {
       depoisDe.set(linha.canal_id, { titulo: linha.titulo, inicio: linha.inicio, fim: linha.fim });
     }
   }
-  return canais.map((c) => ({ canal: c, agora: noAr.get(c.id) ?? null, depois: depoisDe.get(c.id) ?? null }));
+  // A lista de atrações sai do banco como texto (uma por linha) e vai para o app já como lista,
+  // com a foto de cada uma que tem foto (atracoes_arte: { 'Chicago Fire': id da imagem }).
+  const fotos = atracaoArtes.fotosPorChave(db);
+  return canais.map((c) => {
+    const atracoes = lerProgramas(c.atracoes);
+    return { canal: { ...c, atracoes, atracoes_arte: atracaoArtes.fotosDoCanal(fotos, atracoes) }, agora: noAr.get(c.id) ?? null, depois: depoisDe.get(c.id) ?? null };
+  });
 }
 
 /** Destaques do topo da home (o que a curadoria quer mostrar primeiro). */

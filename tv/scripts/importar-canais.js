@@ -115,6 +115,10 @@ try {
     criados += 1;
   }
 
+  // Canal novo e conhecido já entra com as atrações que anuncia na tela inicial (só os que estão
+  // com a lista vazia; ver lib/programas-canal.js).
+  require('../server/lib/programas-canal').sugerirProgramas(db);
+
   // Canal que ficou com número negativo não está nesta lista: vai para a faixa 900+, onde não
   // atrapalha a numeração nova, em vez de ser apagado por conta própria.
   sobraram = db.prepare('SELECT id, nome FROM canais WHERE numero < 0').all();

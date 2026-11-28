@@ -197,7 +197,8 @@ function usos(db, id) {
     + conta('SELECT COUNT(*) AS n FROM titulos WHERE capa_midia_id = ? OR banner_midia_id = ? OR trailer_midia_id = ? OR video_midia_id = ?', 4)
     + conta('SELECT COUNT(*) AS n FROM episodios WHERE video_midia_id = ? OR thumb_midia_id = ?', 2)
     + conta('SELECT COUNT(*) AS n FROM legendas WHERE midia_id = ?')
-    + conta('SELECT COUNT(*) AS n FROM destaques WHERE arte_midia_id = ?');
+    + conta('SELECT COUNT(*) AS n FROM destaques WHERE arte_midia_id = ?')
+    + conta('SELECT COUNT(*) AS n FROM atracao_artes WHERE midia_id = ?');
 }
 
 function excluir(db, id) {

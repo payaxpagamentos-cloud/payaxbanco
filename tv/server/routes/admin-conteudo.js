@@ -5,6 +5,8 @@ const express = require('express');
 const config = require('../config');
 const { agora, transacao, slug, lerConfig, gravarConfig } = require('../db');
 const { ErroNegocio, naoEncontrado } = require('../lib/erros');
+const { conferirProgramas } = require('../lib/programas-canal');
+const atracaoArtes = require('../lib/atracao-artes');
 const { registrar } = require('../lib/auditoria');
 const { permitir } = require('../auth');
 const midia = require('../lib/midia');
@@ -106,6 +108,8 @@ module.exports = (db) => {
     // Tratamento de imagem deste canal. Ver `MELHORIAS` em lib/aovivo.js: qualquer coisa além
     // de 'nenhuma' recodifica o canal e sai de 0,5% para 69%–152% de um núcleo.
     melhoria: v.opcao(d.melhoria ?? 'nenhuma', 'a melhoria de imagem', MELHORIAS_VALIDAS),
+    // As atrações que o canal anuncia na vitrine da tela inicial (um nome por linha).
+    atracoes: conferirProgramas(d.atracoes),
     ordem: v.inteiro(d.ordem ?? 0, 'a ordem', { min: 0, max: 9999 }),
     ativo,
     slug: slugLivre('canais', d.slug || d.nome, id),
@@ -115,13 +119,15 @@ module.exports = (db) => {
   r.post('/canais', (req, res) => {
     const c = dadosCanal(req.body);
     const r2 = db.prepare(`INSERT INTO canais (numero, nome, slug, descricao, categoria, fonte, url_hls, url_embed, observacao, id_epg, relay, logo_midia_id,
-        plano_minimo_id, classificacao, regiao, melhoria, ordem, ativo, criado_em, atualizado_em)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(c.numero, c.nome, c.slug, c.descricao, c.categoria, c.fonte, c.url_hls,
-      c.url_embed, c.observacao, c.id_epg, c.relay, c.logo_midia_id, c.plano_minimo_id, c.classificacao, c.regiao, c.melhoria, c.ordem, c.ativo, agora(), agora());
+        plano_minimo_id, classificacao, regiao, melhoria, atracoes, ordem, ativo, criado_em, atualizado_em)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(c.numero, c.nome, c.slug, c.descricao, c.categoria, c.fonte, c.url_hls,
+      c.url_embed, c.observacao, c.id_epg, c.relay, c.logo_midia_id, c.plano_minimo_id, c.classificacao, c.regiao, c.melhoria, c.atracoes, c.ordem, c.ativo, agora(), agora());
     const canal = achar('canais', Number(r2.lastInsertRowid), 'Canal');
     embed.invalidar();
     // Canal em RTMP/SRT já ligado entra no ar agora, sem esperar a conferência de minuto em minuto.
     if (canal.fonte === 'rtmp') aovivo.sincronizar(db);
+    // Canal com atrações novas: procura as fotos delas sem segurar a resposta.
+    if (canal.atracoes) atracaoArtes.buscarEmSegundoPlano(db);
     registrar(db, req, 'canal_criado', { id: canal.id, nome: canal.nome });
     res.status(201).json({ canal });
   });
@@ -130,12 +136,13 @@ module.exports = (db) => {
     const atual = achar('canais', req.params.id, 'Canal');
     const c = dadosCanal({ ...atual, ...req.body }, atual.id);
     db.prepare(`UPDATE canais SET numero = ?, nome = ?, slug = ?, descricao = ?, categoria = ?, fonte = ?, url_hls = ?, url_embed = ?, observacao = ?,
-        id_epg = ?, relay = ?, logo_midia_id = ?, plano_minimo_id = ?, classificacao = ?, regiao = ?, melhoria = ?, ordem = ?, ativo = ?, atualizado_em = ? WHERE id = ?`)
+        id_epg = ?, relay = ?, logo_midia_id = ?, plano_minimo_id = ?, classificacao = ?, regiao = ?, melhoria = ?, atracoes = ?, ordem = ?, ativo = ?, atualizado_em = ? WHERE id = ?`)
       .run(c.numero, c.nome, c.slug, c.descricao, c.categoria, c.fonte, c.url_hls, c.url_embed, c.observacao, c.id_epg, c.relay, c.logo_midia_id,
-        c.plano_minimo_id, c.classificacao, c.regiao, c.melhoria, c.ordem, c.ativo, agora(), atual.id);
+        c.plano_minimo_id, c.classificacao, c.regiao, c.melhoria, c.atracoes, c.ordem, c.ativo, agora(), atual.id);
     // Trocou o endereço do sinal: o cache da lista antiga não serve mais.
     if (atual.url_hls && c.url_hls !== atual.url_hls) relay.cacheLista.delete(atual.url_hls);
     embed.invalidar();
+    if (c.atracoes && c.atracoes !== atual.atracoes) atracaoArtes.buscarEmSegundoPlano(db);
     // Desligou, ligou ou trocou o endereço: a conversão tem de acompanhar na hora. Trocar o
     // endereço exige derrubar o processo atual — ele só conhece o endereço com que subiu.
     if (atual.fonte === 'rtmp' || c.fonte === 'rtmp') {
@@ -777,6 +784,43 @@ module.exports = (db) => {
       FROM fileiras f LEFT JOIN generos g ON g.id = f.genero_id ORDER BY f.ordem, f.id`).all()
       .map((f) => ({ ...f, ativa: Boolean(f.ativa) })),
   }));
+
+  // ---------------- Fotos das atrações que os canais anunciam na vitrine ----------------
+
+  r.get('/atracoes', (req, res) => res.json({ tmdb_ligado: tmdb.ligado(), atracoes: atracaoArtes.listar(db) }));
+
+  /** A operação escolhe a foto de uma atração (midia_id) ou tira a que está (midia_id nulo). */
+  r.put('/atracoes/arte', (req, res) => {
+    const nome = v.texto(req.body.nome, 'o nome do programa', 80);
+    const midiaId = req.body.midia_id ? midiaPronta(req.body.midia_id, 'imagem', 'Foto do programa') : null;
+    atracaoArtes.definir(db, nome, midiaId);
+    embed.invalidar();
+    registrar(db, req, 'atracao_foto', { nome, midia_id: midiaId });
+    res.json({ atracoes: atracaoArtes.listar(db) });
+  });
+
+  /** Procura no TMDB a foto das atrações que estão sem nenhuma. Demora: é uma por uma. */
+  r.post('/atracoes/buscar', async (req, res, next) => {
+    try {
+      const resultado = await atracaoArtes.buscarQueFaltam(db, { por: req.usuario });
+      embed.invalidar();
+      res.json({ ...resultado, atracoes: atracaoArtes.listar(db) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /** O token do TMDB digitado no painel (alternativa ao TV_TMDB_TOKEN do .env). Nunca é devolvido. */
+  r.put('/atracoes/tmdb-token', permitir('admin'), async (req, res, next) => {
+    try {
+      await atracaoArtes.guardarToken(db, req.body.token);
+      registrar(db, req, 'tmdb_token_trocado', {});
+      atracaoArtes.buscarEmSegundoPlano(db);
+      res.json({ tmdb_ligado: true });
+    } catch (err) {
+      next(err);
+    }
+  });
 
   r.post('/destaques', (req, res) => {
     const d = req.body;
