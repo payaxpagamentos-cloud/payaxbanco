@@ -70,6 +70,29 @@ export function estiloDaCor(tema, giro = 0) {
     + `--cor-clara:${paraHex(misturar(base, [255, 255, 255], 0.34))};--cor-escura:${paraHex(misturar(base, [0, 0, 0], 0.52))}`;
 }
 
+/**
+ * A foto de fundo de cada tema na vitrine. Mais de uma: alternam a cada vez que o quadro passa.
+ *
+ * São fotos de licença livre para uso comercial, guardadas no próprio app (public/img/temas, com
+ * a origem de cada uma em CREDITOS.txt). A que pede crédito ao autor leva o crédito no canto do
+ * quadro — é a condição da licença, não enfeite.
+ */
+const FOTOS_DO_TEMA = {
+  esportes: [
+    { arquivo: 'esportes-futebol.jpg', credito: 'Foto: Krzysztof Popławski · CC BY 4.0' },
+    { arquivo: 'esportes-luta.jpg', credito: null },
+  ],
+};
+const vezDoTema = {};
+function fotoDoTema(tema) {
+  const lista = FOTOS_DO_TEMA[tema];
+  if (!lista) return null;
+  vezDoTema[tema] = (vezDoTema[tema] ?? -1) + 1;
+  const escolhida = lista[vezDoTema[tema] % lista.length];
+  // Endereço relativo a este arquivo: vale no navegador e nos apps de TV, onde o app mora em outro lugar.
+  return { ...escolhida, endereco: new URL(`../img/temas/${escolhida.arquivo}`, import.meta.url).href };
+}
+
 const plural = (n, um, varios) => (n === 1 ? `1 ${um}` : `${n} ${varios}`);
 
 /** Os temas que têm canal, na ordem em que a casa costuma procurar. */
@@ -231,6 +254,7 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
     const destaque = [...comLogo, ...q.canais.filter((c) => !arte(c.logo))].slice(0, 5);
     const noAr = destaque.find((c) => c.agora?.titulo);
     return {
+      fundo: fotoDoTema(q.tema),
       selo: [q.tema === 'todos' ? null : nomeDoTema(q.tema), plural(q.canais.length, 'canal', 'canais')],
       titulo: [linha1, linha2],
       apoio: noAr ? `No ar agora no canal ${noAr.nome}: ${noAr.agora.titulo}${noAr.agora.fim ? ` · até ${hora(noAr.agora.fim)}` : ''}.` : apoio,
@@ -249,6 +273,7 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
     caixa.setAttribute('style', estiloDaCor(q.tema));
     caixa.classList.toggle('programa', q.tipo === 'programa');
     caixa.classList.toggle('com-foto', Boolean(v.foto));
+    caixa.classList.toggle('com-fundo', Boolean(v.fundo));
     // No quadro de programa, embaixo do título vai o canal: o logo dele (quando há), o nome e o número.
     const linhaDoCanal = v.canal ? el('div', { class: 'vitrine-canal' },
       arte(v.canal.logo) ? el('span', { class: `logo${typeof v.canal.logo_luz === 'number' && v.canal.logo_luz < 0.4 ? ' logo-escuro' : ''}` }, el('img', { src: arte(v.canal.logo), alt: '' })) : null,
@@ -264,7 +289,10 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
           return b;
         }));
     limpar(caixa,
-      el('div', { class: 'vitrine-fundo', 'aria-hidden': 'true' }),
+      el('div', { class: 'vitrine-fundo', 'aria-hidden': 'true' },
+        // Foto de fundo do tema (estádio, arena), escurecida do lado do texto.
+        v.fundo ? [el('img', { class: 'vitrine-fundo-foto', src: v.fundo.endereco, alt: '' }), el('div', { class: 'vitrine-fundo-veu' })] : null),
+      v.fundo?.credito ? el('small', { class: 'vitrine-credito' }, v.fundo.credito) : null,
       el('div', { class: 'vitrine-texto' },
         el('div', { class: 'vitrine-selo' },
           el('span', { class: 'ponto-vivo' }), 'AO VIVO',
