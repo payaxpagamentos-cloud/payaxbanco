@@ -275,7 +275,10 @@ async function telaHome() {
     .map((chave) => ({
       chave,
       rotulo: CATEGORIAS_CANAL[chave] ?? chave,
-      aoAbrir: () => (chave === 'filmes' && temFilme ? ir('#/filmes') : chave === 'series' && temSerie ? ir('#/series') : verTema(chave)),
+      // Tocar numa categoria abre os canais dela. (Antes, "Filmes" e "Séries" iam para o catálogo
+      // quando ele tinha algum título — e o servidor do cliente tinha os de demonstração.)
+      // Só vai para o catálogo a categoria que não tem canal nenhum.
+      aoAbrir: () => (temas.includes(chave) ? verTema(chave) : ir(chave === 'filmes' ? '#/filmes' : '#/series')),
     }));
   const faixa = faixaDeTemas(itensDeTema);
   if (faixa) partes.push(faixa);
@@ -403,7 +406,8 @@ async function telaCanais(params) {
       const quantos = c === 'todas' ? canais.length : canais.filter((x) => x.categoria === c).length;
       return el('button', {
         class: `btn pequeno${filtro === c ? ' primario' : ' vazio'}`,
-        onclick: () => { filtro = c; pintar(); corpo.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+        // Trocar de tema redesenha a tela: a vitrine de cima é a do tema escolhido.
+        onclick: () => ir(c === 'todas' ? '#/canais' : `#/canais?tema=${c}`),
       }, c === 'todas' ? 'Todos' : CATEGORIAS_CANAL[c] ?? c, el('span', { class: 'conta' }, quantos));
     }));
 
@@ -421,17 +425,28 @@ async function telaCanais(params) {
   };
   pintar();
 
-  limpar(conteudo, el('div', { class: 'secao' },
+  // A página de um tema (Esportes, Filmes, Séries…) abre com a vitrine dele em cima, igual à tela
+  // inicial: os programas dos canais do tema e a foto de fundo. "Todos" segue sem vitrine.
+  const paradas = [];
+  const vitrine = filtro === 'todas' ? null : vitrineDeCanais(canais, {
+    tema: filtro,
+    aoAssistir: tocarCanal,
+    aoVerTema: () => corpo.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    registrarParada: (parar) => paradas.push(parar),
+  });
+  conteudo.classList.toggle('home-tv', Boolean(vitrine));
+  limpar(conteudo, vitrine, el('div', { class: `secao${vitrine ? ' apos-vitrine' : ''}` },
     el('div', { class: 'linha entre' },
       el('h1', {}, 'Canais ao vivo'),
       el('button', { class: 'btn pequeno', onclick: () => ir('#/guia') }, icone('tv'), 'Guia de programação')),
     pilulas, corpo));
   // O "no ar agora" muda sozinho: recarrega de 2 em 2 minutos.
-  pararTela = repetir(async () => {
+  paradas.push(repetir(async () => {
     const r = await api.get('/tv/canais');
     canais.splice(0, canais.length, ...r.canais);
     pintar();
-  }, 120_000);
+  }, 120_000));
+  pararTela = () => paradas.forEach((parar) => parar());
 }
 
 // ---------------------------------------------------------------- Guia (EPG)

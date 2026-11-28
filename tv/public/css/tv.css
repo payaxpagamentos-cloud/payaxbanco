@@ -1240,7 +1240,7 @@ body.tv .topo::before{ background: var(--bg-2); }
    Aqui a foto é pano de fundo, não retrato de ninguém: cobre o quadro inteiro e um véu escurece
    o lado do texto, na cor do tema. Os logos dos canais ficam por cima, à direita. */
 .vitrine-fundo-foto{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 45%;
-  filter: brightness(1.18) saturate(1.12); animation: vitrine-foto-entra .9s ease both; }
+  filter: brightness(1.18) saturate(1.12); }
 .vitrine-fundo-veu{ position: absolute; inset: 0; background:
     linear-gradient(90deg, rgba(8,8,12,.9) 0%, rgba(8,8,12,.6) 34%, rgba(8,8,12,.1) 66%, rgba(8,8,12,.16) 100%),
     radial-gradient(60% 110% at 0% 100%, rgba(var(--cor-rgb), .34), transparent 60%); }
@@ -1267,11 +1267,19 @@ body.tv .topo::before{ background: var(--bg-2); }
   color: #d9d9e2; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.16); white-space: nowrap; }
 
 .vitrine.com-foto{ grid-template-columns: minmax(0, 1fr) auto; }
-.vitrine-imagem{ height: var(--altura); align-self: stretch; justify-self: end; max-width: 64vw; }
-.vitrine-imagem img{ display: block; height: 100%; width: auto; max-width: 100%; object-fit: contain; object-position: right center;
+/* A moldura já nasce do tamanho da foto (16:9 na altura da vitrine): o espaço está reservado
+   antes de a imagem chegar, e nada pula quando ela chega. Enquanto espera, um brilho discreto. */
+.vitrine-imagem{ height: var(--altura); aspect-ratio: 16 / 9; align-self: stretch; justify-self: end; max-width: 64vw; overflow: hidden;
   -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 13%); mask-image: linear-gradient(90deg, transparent 0, #000 13%);
-  animation: vitrine-foto-entra .9s ease both; }
-@keyframes vitrine-foto-entra{ from{ opacity: 0; } to{ opacity: 1; } }
+  background: linear-gradient(105deg, #13131a 35%, #1d1d27 50%, #13131a 65%); background-size: 240% 100%; animation: vitrine-espera 1.5s linear infinite; }
+.vitrine-imagem.pronta{ animation: none; background: #0e0e15; }
+@keyframes vitrine-espera{ from{ background-position: 120% 0; } to{ background-position: -120% 0; } }
+.vitrine-imagem img{ display: block; width: 100%; height: 100%; object-fit: contain; object-position: right center; }
+/* Imagem que entra suave quando termina de baixar (ver imagemSuave em inicio-tv.js). */
+img.suave{ opacity: 0; transition: opacity .45s ease; }
+img.suave.pronta{ opacity: 1; }
+/* O logo do canal: enquanto não chega, o bloco dele fica invisível (branco vazio parecia defeito). */
+.vitrine-canal .logo:not(.pronta){ background: transparent !important; box-shadow: none; }
 
 .vitrine-cartazes{ align-self: center; display: grid; grid-template-columns: 1fr 1fr; gap: clamp(10px, 1.1vw, 18px);
   padding: clamp(16px, 2.2vw, 32px) clamp(16px, 2.6vw, 38px) clamp(16px, 2.2vw, 32px) 0; }
@@ -1344,6 +1352,12 @@ body.tv .topo::before{ background: var(--bg-2); }
 .canal-atalho.todos .quadro{ background: linear-gradient(140deg, #E50914, #6f0911); box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 10px 20px -14px #E50914; }
 .canal-atalho.todos .quadro::after{ display: none; }
 
+/* Página de um tema: a lista de canais vem logo abaixo da vitrine (sem o recuo da barra do topo). */
+.home-tv .secao.apos-vitrine{ padding-top: clamp(18px, 2.2vw, 32px); }
+
+/* O bloco branco dos logos escuros só aparece quando o logo chega: vazio, parecia defeito. */
+.canal-atalho .quadro.logo.logo-escuro:not(.pronta), .vitrine-logo .quadro.logo.logo-escuro:not(.pronta){ background: linear-gradient(160deg, #1d1d26, #101016) !important; }
+
 /* ---------- Na TV: tudo um pouco maior, e o recuo lateral das fileiras ---------- */
 /* A barra do topo na TV tem 88 px (não os 68 do resto): a vitrine começa abaixo dela. */
 body.tv .vitrine{ margin: 104px 56px 0; }
@@ -1373,8 +1387,8 @@ body.tv .vitrine-logo:focus .quadro{ box-shadow: 0 0 0 4px #fff, 0 22px 44px -20
   .vitrine-pontos{ left: 18px; bottom: 13px; }
   /* Com foto: a imagem em cima, inteira (largura toda, altura que ela pedir), e o texto embaixo. */
   .vitrine.com-foto{ grid-template-columns: 1fr; }
-  .vitrine-imagem{ order: -1; height: auto; max-width: none; width: 100%; justify-self: stretch; }
-  .vitrine-imagem img{ width: 100%; height: auto; max-height: 62vh; -webkit-mask-image: none; mask-image: none; }
+  .vitrine-imagem{ order: -1; height: auto; max-width: none; width: 100%; justify-self: stretch; -webkit-mask-image: none; mask-image: none; }
+  .vitrine-imagem img{ object-position: center; }
   .vitrine.com-foto .vitrine-texto{ padding: 16px 18px 40px; }
   .vitrine.programa .vitrine-texto{ padding-bottom: 40px; }
   .vitrine-cartazes{ padding: 0 18px 40px; margin-top: -22px; }
@@ -1400,5 +1414,6 @@ body.tv .vitrine-logo:focus .quadro{ box-shadow: 0 0 0 4px #fff, 0 22px 44px -20
 }
 @media (prefers-reduced-motion: reduce){
   .vitrine-fundo::after, .ponto-vivo{ animation: none; }
-  .vitrine-texto, .vitrine-logo, .vitrine-imagem img, .vitrine-fundo-foto{ animation: none; }
+  .vitrine-texto, .vitrine-logo, .vitrine-imagem{ animation: none; }
+  img.suave{ transition: none; }
 }

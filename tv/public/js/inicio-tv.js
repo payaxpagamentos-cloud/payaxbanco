@@ -82,15 +82,46 @@ const FOTOS_DO_TEMA = {
     { arquivo: 'esportes-futebol.jpg', credito: 'Foto: Krzysztof Popławski · CC BY 4.0' },
     { arquivo: 'esportes-luta.jpg', credito: null },
   ],
+  filmes: [
+    { arquivo: 'filmes-cinema.jpg', credito: 'Foto: Sam Howzit · CC BY 2.0' },
+  ],
 };
 const vezDoTema = {};
-function fotoDoTema(tema) {
+function fotoDoTema(tema, qual = null) {
   const lista = FOTOS_DO_TEMA[tema];
   if (!lista) return null;
-  vezDoTema[tema] = (vezDoTema[tema] ?? -1) + 1;
-  const escolhida = lista[vezDoTema[tema] % lista.length];
+  // Na tela inicial o tema tem um quadro só, e as fotos se alternam a cada passada. Na página
+  // do tema há um quadro por foto, e cada um pede a sua pelo número.
+  if (qual === null) vezDoTema[tema] = (vezDoTema[tema] ?? -1) + 1;
+  const escolhida = lista[(qual ?? vezDoTema[tema]) % lista.length];
   // Endereço relativo a este arquivo: vale no navegador e nos apps de TV, onde o app mora em outro lugar.
   return { ...escolhida, endereco: new URL(`../img/temas/${escolhida.arquivo}`, import.meta.url).href };
+}
+
+/**
+ * Uma imagem que entra suave quando termina de baixar. A moldura dela (o elemento em volta) ganha
+ * a classe "pronta" na mesma hora: é o que tira o fundo de espera.
+ *
+ * Sem isto a vitrine abria "quebrada" por um segundo: o espaço da foto ainda não existia, o cartão
+ * ficava curto, o logo do canal era um quadrado branco vazio — e tudo pulava quando a foto chegava.
+ */
+function imagemSuave(endereco, classe = '', extras = {}) {
+  const img = el('img', { class: `suave${classe ? ` ${classe}` : ''}`, src: endereco, alt: '', decoding: 'async', ...extras });
+  const pronta = () => { img.classList.add('pronta'); img.parentElement?.classList.add('pronta'); };
+  // Já estava guardada no navegador: o "load" pode ter passado antes de alguém escutar.
+  if (img.complete && img.naturalWidth) queueMicrotask(pronta);
+  else img.addEventListener('load', pronta, { once: true });
+  return img;
+}
+
+/** Adianta o download de imagens que ainda vão aparecer (os próximos quadros da vitrine). */
+const jaPedidas = new Set();
+function adiantar(enderecos) {
+  for (const endereco of enderecos) {
+    if (!endereco || jaPedidas.has(endereco)) continue;
+    jaPedidas.add(endereco);
+    new Image().src = endereco;
+  }
 }
 
 const plural = (n, um, varios) => (n === 1 ? `1 ${um}` : `${n} ${varios}`);
@@ -114,7 +145,7 @@ function quadroDoLogo(canal, classe) {
   if (logo) {
     // Logo escuro sumiria no preto: ganha fundo claro.
     const escuro = typeof canal.logo_luz === 'number' && canal.logo_luz < 0.4;
-    return el('span', { class: `${classe} logo${escuro ? ' logo-escuro' : ''}` }, el('img', { src: logo, alt: canal.nome, loading: 'lazy' }));
+    return el('span', { class: `${classe} logo${escuro ? ' logo-escuro' : ''}` }, imagemSuave(logo, '', { alt: canal.nome, loading: 'lazy' }));
   }
   const nome = String(canal.nome ?? '').trim();
   return el('span', { class: `${classe} letreiro`, style: `${estiloDaCor(canal.categoria)};--t:${escalaDoNome(nome)}` },
@@ -186,7 +217,8 @@ const girarLista = (lista, passo) => (lista.length ? lista.map((_, k) => lista[(
  * a atração seguinte da lista dele, para a tela não ser sempre a mesma.
  * Depois, a plataforma inteira e os temas.
  */
-function montarQuadros(base, dia) {
+function montarQuadros(base, dia, tema = null) {
+  if (tema) return quadrosDoTema(base.filter((c) => c.categoria === tema), tema);
   const comPrograma = base.filter((c) => c.atracoes?.length);
   const anuncio = (c) => ({ tipo: 'programa', tema: c.categoria, canal: c, programa: c.atracoes[dia % c.atracoes.length] });
   const series = comPrograma.filter((c) => c.categoria === 'series');
@@ -207,17 +239,53 @@ function montarQuadros(base, dia) {
 }
 
 /**
+ * Os quadros da página de UM tema (Esportes, Filmes, Séries…): o quadro do tema, um para cada
+ * foto de fundo que ele tem (Esportes: o do futebol e o da luta), e os programas dos canais dele
+ * — um de cada canal, depois o segundo de cada, até oito.
+ */
+function quadrosDoTema(doTema, tema) {
+  const comPrograma = doTema.filter((c) => c.atracoes?.length);
+  const programas = [];
+  for (let k = 0; programas.length < 8 && comPrograma.some((c) => c.atracoes[k]); k += 1) {
+    for (const c of comPrograma) {
+      if (c.atracoes[k] && programas.length < 8) programas.push({ tipo: 'programa', tema, canal: c, programa: c.atracoes[k] });
+    }
+  }
+  const fotos = FOTOS_DO_TEMA[tema];
+  const quadrosDeTema = doTema.length
+    ? (fotos ?? [null]).map((_, n) => ({ tipo: 'tema', tema, canais: doTema, qualFoto: fotos ? n : null }))
+    : [];
+  // A ordem: tema que tem foto de fundo abre com ela (Filmes abre no cinema, Esportes no estádio)
+  // e os programas vêm depois. Tema sem foto abre direto nos programas; o quadro só de texto fica
+  // para quando não há programa nenhum a anunciar.
+  const quadros = fotos ? [...quadrosDeTema, ...programas] : (programas.length ? programas : quadrosDeTema);
+  return {
+    quadros,
+    todosOsProgramas: comPrograma.flatMap((c) => c.atracoes.map((programa) => ({ canal: c, programa }))),
+  };
+}
+
+/**
  * A vitrine do topo: troca sozinha entre os programas dos canais e os temas.
+ * Com `tema`, é a vitrine da página daquele tema: só os canais e os programas dele.
  *
  * @param {object[]} canais  todos os canais que o perfil enxerga
  * @param {{ aoAssistir: (canal) => void, aoVerTema: (tema: string) => void, registrarParada: (fn) => void }} acoes
  */
-export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada }) {
+export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada, tema = null }) {
   const livres = canais.filter((c) => !c.bloqueado);
   const base = livres.length ? livres : canais;
   if (!base.length) return null;
 
-  const { quadros, todosOsProgramas } = montarQuadros(base, Math.floor(Date.now() / 86_400_000));
+  const { quadros, todosOsProgramas } = montarQuadros(base, Math.floor(Date.now() / 86_400_000), tema);
+  if (!quadros.length) return null;
+  // As imagens de cada quadro: a foto do programa e o logo do canal; nos temas, as fotos de fundo.
+  const imagensDoQuadro = (q) => (q.tipo === 'programa'
+    ? [fotoDaAtracao(q.canal, q.programa), arte(q.canal.logo)]
+    : (FOTOS_DO_TEMA[q.tema] ?? []).map((f) => new URL(`../img/temas/${f.arquivo}`, import.meta.url).href));
+  // A do primeiro quadro já; as outras um instante depois, para não disputarem a rede com ela.
+  adiantar(imagensDoQuadro(quadros[0]));
+  setTimeout(() => adiantar(quadros.slice(1).flatMap(imagensDoQuadro)), 1200);
   let i = 0;
   const caixa = el('section', { class: 'vitrine', 'aria-roledescription': 'carrossel', 'aria-label': 'Destaques dos canais' });
   const pontos = el('div', { class: 'vitrine-pontos' });
@@ -254,7 +322,7 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
     const destaque = [...comLogo, ...q.canais.filter((c) => !arte(c.logo))].slice(0, 5);
     const noAr = destaque.find((c) => c.agora?.titulo);
     return {
-      fundo: fotoDoTema(q.tema),
+      fundo: fotoDoTema(q.tema, q.qualFoto ?? null),
       selo: [q.tema === 'todos' ? null : nomeDoTema(q.tema), plural(q.canais.length, 'canal', 'canais')],
       titulo: [linha1, linha2],
       apoio: noAr ? `No ar agora no canal ${noAr.nome}: ${noAr.agora.titulo}${noAr.agora.fim ? ` · até ${hora(noAr.agora.fim)}` : ''}.` : apoio,
@@ -276,11 +344,11 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
     caixa.classList.toggle('com-fundo', Boolean(v.fundo));
     // No quadro de programa, embaixo do título vai o canal: o logo dele (quando há), o nome e o número.
     const linhaDoCanal = v.canal ? el('div', { class: 'vitrine-canal' },
-      arte(v.canal.logo) ? el('span', { class: `logo${typeof v.canal.logo_luz === 'number' && v.canal.logo_luz < 0.4 ? ' logo-escuro' : ''}` }, el('img', { src: arte(v.canal.logo), alt: '' })) : null,
+      arte(v.canal.logo) ? el('span', { class: `logo${typeof v.canal.logo_luz === 'number' && v.canal.logo_luz < 0.4 ? ' logo-escuro' : ''}` }, imagemSuave(arte(v.canal.logo))) : null,
       el('strong', {}, v.canal.nome), el('span', {}, `Canal ${v.canal.numero}`)) : null;
     const direita = v.foto
       // A foto inteira, na proporção em que veio: nada é cortado, só a borda esquerda esmaece.
-      ? el('div', { class: 'vitrine-imagem' }, el('img', { src: v.foto, alt: '' }))
+      ? el('div', { class: 'vitrine-imagem' }, imagemSuave(v.foto))
       : v.cartazes
         ? el('div', { class: 'vitrine-cartazes' }, v.cartazes.map((item) => cartazDoPrograma(item, { aoAssistir })))
         : el('div', { class: `vitrine-logos n${v.mosaico.length}` }, v.mosaico.map((item, n) => {
@@ -291,7 +359,7 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
     limpar(caixa,
       el('div', { class: 'vitrine-fundo', 'aria-hidden': 'true' },
         // Foto de fundo do tema (estádio, arena), escurecida do lado do texto.
-        v.fundo ? [el('img', { class: 'vitrine-fundo-foto', src: v.fundo.endereco, alt: '' }), el('div', { class: 'vitrine-fundo-veu' })] : null),
+        v.fundo ? [imagemSuave(v.fundo.endereco, 'vitrine-fundo-foto'), el('div', { class: 'vitrine-fundo-veu' })] : null),
       v.fundo?.credito ? el('small', { class: 'vitrine-credito' }, v.fundo.credito) : null,
       el('div', { class: 'vitrine-texto' },
         el('div', { class: 'vitrine-selo' },
@@ -303,7 +371,7 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
         el('div', { class: 'linha', style: 'gap:10px;flex-wrap:wrap' },
           assistir,
           el('button', { class: 'btn grande vitrine-mais', onclick: () => aoVerTema(q.tema) },
-            q.tema === 'todos' ? 'Ver todos os canais' : `Ver ${nomeDoTema(q.tema)}`))),
+            q.tema === 'todos' ? 'Ver todos os canais' : tema ? 'Ver os canais' : `Ver ${nomeDoTema(q.tema)}`))),
       direita,
       quadros.length > 1 ? pontos : null);
 
