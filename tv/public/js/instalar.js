@@ -59,6 +59,23 @@ export function registrarServiceWorker() {
           if (novo.state === 'installed' && navigator.serviceWorker.controller) novo.postMessage('assumir');
         });
       });
+      // Versão nova que já chegou e ficou esperando (instalada enquanto o app estava em segundo
+      // plano, sem ninguém ouvindo o aviso acima): assume agora.
+      if (reg.waiting && navigator.serviceWorker.controller) reg.waiting.postMessage('assumir');
+      // O app instalado no iPhone quase nunca "abre de novo": ele volta do segundo plano como
+      // estava, e o navegador só procura versão nova quando a página é carregada. Como o app
+      // agora serve os próprios arquivos do que guardou, sem isto uma atualização podia ficar
+      // dias sem chegar. Então procura ao voltar para a tela (no máximo a cada 2 minutos) e a
+      // cada 30 minutos com o app aberto.
+      let ultimaProcura = Date.now();
+      const procurar = () => {
+        if (Date.now() - ultimaProcura < 120_000) return;
+        ultimaProcura = Date.now();
+        reg.update().catch(() => { /* sem rede: tenta na próxima */ });
+      };
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') procurar(); });
+      window.addEventListener('focus', procurar);
+      setInterval(procurar, 30 * 60_000);
     }).catch(() => { /* navegador sem suporte ou sem https: segue sem cache */ });
   });
 }

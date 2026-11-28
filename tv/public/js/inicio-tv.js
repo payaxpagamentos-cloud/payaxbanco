@@ -253,10 +253,25 @@ const girarLista = (lista, passo) => (lista.length ? lista.map((_, k) => lista[(
  * a atração seguinte da lista dele, para a tela não ser sempre a mesma.
  * Depois, a plataforma inteira e os temas.
  */
+/**
+ * Os canais com as atrações que podem ganhar quadro na vitrine. Programa sem foto não ganha: o
+ * quadro dele ficava só com o nome escrito e o fundo escuro, com cara de tela vazia (foi o que
+ * apareceu em Kids, com "Detetives do Prédio Azul"). Ele continua na lista do canal ("Também
+ * neste canal: …"). Só quando nenhum programa tem foto — servidor novo, antes de a busca
+ * automática terminar — vão todos, para a vitrine não ficar sem programa nenhum.
+ */
+function comAtracoesDaVitrine(canais) {
+  const comFoto = (c) => (c.atracoes ?? []).filter((p) => c.atracoes_arte?.[p]);
+  const algumaFoto = canais.some((c) => comFoto(c).length);
+  return canais
+    .map((c) => ({ ...c, atracoes_vitrine: algumaFoto ? comFoto(c) : (c.atracoes ?? []) }))
+    .filter((c) => c.atracoes_vitrine.length);
+}
+
 function montarQuadros(base, dia, tema = null) {
   if (tema) return quadrosDoTema(base.filter((c) => c.categoria === tema), tema);
-  const comPrograma = base.filter((c) => c.atracoes?.length);
-  const anuncio = (c) => ({ tipo: 'programa', tema: c.categoria, canal: c, programa: c.atracoes[dia % c.atracoes.length] });
+  const comPrograma = comAtracoesDaVitrine(base);
+  const anuncio = (c) => ({ tipo: 'programa', tema: c.categoria, canal: c, programa: c.atracoes_vitrine[dia % c.atracoes_vitrine.length] });
   const series = comPrograma.filter((c) => c.categoria === 'series');
   const outros = girarLista(comPrograma.filter((c) => c.categoria !== 'series'), dia);
   const escolhidos = (series.length > 5 ? girarLista(series, dia) : series).slice(0, 5);
@@ -266,7 +281,7 @@ function montarQuadros(base, dia, tema = null) {
     if (outros[k] && k < 2) programas.push(anuncio(outros[k]));
   }
   // Tudo o que há para anunciar, para os cartazes ao lado de cada quadro.
-  const todosOsProgramas = comPrograma.flatMap((c) => c.atracoes.map((programa) => ({ canal: c, programa })));
+  const todosOsProgramas = comPrograma.flatMap((c) => c.atracoes_vitrine.map((programa) => ({ canal: c, programa })));
 
   const temas = [{ tipo: 'tema', tema: 'todos', canais: base }];
   for (const tema of temasComCanal(base)) temas.push({ tipo: 'tema', tema, canais: base.filter((c) => c.categoria === tema) });
@@ -280,11 +295,11 @@ function montarQuadros(base, dia, tema = null) {
  * — um de cada canal, depois o segundo de cada, até oito.
  */
 function quadrosDoTema(doTema, tema) {
-  const comPrograma = doTema.filter((c) => c.atracoes?.length);
+  const comPrograma = comAtracoesDaVitrine(doTema);
   const programas = [];
-  for (let k = 0; programas.length < 8 && comPrograma.some((c) => c.atracoes[k]); k += 1) {
+  for (let k = 0; programas.length < 8 && comPrograma.some((c) => c.atracoes_vitrine[k]); k += 1) {
     for (const c of comPrograma) {
-      if (c.atracoes[k] && programas.length < 8) programas.push({ tipo: 'programa', tema, canal: c, programa: c.atracoes[k] });
+      if (c.atracoes_vitrine[k] && programas.length < 8) programas.push({ tipo: 'programa', tema, canal: c, programa: c.atracoes_vitrine[k] });
     }
   }
   const fotos = FOTOS_DO_TEMA[tema];
