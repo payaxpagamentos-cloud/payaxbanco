@@ -249,7 +249,7 @@ async function tocarItem(item) {
   const alvo = item.retomar?.episodio_id
     ? { tipo: 'episodio', titulo_id: item.id, episodio_id: item.retomar.episodio_id }
     : { tipo: 'filme', titulo_id: item.id };
-  await tocar({ ...alvo, aoFechar: () => desenharRota() });
+  await tocar({ ...alvo, aoFechar: () => desenharRota() }).catch(avisarFalhaAoTocar);
 }
 
 async function tocarCanal(canal) {
@@ -257,7 +257,16 @@ async function tocarCanal(canal) {
     toast(canal.plano_nome ? `Este canal faz parte do plano ${canal.plano_nome}.` : 'Seu plano não inclui os canais ao vivo.', true);
     return;
   }
-  await tocar({ tipo: 'canal', canal_id: canal.id, aoFechar: () => desenharRota() });
+  await tocar({ tipo: 'canal', canal_id: canal.id, aoFechar: () => desenharRota() }).catch(avisarFalhaAoTocar);
+}
+
+/**
+ * O canal (ou o filme) não abriu: diz o porquê. Antes o erro se perdia — a espera sumia e a
+ * tela voltava como se nada tivesse acontecido, e quem assiste não sabia se tocava de novo.
+ */
+function avisarFalhaAoTocar(err) {
+  if (err?.status === 402 || err?.status === 423) return; // assinatura e PIN têm tela própria
+  toast(err?.message || 'Não foi possível abrir agora. Tente de novo.', true);
 }
 
 // ---------------------------------------------------------------- Início

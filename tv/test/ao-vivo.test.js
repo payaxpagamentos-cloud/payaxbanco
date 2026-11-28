@@ -201,7 +201,9 @@ test('origem fora do ar: a conversão tenta de novo e o painel conta o que houve
   const cliente = await s.assinante('falha@exemplo.com.br', { plano: 2 });
   const abrir = await s.post('/play/abrir', { tipo: 'canal', canal_id: id }, cliente.token, cliente.comPerfil);
   assert.equal(abrir.status, 503, JSON.stringify(abrir.dados));
-  assert.equal(abrir.dados.detalhes?.motivo ?? abrir.dados.motivo, 'aquecendo');
+  // Motivo próprio: o app não fica 45 s em "Entrando no ar…" esperando um sinal que não vem.
+  assert.equal(abrir.dados.detalhes?.motivo ?? abrir.dados.motivo, 'fora_do_ar');
+  assert.match(abrir.dados.erro, /PLAY Falha está fora do ar/);
 
   // E a operação vê o motivo, com as tentativas de reconexão.
   const sit = aovivo.situacao(id);

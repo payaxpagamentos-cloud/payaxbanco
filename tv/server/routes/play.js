@@ -66,9 +66,14 @@ module.exports = (db, autenticado, comPerfil) => {
       // pedaço antes de responder, para o player não receber uma lista vazia.
       if (canal.fonte === 'rtmp' && !await aovivo.garantir(canal, db)) {
         const sit = aovivo.situacao(canal.id);
-        throw new ErroNegocio(sit.erro
-          ? 'Este canal está fora do ar no momento. A operação já foi avisada.'
-          : 'Este canal está entrando no ar. Tente de novo em alguns segundos.', 503, { motivo: 'aquecendo' });
+        // Origem sem sinal: o motivo é outro ('fora_do_ar') para o app parar de insistir e dizer
+        // isso na hora. Com 'aquecendo' para os dois casos, o app tentava de novo por 45 s com
+        // "Entrando no ar…" na tela — e, no fim, fechava a espera sem dizer nada.
+        if (sit.erro) {
+          throw new ErroNegocio(`${canal.nome} está fora do ar no momento: o sinal não está chegando do fornecedor. Tente de novo em alguns minutos.`,
+            503, { motivo: 'fora_do_ar' });
+        }
+        throw new ErroNegocio('Este canal está entrando no ar. Tente de novo em alguns segundos.', 503, { motivo: 'aquecendo' });
       }
       const { sessao, token } = player.abrirSessao(db, { usuario: req.usuario, perfil, acesso, tipo, canal, dispositivo, ip: req.ip });
       const noAr = epg.noAr(db, canal.id);

@@ -23,5 +23,29 @@ noticias-terra-2.jpg
   "ISS-66 City lights of Northern Europe" — luzes das cidades vistas da Estação Espacial
   Autor: NASA. Domínio público (obra do governo dos EUA). Redimensionada.
 
+aberta-paulista.jpg
+  "Avenida Paulista vista a partir da Consolação em julho de 2025"
+  Autor: Boaventuravinicius. Licença: CC BY 4.0. Redimensionada. Crédito no canto do quadro.
+
+documentarios-cachoeira.jpg
+  "Fosstorfufoss Waterfall, Iceland, 20240720"
+  Autor: Jakub Hałun. Licença: CC BY 4.0. Redimensionada. Crédito no canto do quadro.
+
+variedades-cozinha.jpg
+  "Cooking a delicious meal in a modern kitchen while enjoying culinary creativity"
+  Autor: Shixart1985. Licença: CC BY 2.0. Redimensionada. Crédito no canto do quadro.
+
+religioso-amanhecer.jpg
+  "Foggy sunrise in High Fläming Nature Park"
+  Autor: Karl-Sebastian Schulte. Licença: CC BY 2.0. Redimensionada. Crédito no canto do quadro.
+
+musica-show.jpg
+  "Ripe in concert, Nov 2025" — show com as luzes do palco
+  Autor: Pbritti. Licença: CC0 (domínio público). Redimensionada.
+
+infantil-parque.jpg
+  "Carousel at the Carolina Beach Boardwalk Amusement Park" — carrossel e roda-gigante ao anoitecer
+  Autor: Staniulis. Licença: CC0 (domínio público).
+
 Para trocar uma foto: substitua o arquivo mantendo o nome, ou edite FOTOS_DO_TEMA em inicio-tv.js.
 Use só imagem própria ou de licença livre para uso comercial, e mantenha o crédito quando a licença pedir.

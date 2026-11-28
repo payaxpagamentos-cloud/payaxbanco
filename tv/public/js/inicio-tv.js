@@ -90,6 +90,24 @@ const FOTOS_DO_TEMA = {
     { arquivo: 'noticias-terra.jpg', credito: null },
     { arquivo: 'noticias-terra-2.jpg', credito: null },
   ],
+  aberta: [
+    { arquivo: 'aberta-paulista.jpg', credito: 'Foto: Boaventuravinicius · CC BY 4.0' },
+  ],
+  documentarios: [
+    { arquivo: 'documentarios-cachoeira.jpg', credito: 'Foto: Jakub Hałun · CC BY 4.0' },
+  ],
+  variedades: [
+    { arquivo: 'variedades-cozinha.jpg', credito: 'Foto: Shixart1985 · CC BY 2.0' },
+  ],
+  religioso: [
+    { arquivo: 'religioso-amanhecer.jpg', credito: 'Foto: Karl-Sebastian Schulte · CC BY 2.0' },
+  ],
+  musica: [
+    { arquivo: 'musica-show.jpg', credito: null },
+  ],
+  infantil: [
+    { arquivo: 'infantil-parque.jpg', credito: null },
+  ],
 };
 const vezDoTema = {};
 function fotoDoTema(tema, qual = null) {
