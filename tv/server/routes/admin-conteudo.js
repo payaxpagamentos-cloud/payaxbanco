@@ -787,7 +787,7 @@ module.exports = (db) => {
 
   // ---------------- Fotos das atrações que os canais anunciam na vitrine ----------------
 
-  r.get('/atracoes', (req, res) => res.json({ tmdb_ligado: tmdb.ligado(), atracoes: atracaoArtes.listar(db) }));
+  r.get('/atracoes', (req, res) => res.json({ busca_ligada: atracaoArtes.buscaLigada(), tmdb_ligado: tmdb.ligado(), atracoes: atracaoArtes.listar(db) }));
 
   /** A operação escolhe a foto de uma atração (midia_id) ou tira a que está (midia_id nulo). */
   r.put('/atracoes/arte', (req, res) => {
@@ -799,7 +799,7 @@ module.exports = (db) => {
     res.json({ atracoes: atracaoArtes.listar(db) });
   });
 
-  /** Procura no TMDB a foto das atrações que estão sem nenhuma. Demora: é uma por uma. */
+  /** Procura a foto das atrações que estão sem nenhuma. Demora: é uma por uma. */
   r.post('/atracoes/buscar', async (req, res, next) => {
     try {
       const resultado = await atracaoArtes.buscarQueFaltam(db, { por: req.usuario });

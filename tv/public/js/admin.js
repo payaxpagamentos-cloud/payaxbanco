@@ -849,7 +849,7 @@ async function telaHome(c) {
  * As fotos dos programas que a vitrine da tela inicial anuncia. A lista de programas é a de cada
  * canal (Canais → Editar → "Programas em destaque"); aqui só se cuida da imagem de cada um.
  */
-function secaoFotosDosProgramas({ tmdb_ligado: tmdbLigado, atracoes }) {
+function secaoFotosDosProgramas({ busca_ligada: buscaLigada, tmdb_ligado: tmdbLigado, atracoes }) {
   const comFoto = atracoes.filter((a) => a.arte).length;
   const linha = (a) => {
     const entrada = el('input', { type: 'file', accept: 'image/*', style: 'display:none' });
@@ -882,10 +882,10 @@ function secaoFotosDosProgramas({ tmdb_ligado: tmdbLigado, atracoes }) {
   }));
 
   const campoToken = el('input', { type: 'password', autocomplete: 'off', placeholder: 'Token de leitura da API do TMDB', style: 'flex:1;min-width:220px' });
-  const salvarToken = el('button', { class: 'btn primario' }, 'Ligar a busca de fotos');
+  const salvarToken = el('button', { class: 'btn vazio' }, 'Guardar o token');
   salvarToken.addEventListener('click', () => acao(salvarToken, async () => {
     await api.put('/admin/atracoes/tmdb-token', { token: campoToken.value });
-    toast('Busca ligada. As fotos começam a chegar em instantes.');
+    toast('Token guardado. A busca das fotos que faltam já começou.');
     ir('home');
   }));
 
@@ -895,14 +895,17 @@ function secaoFotosDosProgramas({ tmdb_ligado: tmdbLigado, atracoes }) {
       'A vitrine da tela inicial anuncia os programas de cada canal (cadastrados em Canais → Editar → "Programas em destaque"). '
       + `Com foto, o anúncio ocupa a vitrine inteira; sem foto, aparece só o nome sobre a cor do tema. ${comFoto} de ${atracoes.length} programa(s) com foto. `
       + 'Use imagem de divulgação que o canal ou a programadora autoriza (formato deitado, de preferência 1280×720 ou maior).'),
-    tmdbLigado
-      ? el('div', { class: 'linha', style: 'gap:8px;margin-bottom:12px' }, buscar)
-      : el('div', { class: 'cartao fundo', style: 'margin-bottom:12px' },
-        el('strong', {}, 'Busca automática de fotos: desligada'),
-        el('p', { class: 'mini apagado', style: 'margin:6px 0 10px' },
-          'A plataforma busca a foto de cada programa na base do TMDB (a mesma das capas de filmes). Falta o token: crie uma conta gratuita em '
-          + 'themoviedb.org, abra Configurações → API e copie o "Token de leitura da API". Cole aqui — ele fica guardado no servidor e não aparece mais.'),
-        el('div', { class: 'linha', style: 'gap:8px;flex-wrap:wrap' }, campoToken, salvarToken)),
+    buscaLigada ? el('div', { class: 'linha', style: 'gap:8px;margin-bottom:12px' }, buscar,
+      el('span', { class: 'mini apagado' }, 'A plataforma já procura sozinha quando um programa é cadastrado; o botão repete a busca agora.')) : null,
+    // O token do TMDB é opcional: sem ele a busca usa uma base pública de séries, que acha as
+    // séries estrangeiras mas conhece pouco programa brasileiro.
+    tmdbLigado ? null : el('details', { class: 'cartao fundo', style: 'margin-bottom:12px' },
+      el('summary', { style: 'cursor:pointer;font-weight:700' }, 'Faltou foto de programa brasileiro? Ligue o TMDB (opcional)'),
+      el('p', { class: 'mini apagado', style: 'margin:8px 0 10px' },
+        'Sem cadastro nenhum, a busca usa uma base pública de séries. Ela acha as séries estrangeiras, mas conhece pouco programa brasileiro. '
+        + 'Com um token gratuito do TMDB (themoviedb.org → Configurações → API → "Token de leitura da API") a busca acha mais. '
+        + 'Cole aqui — ele fica guardado no servidor e não aparece mais.'),
+      el('div', { class: 'linha', style: 'gap:8px;flex-wrap:wrap' }, campoToken, salvarToken)),
     tabela(['Foto', 'Programa', 'Canais', '>Ações'], atracoes.map(linha),
       'Nenhum programa cadastrado: abra um canal em Canais → Editar e preencha "Programas em destaque".'));
 }

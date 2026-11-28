@@ -407,7 +407,7 @@ CREATE INDEX IF NOT EXISTS idx_auditoria_data ON auditoria(criado_em);
 
 -- A foto de cada atração que os canais anunciam na vitrine (ver lib/atracao-artes.js). A chave é
 -- o nome da atração sem acento, espaço ou caixa: a mesma série em dois canais usa a mesma foto.
--- midia_id nulo = procurada e não achada (origem 'tmdb') ou tirada pela operação ('removida').
+-- midia_id nulo = procurada e não achada (origem 'busca') ou tirada pela operação ('removida').
 CREATE TABLE IF NOT EXISTS atracao_artes (
   chave TEXT PRIMARY KEY,
   nome TEXT NOT NULL,

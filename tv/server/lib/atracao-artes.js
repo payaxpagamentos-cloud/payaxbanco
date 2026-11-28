@@ -7,8 +7,10 @@
  * tabela `atracao_artes` é indexada pelo nome (sem acento, espaço ou caixa) e não pelo canal.
  *
  * Há dois caminhos para a foto chegar:
- *   - a operação envia a imagem pelo painel (Destaques e home → Fotos dos programas);
- *   - a busca automática no TMDB, a mesma base das capas do catálogo, quando há token.
+ *   - a busca automática, que roda sozinha: no TMDB (a base das capas do catálogo) quando há
+ *     token, e no TVmaze (base pública de séries, sem cadastro nem chave) quando não há ou
+ *     quando o TMDB não tem;
+ *   - a operação envia a imagem pelo painel (Destaques e home → Fotos dos programas).
  * O que a operação enviou nunca é trocado pela busca. E foto que a operação TIROU não volta: fica
  * anotado que aquela atração é para ficar sem foto.
  */
@@ -80,16 +82,97 @@ function parecido(procurado, achado) {
   return iguais >= Math.min(8, a.length, b.length);
 }
 
+// ---------------------------------------------------------------- onde procurar
+
+/**
+ * O nome ORIGINAL das atrações que aqui têm título traduzido. As bases de séries respondem bem
+ * pelo nome original e mal pelo brasileiro ("Trato Feito" não acha nada; "Pawn Stars" acha).
+ * Atração que não está aqui é procurada pelo nome que a operação escreveu.
+ */
+const NOME_ORIGINAL = {
+  leiordemsvu: 'Law & Order: Special Victims Unit',
+  leieordemsvu: 'Law & Order: Special Victims Unit',
+  leiordem: 'Law & Order',
+  acasadodragao: 'House of the Dragon',
+  tratofeito: 'Pawn Stars',
+  alienigenasdopassado: 'Ancient Aliens',
+  cacadoresdereliquias: 'American Pickers',
+  largadosepelados: 'Naked and Afraid',
+  pescamortal: 'Deadliest Catch',
+  '90diasparacasar': '90 Day Fiancé',
+  quilosmortais: 'My 600-lb Life',
+  oincrivelmundodegumball: 'The Amazing World of Gumball',
+  horadeaventura: 'Adventure Time',
+  bobesponja: 'SpongeBob SquarePants',
+  miraculousasaventurasdeladybug: 'Miraculous: Tales of Ladybug & Cat Noir',
+  csiinvestigacaocriminal: 'CSI: Crime Scene Investigation',
+};
+
+const TVMAZE = 'https://api.tvmaze.com';
+const pausa = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+async function pedirAoTvmaze(caminho) {
+  const resp = await fetch(`${TVMAZE}${caminho}`, { signal: AbortSignal.timeout(15_000), headers: { Accept: 'application/json' } });
+  if (resp.status === 404) return null;
+  if (!resp.ok) throw new Error(`o TVmaze respondeu ${resp.status}`);
+  return resp.json();
+}
+
+/** Endereço da foto de uma série no TVmaze: a imagem de fundo (deitada); sem ela, o cartaz. */
+async function fotoNoTvmaze(termo) {
+  const achados = (await pedirAoTvmaze(`/search/shows?q=${encodeURIComponent(termo)}`)) ?? [];
+  const serie = achados.map((a) => a.show).find((s) => s && parecido(termo, s.name));
+  if (!serie) return null;
+  // A base pede no máximo 20 pedidos a cada 10 s; com a pausa ficamos bem abaixo.
+  await pausa(400);
+  const imagens = (await pedirAoTvmaze(`/shows/${serie.id}/images`)) ?? [];
+  const fundos = imagens.filter((i) => i.type === 'background' && i.resolutions?.original?.url)
+    .sort((a, b) => Number(Boolean(b.main)) - Number(Boolean(a.main)));
+  return fundos[0]?.resolutions.original.url ?? serie.image?.original ?? null;
+}
+
+/** Endereço da foto no TMDB (só com token): o banner da série ou do filme. */
+async function fotoNoTmdb(nomes) {
+  for (const termo of nomes) {
+    for (const tipo of ['serie', 'filme']) {
+      const resultados = await tmdb.buscar(termo, { tipo, limite: 5 });
+      const certo = resultados.find((r) => r.banner && (parecido(termo, r.nome) || parecido(termo, r.nome_original)));
+      // A busca devolve o banner em 780 px; a vitrine ocupa a tela, então vai o de 1280.
+      if (certo) return certo.banner.replace('/w780/', '/w1280/');
+    }
+  }
+  return null;
+}
+
+/** Procura a foto de uma atração nas bases disponíveis. Devolve o endereço da imagem ou null. */
+async function procurarFoto(nome) {
+  const original = NOME_ORIGINAL[chaveDoNome(nome)];
+  const nomes = original ? [original, nome] : [nome];
+  if (tmdb.ligado()) {
+    const doTmdb = await fotoNoTmdb(nomes).catch(() => null);
+    if (doTmdb) return doTmdb;
+  }
+  for (const termo of nomes) {
+    const doTvmaze = await fotoNoTvmaze(termo);
+    if (doTvmaze) return doTvmaze;
+    await pausa(400);
+  }
+  return null;
+}
+
+/** A busca automática está valendo? (TV_FOTOS_AUTO=0 desliga; nos testes vem desligada.) */
+const buscaLigada = () => Boolean(config.fotosAutomaticas);
+
 let buscando = null;
 
 /**
- * Procura no TMDB a foto das atrações que ainda não têm nenhuma. Uma busca por vez: chamada
- * enquanto outra roda devolve a mesma promessa.
+ * Procura a foto das atrações que ainda não têm nenhuma. Uma busca por vez: chamada enquanto
+ * outra roda devolve a mesma promessa.
  *
  * @returns {Promise<{ ligado: boolean, achadas: number, sem_foto: string[] }>}
  */
 function buscarQueFaltam(db, { por = null } = {}) {
-  if (!tmdb.ligado()) return Promise.resolve({ ligado: false, achadas: 0, sem_foto: [] });
+  if (!buscaLigada()) return Promise.resolve({ ligado: false, achadas: 0, sem_foto: [] });
   if (buscando) return buscando;
   buscando = (async () => {
     const dono = por ?? db.prepare("SELECT id FROM usuarios WHERE perfil = 'admin' AND ativo = 1 ORDER BY id LIMIT 1").get();
@@ -103,17 +186,11 @@ function buscarQueFaltam(db, { por = null } = {}) {
       if (a.arte || a.origem === 'painel' || a.origem === 'removida') continue;
       if (tentadas.has(a.chave) && Date.parse(tentadas.get(a.chave)) > limite) { semFoto.push(a.nome); continue; }
       try {
-        let escolhido = null;
-        for (const tipo of ['serie', 'filme']) {
-          const resultados = await tmdb.buscar(a.nome, { tipo, limite: 5 });
-          escolhido = resultados.find((r) => r.banner && (parecido(a.nome, r.nome) || parecido(a.nome, r.nome_original)));
-          if (escolhido) break;
-        }
-        if (!escolhido) { gravar(db, a.nome, null, 'tmdb'); semFoto.push(a.nome); continue; }
-        // A busca devolve o banner em 780 px; a vitrine ocupa a tela, então vai o de 1280.
-        const conteudo = await baixarImagem(escolhido.banner.replace('/w780/', '/w1280/'), { tentativas: 2 });
+        const endereco = await procurarFoto(a.nome);
+        if (!endereco) { gravar(db, a.nome, null, 'busca'); semFoto.push(a.nome); continue; }
+        const conteudo = await baixarImagem(endereco, { tentativas: 2 });
         const m = midia.salvarImagem(db, dono, conteudo, { nome: `atracao-${a.chave}` });
-        gravar(db, a.nome, m.id, 'tmdb');
+        gravar(db, a.nome, m.id, 'busca');
         achadas += 1;
       } catch (err) {
         // Uma atração que falhou não derruba as outras; fica para a próxima rodada.
@@ -162,4 +239,4 @@ async function guardarToken(db, token) {
   db.prepare('INSERT INTO configuracoes (chave, valor) VALUES (?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor').run(CHAVE_DO_TOKEN, novo);
 }
 
-module.exports = { listar, fotosPorChave, fotosDoCanal, definir, buscarQueFaltam, buscarEmSegundoPlano, parecido, carregarToken, guardarToken };
+module.exports = { listar, fotosPorChave, fotosDoCanal, definir, buscarQueFaltam, buscarEmSegundoPlano, buscaLigada, parecido, carregarToken, guardarToken };

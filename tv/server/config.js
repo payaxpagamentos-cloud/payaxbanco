@@ -48,6 +48,10 @@ module.exports = {
   midiaDir: process.env.TV_MIDIA || path.join(path.dirname(dbFile), 'midia'),
   // Catálogo de filmes e séries (themoviedb.org): cartaz, banner, sinopse, elenco e classificação.
   // O token é gratuito e sai da conta do cliente; sem ele, a busca some do painel.
+  // Fotos dos programas da vitrine: a plataforma procura sozinha a foto de cada atração
+  // cadastrada nos canais (ver lib/atracao-artes.js). TV_FOTOS_AUTO=0 desliga a busca e deixa só
+  // o envio pelo painel. Nos testes fica desligada: teste não sai para a internet.
+  fotosAutomaticas: process.env.TV_FOTOS_AUTO ? process.env.TV_FOTOS_AUTO !== '0' : process.env.NODE_ENV !== 'test',
   tmdb: {
     token: process.env.TV_TMDB_TOKEN || '',
     idioma: process.env.TV_TMDB_IDIOMA || 'pt-BR',
