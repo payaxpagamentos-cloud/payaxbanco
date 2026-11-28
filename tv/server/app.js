@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('node:path');
+const fs = require('node:fs');
 const express = require('express');
 const config = require('./config');
 const { criarApi, tratarErro } = require('./api');
@@ -92,6 +93,26 @@ function criarApp(db) {
   // servindo a anterior por até uma hora. Com 'no-cache' ele revalida pelo ETag e, quando nada
   // mudou, a resposta é um 304 sem corpo — barato. Arte e fonte seguem com validade longa.
   const SEM_GUARDAR = /\.(html|js|css|webmanifest)$/i;
+  // O service worker sai com a versão do pacote carimbada no VERSAO. Ele guarda os arquivos do app
+  // e os serve sem perguntar ao servidor (é o que faz o app abrir na hora); quem garante que uma
+  // atualização chega é a troca do próprio service worker. Com o carimbo, cada pacote instalado
+  // é um service worker novo — mesmo que o VERSAO escrito à mão tenha ficado igual.
+  const swOriginal = path.join(publico, 'sw.js');
+  let swCarimbado = null;
+  r.get('/sw.js', (req, res, next) => {
+    try {
+      const mtime = fs.statSync(swOriginal).mtimeMs;
+      const pacote = String(require('./lib/sistema').versao().versao ?? '').replace(/[^\w.-]/g, '') || 'dev';
+      if (!swCarimbado || swCarimbado.mtime !== mtime || swCarimbado.pacote !== pacote) {
+        const texto = fs.readFileSync(swOriginal, 'utf8').replace(/const VERSAO = '([\w.-]+)';/, `const VERSAO = '$1-${pacote}';`);
+        swCarimbado = { mtime, pacote, texto };
+      }
+      res.set({ 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.send(swCarimbado.texto);
+    } catch (err) {
+      next(err);
+    }
+  });
   r.use(express.static(publico, {
     maxAge: config.producao ? '1h' : 0,
     setHeaders(res, caminho) {

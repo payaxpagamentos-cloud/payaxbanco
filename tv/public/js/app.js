@@ -1,4 +1,4 @@
-import { api, sessao, perfil as perfilGuardado, arte } from './api.js';
+import { api, sessao, perfil as perfilGuardado, arte, copia, buscarEGuardar } from './api.js';
 import { el, $, limpar, icone, toast, acao, marca, iniciais, corPerfil, etiquetaIdade, atrasar, repetir, hora, diaSemana,
   hojeLocal, somarDias, duracao, modal, CATEGORIAS_CANAL, ORDEM_CATEGORIAS } from './ui.js';
 import { telaEntrada, telaPlanos, telaPagamento } from './entrada.js';
@@ -47,8 +47,22 @@ async function iniciar() {
     focarPrimeiro(raiz);
     return;
   }
+  // Abertura rápida: com a conta guardada da última vez (assinatura ativa e perfil escolhido), a
+  // tela aparece na hora e a conta é conferida por trás. Se a conferência disser outra coisa —
+  // assinatura vencida, perfil apagado —, o app refaz a entrada pelo caminho normal.
+  const guardada = copia.ler('/conta');
+  const perfilAtual = perfilGuardado.get();
+  if (!conta && guardada?.assinatura?.ativa && perfilAtual?.id && guardada.perfis?.some((p) => p.id === perfilAtual.id)) {
+    conta = guardada;
+    iniciar2();
+    buscarEGuardar('/conta').then((nova) => {
+      conta = nova;
+      if (!nova.assinatura?.ativa || !nova.perfis?.some((p) => p.id === perfilGuardado.get()?.id)) iniciar();
+    }).catch(() => { /* 401 já leva ao login; sem rede, segue com a guardada */ });
+    return undefined;
+  }
   try {
-    conta = await api.get('/conta');
+    conta = await buscarEGuardar('/conta');
   } catch (err) {
     if (err.status === 401) return;
     limpar(raiz, el('div', { class: 'entrada' }, el('div', { class: 'caixa' }, marca(),
@@ -248,12 +262,44 @@ async function tocarCanal(canal) {
 
 // ---------------------------------------------------------------- Início
 
+/**
+ * O que, na resposta da tela inicial, muda o desenho. A comparação ignora o resto (a barra de
+ * andamento do programa, por exemplo, muda a cada segundo e não justifica redesenhar).
+ */
+const feicao = (home, canais) => JSON.stringify([
+  (home?.destaques ?? []).map((d) => d.id),
+  (home?.fileiras ?? []).map((f) => [f.nome, f.tipo, (f.itens ?? []).map((x) => x.id)]),
+  (canais ?? []).map((c) => [c.id, c.nome, c.numero, c.logo, c.logo_luz, c.categoria, c.bloqueado, c.atracoes, c.atracoes_arte, c.agora?.titulo]),
+]);
+
+/**
+ * Tela inicial: desenha na hora com a cópia guardada (quando há) e busca a atual por trás. Se a
+ * atual trouxer novidade, redesenha — mas só se a pessoa ainda estiver no topo da tela inicial;
+ * no meio da rolagem, a novidade fica para a próxima vez que ela abrir a tela.
+ */
 async function telaHome() {
+  const guardadaHome = copia.ler('/tv/home');
+  const guardadosCanais = copia.ler('/tv/canais');
+  const buscar = Promise.all([buscarEGuardar('/tv/home'), buscarEGuardar('/tv/canais').catch(() => ({ canais: [] }))]);
+  if (guardadaHome && guardadosCanais) {
+    desenharHome(guardadaHome, guardadosCanais.canais ?? []);
+    buscar.then(([home, todos]) => {
+      if (feicao(home, todos.canais) === feicao(guardadaHome, guardadosCanais.canais)) return;
+      const aindaAqui = rotaAtual().caminho.replace(/^#\/?$/, '') === '' && window.scrollY < 80;
+      if (!aindaAqui) return;
+      pararTela?.();
+      pararTela = null;
+      desenharHome(home, todos.canais ?? []);
+      focarPrimeiro(conteudo); // na TV, o controle remoto não pode ficar sem foco
+    }).catch(() => { /* fica a guardada */ });
+    return;
+  }
   limpar(conteudo, el('div', { class: 'secao' }, el('div', { class: 'cartao vazio' }, 'Carregando sua TV…')));
-  // A lista inteira de canais vem junto: a home só trazia uma amostra, e os atalhos e a vitrine
-  // precisam de todos. (No servidor ela sai de memória; custa 2 ms.)
-  const [home, todos] = await Promise.all([api.get('/tv/home'), api.get('/tv/canais').catch(() => ({ canais: [] }))]);
-  const canais = todos.canais ?? [];
+  const [home, todos] = await buscar;
+  desenharHome(home, todos.canais ?? []);
+}
+
+function desenharHome(home, canais) {
   const partes = [];
   const temFilme = home.fileiras.some((f) => f.tipo !== 'canais' && f.itens?.some((x) => x.tipo === 'filme'));
   const temSerie = home.fileiras.some((f) => f.tipo !== 'canais' && f.itens?.some((x) => x.tipo === 'serie'));
@@ -388,7 +434,11 @@ function heroEl(destaques) {
 // ---------------------------------------------------------------- Canais ao vivo
 
 async function telaCanais(params) {
-  const { canais } = await api.get('/tv/canais');
+  // A lista guardada (a tela inicial já a buscou) desenha na hora; a atual chega por trás e
+  // entra na próxima atualização automática da tela, logo abaixo.
+  const guardados = copia.ler('/tv/canais')?.canais;
+  const atual = buscarEGuardar('/tv/canais');
+  const { canais } = guardados ? { canais: [...guardados] } : await atual;
   // Separado por tema. Com mais de cem canais, uma lista só vira uma parede de cartões em que
   // ninguém acha nada; por tema, a pessoa vai direto em Esportes ou Kids e pronto.
   const temas = ORDEM_CATEGORIAS.filter((c) => canais.some((x) => x.categoria === c))
@@ -439,11 +489,15 @@ async function telaCanais(params) {
       el('h1', {}, 'Canais ao vivo'),
       el('button', { class: 'btn pequeno', onclick: () => ir('#/guia') }, icone('tv'), 'Guia de programação')));
   limpar(conteudo, vitrine, cabeca, faixa, el('div', { class: 'secao sem-topo' }, corpo));
-  // O "no ar agora" muda sozinho: recarrega de 2 em 2 minutos.
+  // O "no ar agora" muda sozinho: recarrega de 2 em 2 minutos. (Desenhada da cópia guardada, a
+  // lista é trocada pela atual assim que ela chega.)
+  const trocar = (r) => { canais.splice(0, canais.length, ...r.canais); pintar(); };
+  if (guardados) atual.then(trocar).catch(() => {});
+  else atual.catch(() => {});
+  let primeira = true;
   paradas.push(repetir(async () => {
-    const r = await api.get('/tv/canais');
-    canais.splice(0, canais.length, ...r.canais);
-    pintar();
+    if (primeira) { primeira = false; return; }
+    trocar(await buscarEGuardar('/tv/canais'));
   }, 120_000));
   pararTela = () => paradas.forEach((parar) => parar());
 }

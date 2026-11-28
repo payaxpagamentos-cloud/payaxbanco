@@ -48,8 +48,52 @@ export const sessao = {
     memoria = null;
     try { localStorage.removeItem(CHAVE_SESSAO); localStorage.removeItem(CHAVE_PERFIL); } catch { /* ignora */ }
     try { sessionStorage.removeItem(CHAVE_SESSAO); } catch { /* ignora */ }
+    copia.limparTudo();
   },
 };
+
+// ---------------------------------------------------------------- cópia guardada das telas
+//
+// O app abre mostrando a ÚLTIMA versão que viu da tela inicial e da lista de canais, guardada
+// no aparelho, e busca a atual por trás. Sem isto, cada abertura esperava três idas ao servidor
+// em fila (conta → tela inicial e canais) antes de desenhar qualquer coisa: medido num 4G
+// simulado, 1,3 s de tela vazia — mais no celular de verdade.
+//
+// A cópia é por perfil (cada perfil vê canais e classificação próprios) e some ao sair da conta.
+// Só guarda o que é da tela; o token continua onde sempre esteve.
+
+const PREFIXO_COPIA = 'playtechvip.copia.';
+const chaveDaCopia = (rota) => `${PREFIXO_COPIA}${perfil.get()?.id ?? 'sem-perfil'}.${rota}`;
+
+export const copia = {
+  /** A última resposta guardada desta rota, ou null. */
+  ler: (rota) => ler(chaveDaCopia(rota)),
+  guardar(rota, dados) {
+    try { localStorage.setItem(chaveDaCopia(rota), JSON.stringify(dados)); } catch {
+      // Armazenamento cheio: limpa as cópias (são descartáveis) e tenta de novo uma vez.
+      copia.limparTudo();
+      try { localStorage.setItem(chaveDaCopia(rota), JSON.stringify(dados)); } catch { /* fica sem cópia */ }
+    }
+  },
+  limparTudo() {
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i -= 1) {
+        const k = localStorage.key(i);
+        if (k?.startsWith(PREFIXO_COPIA)) localStorage.removeItem(k);
+      }
+    } catch { /* sem armazenamento */ }
+  },
+};
+
+/**
+ * Busca uma rota e guarda a resposta como cópia. Erro passa adiante (quem chama decide).
+ * @returns {Promise<any>}
+ */
+export async function buscarEGuardar(rota) {
+  const dados = await api.get(rota);
+  copia.guardar(rota, dados);
+  return dados;
+}
 
 /** Perfil de visualização escolhido na TV: { id, nome, cor, infantil, chave } (a chave vem do PIN). */
 export const perfil = {

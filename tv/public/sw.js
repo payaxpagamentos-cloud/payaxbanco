@@ -6,14 +6,15 @@
  *  - API (`/api/…`): sempre rede. Token, catálogo e reprodução nunca saem do cache.
  *  - Artes (capas, fotos e logos): a guardada, sem ir à rede. Cada imagem tem um número só
  *    dela e nunca muda (trocar a foto gera outro número), então a guardada é sempre a certa.
- *  - Páginas: tenta a rede e, sem rede, abre a última versão guardada.
+ *  - A página do app do assinante: a guardada (abre sem esperar a rede). As outras páginas:
+ *    tenta a rede e, sem rede, abre a última versão guardada.
  *  - Arquivos do app (css, js, fontes, ícones): guardados na instalação.
  *  - Vídeo nunca é guardado (são arquivos grandes e com link assinado de curta validade).
  *
  * Ao publicar uma versão nova do app, mude VERSAO: o navegador troca tudo na próxima abertura.
  */
 
-const VERSAO = 'v22';
+const VERSAO = 'v23';
 const CASCA = `playtechvip-casca-${VERSAO}`;
 // O cache das artes NÃO leva a versão no nome. Levava, e cada atualização do app jogava fora
 // todas as imagens guardadas: o assinante baixava de novo fotos e logos que não tinham mudado.
@@ -44,6 +45,7 @@ const DO_APP = [
     'player', 'ritmo', 'titulo', 'tv', 'ui', 'vigia', 'vitrine']
     .map((n) => `./js/${n}.js`),
 ].map(arquivo);
+const DO_APP_SET = new Set(DO_APP);
 
 self.addEventListener('install', (evento) => {
   evento.waitUntil((async () => {
@@ -100,7 +102,24 @@ self.addEventListener('fetch', (evento) => {
   // Resto da API, vídeo e listas ao vivo: rede, sempre.
   if (api) return;
 
-  // Páginas: rede primeiro, cache como rede de segurança.
+  // A página do app do assinante: a guardada, na hora. É o que faz o app abrir sem esperar a
+  // internet (com internet ruim, só essa ida ao servidor custava quase meio segundo). A versão
+  // nova da página chega como os demais arquivos do app: com o service worker novo.
+  if (req.mode === 'navigate' && (caminho === BASE || caminho === `${BASE}index.html`)) {
+    evento.respondWith((async () => {
+      const cache = await caches.open(CASCA);
+      const guardada = (await cache.match(arquivo('./'))) ?? (await cache.match(arquivo('./index.html')));
+      if (guardada) return guardada;
+      try {
+        return await fetch(req);
+      } catch {
+        return Response.error();
+      }
+    })());
+    return;
+  }
+
+  // As outras páginas (painel, política de privacidade…): rede primeiro, cache como rede de segurança.
   if (req.mode === 'navigate') {
     evento.respondWith((async () => {
       try {
@@ -113,7 +132,36 @@ self.addEventListener('fetch', (evento) => {
     return;
   }
 
-  // Folhas de estilo e scripts: REDE PRIMEIRO, com o cache só como rede de segurança.
+  // Folhas de estilo e scripts do APP DO ASSINANTE: do cache, sem ir à rede. São os arquivos
+  // guardados na instalação deste service worker — todos da mesma versão, juntos. A versão nova
+  // chega com o service worker novo (o servidor carimba a versão do pacote nele): ele guarda os
+  // arquivos novos, assume, e a página se recarrega uma vez sozinha (instalar.js).
+  //
+  // Antes era "rede primeiro" para todos: cada abertura conferia uns 25 arquivos com o servidor
+  // antes de mostrar qualquer coisa. O painel continua assim (abaixo): ele usa módulos que não
+  // estão nesta lista, e misturar versões ali já deu problema uma vez.
+  const doApp = DO_APP_SET.has(caminho);
+  if ((req.destination === 'style' || req.destination === 'script') && doApp) {
+    evento.respondWith((async () => {
+      const cliente = evento.clientId ? await self.clients.get(evento.clientId) : null;
+      const doPainel = cliente && new URL(cliente.url).pathname.startsWith(`${BASE}admin`);
+      const cache = await caches.open(CASCA);
+      if (!doPainel) {
+        const guardado = await cache.match(req, { ignoreSearch: true });
+        if (guardado) return guardado;
+      }
+      try {
+        const r = await fetch(req);
+        if (r.ok && r.type === 'basic') cache.put(req, r.clone());
+        return r;
+      } catch {
+        return (await cache.match(req, { ignoreSearch: true })) ?? Response.error();
+      }
+    })());
+    return;
+  }
+
+  // Folhas de estilo e scripts do painel: REDE PRIMEIRO, com o cache só como rede de segurança.
   //
   // Eles não levam versão no nome, então, servidos do cache primeiro, uma atualização só
   // aparecia na abertura seguinte — e o painel, que não tinha o service worker registrado,

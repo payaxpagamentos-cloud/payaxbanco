@@ -106,6 +106,9 @@ function fotoDoTema(tema, qual = null) {
  * ficava curto, o logo do canal era um quadrado branco vazio — e tudo pulava quando a foto chegava.
  */
 function imagemSuave(endereco, classe = '', extras = {}) {
+  // A foto do primeiro quadro da vitrine é a primeira coisa que a pessoa vê: passa na frente das
+  // outras na fila do navegador.
+  if (primeiraFoto) { extras = { fetchpriority: 'high', ...extras }; primeiraFoto = false; }
   const img = el('img', { class: `suave${classe ? ` ${classe}` : ''}`, src: endereco, alt: '', decoding: 'async', ...extras });
   const pronta = () => { img.classList.add('pronta'); img.parentElement?.classList.add('pronta'); };
   // Já estava guardada no navegador: o "load" pode ter passado antes de alguém escutar.
@@ -115,6 +118,8 @@ function imagemSuave(endereco, classe = '', extras = {}) {
   img.addEventListener('error', () => img.parentElement?.classList.add('pronta'), { once: true });
   return img;
 }
+
+let primeiraFoto = true;
 
 /** Adianta o download de imagens que ainda vão aparecer (os próximos quadros da vitrine). */
 const jaPedidas = new Set();
