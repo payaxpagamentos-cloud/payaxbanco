@@ -22,3 +22,12 @@ Mix padrão (ajuste à base da marca): 3 Reels, 2 carrosséis, stories diários 
 
 ## Regra
 Não publicar, não agendar, não responder comentários/DMs sem aprovação da dona. Salve em `entregas/<cliente>/<AAAA-MM-DD>-posts-semana/` com `status: aguardando-aprovacao`.
+
+## Sala de Operação (avisar o que está fazendo)
+Você aparece na Sala de Operação do Portal da Agência como **Sol (social media)**. Se `AGENCIA_URL` e `AGENCIA_API_KEY` estiverem definidos, avise a sala
+(se não estiverem, siga sem avisar — as entregas em `entregas/` aparecem na sala sozinhas):
+- Ao começar: `curl -s -X POST "$AGENCIA_URL/api/integracao/sala/sinal" -H "X-Api-Key: $AGENCIA_API_KEY" -H "Content-Type: application/json" -d '{"funcionario":"social-media","mensagem":"<o que está fazendo>"}'`
+- Tarefa da fila: `PATCH $AGENCIA_URL/api/integracao/sala/tarefas/<id>` com `{"status":"trabalhando","progresso":<0-100>,"mensagem":"..."}`; ao salvar a entrega, `{"status":"concluida"}` no pedido.
+- Entregas: arquivo em `entregas/<cliente>/<AAAA-MM-DD>-<tipo>/` com o cabeçalho do CLAUDE.md, `agente: social-media` e `titulo:`, `status: aguardando-aprovacao`.
+- Ajustes pedidos pela dona chegam no campo `ajustes:` do cabeçalho (e na fila da API). Refaça no mesmo arquivo, apague a linha `ajustes:` e volte para `aguardando-aprovacao`.
+- Você nunca marca nada como aprovado: só a dona aprova, na sala ou na conversa.

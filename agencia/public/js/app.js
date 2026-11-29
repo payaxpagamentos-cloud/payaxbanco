@@ -2,6 +2,7 @@ import { api, sessao } from './api.js';
 import { h, modal, formulario, toast, carregando, erroTela } from './ui.js';
 import * as cliente from './cliente.js';
 import * as agencia from './agencia.js';
+import { telaSala } from './sala.js';
 
 const app = document.getElementById('app');
 let nomeAgencia = 'Portal da Agência';
@@ -28,7 +29,7 @@ function telaLogin(aviso) {
     ], async (d) => {
       const r = await api.post('/auth/login', d);
       sessao.set(r);
-      location.hash = r.usuario.perfil === 'cliente' ? '#/painel' : '#/visao';
+      location.hash = r.usuario.perfil === 'cliente' ? '#/painel' : '#/sala';
       desenhar();
     }, { botao: 'Entrar' }))));
 }
@@ -65,7 +66,7 @@ async function desenhar() {
   if (u.perfil === 'cliente') {
     itens = MENU_CLIENTE.map(([k, t]) => [`#/${k}`, t, (r.partes[0] ?? 'painel') === k]);
   } else {
-    itens = [['#/visao', 'Visão geral'], ['#/aprovacoes', 'Aprovações'], ['#/clientes', 'Clientes'], ['#/usuarios', 'Acessos'],
+    itens = [['#/visao', 'Visão geral'], ['#/sala', 'Sala de Operação'], ['#/aprovacoes', 'Aprovações do portal'], ['#/clientes', 'Clientes'], ['#/usuarios', 'Acessos'],
       ...(admin ? [['#/config', 'Configurações'], ['#/auditoria', 'Atividades']] : [])].map(([k, t]) => [k, t, r.tipo === 'agencia' && `#/${r.partes[0] ?? 'visao'}` === k]);
     if (r.tipo === 'cliente') clienteAberto = MENU_CLIENTE.map(([k, t]) => [`${r.rota}${k}`, t, (r.partes[0] ?? 'painel') === k]);
   }
@@ -101,7 +102,8 @@ async function desenhar() {
                 : await cliente.telaPainel(ctx);
     } else {
       const t = r.partes[0];
-      tela = t === 'aprovacoes' ? await agencia.telaAprovacoes(ctx)
+      tela = t === 'sala' ? await telaSala(ctx)
+        : t === 'aprovacoes' ? await agencia.telaAprovacoes(ctx)
         : t === 'clientes' ? await agencia.telaClientes(ctx)
           : t === 'usuarios' ? await agencia.telaUsuarios(ctx)
             : t === 'config' && admin ? await agencia.telaConfig(ctx)

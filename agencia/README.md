@@ -24,6 +24,23 @@ Cliente pede recarga ──► PIX (QR / copia e cola) ──► admin confirma 
 - **Regra de aprovação** (a mesma do `CLAUDE.md` da agência): recarga só vira saldo quando a **admin** confirma que o dinheiro entrou; pedido de saldo do cliente ou da equipe fica **aguardando** até a admin aprovar, e o saldo é conferido no momento da aprovação. O pedido feito pela própria admin já vale.
 - O portal **não** liga nem pausa anúncios nas plataformas: o status da campanha aqui é o registro. Ações nas plataformas seguem pelos agentes, com aprovação.
 
+## Sala de Operação
+
+Menu **Sala de Operação** (agência): os funcionários-robôs da agência — **Gil** (gerente), **Tati** (tráfego pago), **Caio** (criativos),
+**Sol** (social media) e **Rui** (relatórios), os agentes de `.claude/agents` — cada um numa mesa com o que está fazendo, a fila,
+o que espera aprovação e o último sinal. Embaixo: **Esperando você** (aprovar / pedir ajustes, um por um ou o grupo todo),
+o **quadro** (fila → trabalhando → ajustes → aprovado/feito) e o **mural** do dia. A tela se atualiza a cada 8 segundos.
+
+- **Entregas**: o portal lê `entregas/<cliente>/<pasta>/*.md` (pasta em `AGENCIA_ENTREGAS_DIR`; padrão `../entregas`). Cada arquivo com o cabeçalho
+  do CLAUDE.md vira um item; o `status` do arquivo manda.
+- **Aprovar / pedir ajustes** (só a admin) grava no arquivo (`status: aprovado` ou `status: ajustes` + `ajustes: "<comentário>"`) e uma linha em
+  `entregas/<cliente>/aprovacoes.md`. Aprovar o conteúdo não publica nada.
+- **Pedidos**: "Novo pedido" coloca uma tarefa na fila de um funcionário; o comando `/expediente` faz os robôs trabalharem a fila.
+- **API dos robôs** (`X-Api-Key`): `GET /api/integracao/sala/tarefas?funcionario=&status=fila,ajustes`, `POST /api/integracao/sala/sinal`
+  `{ funcionario, mensagem }`, `POST /api/integracao/sala/tarefas` `{ funcionario, cliente, titulo, status }`, `PATCH /api/integracao/sala/tarefas/<id>`
+  `{ status: trabalhando | aguardando_aprovacao | concluida | cancelada, progresso, mensagem }`. O robô não consegue marcar `aprovada`
+  nem concluir o que ainda não foi aprovado.
+
 ## Perfis
 
 | Perfil | O que faz |
@@ -62,6 +79,7 @@ Produção: `docker build -t agencia .` e monte um volume em `/app/data`. Obriga
 
 ## Limites conhecidos
 
-- A confirmação do PIX é **manual** (a admin confere o extrato do banco). Para baixa automática, ligar um provedor de PIX com webhook
+- A Sala lê a pasta `entregas/` do mesmo servidor: num servidor separado do repositório, sincronize a pasta (ex.: `git pull` periódico) ou deixe só os pedidos e a API.
+- A confirmação do PIX é **manual** (fica assim por enquanto) (a admin confere o extrato do banco). Para baixa automática, ligar um provedor de PIX com webhook
   (ex.: Mercado Pago, Efí, Asaas) e chamar a confirmação quando o pagamento do `txid` chegar.
 - O gasto vem das métricas informadas: o saldo é tão atual quanto a última importação ("Dados até" no painel).

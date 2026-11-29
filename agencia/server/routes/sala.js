@@ -1,0 +1,83 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { Router } = require('express');
+const config = require('../config');
+const { agora } = require('../db');
+const { permitir } = require('../auth');
+const { ErroNegocio, naoEncontrado } = require('../lib/erros');
+const sala = require('../lib/sala');
+const v = require('../lib/validacao');
+
+const admin = permitir('admin');
+
+/** Sala de Operação na área da agência (/agencia/sala). Aprovar e pedir ajustes: só a admin. */
+module.exports = (db) => {
+  const r = Router();
+  const tarefa = (id) => {
+    const t = db.prepare('SELECT * FROM tarefas WHERE id = ?').get(Number(id));
+    if (!t) throw naoEncontrado('Tarefa');
+    return t;
+  };
+
+  r.get('/', (_req, res) => res.json(sala.situacao(db)));
+
+  r.get('/tarefas/:id', (req, res) => {
+    sala.sincronizar(db);
+    const t = tarefa(req.params.id);
+    res.json({
+      tarefa: t,
+      conteudo: sala.conteudo(t),
+      atividades: db.prepare('SELECT a.*, f.nome AS funcionario_nome FROM atividades a LEFT JOIN funcionarios f ON f.chave = a.funcionario WHERE a.tarefa_id = ? ORDER BY a.id DESC').all(t.id),
+    });
+  });
+
+  /** Pedido da dona/equipe para um funcionário: entra na fila; o agente pega no /expediente. */
+  r.post('/tarefas', (req, res) => {
+    const b = req.body ?? {};
+    const funcionario = v.opcao(b.funcionario, 'o funcionário', db.prepare('SELECT chave FROM funcionarios').all().map((f) => f.chave));
+    const cliente = b.cliente_slug ? v.slug(b.cliente_slug) : null;
+    if (cliente && !db.prepare('SELECT 1 FROM clientes WHERE slug = ?').get(cliente) && !(config.entregasDir && fs.existsSync(path.join(config.entregasDir, cliente)))) {
+      throw new ErroNegocio('Cliente não encontrado.', 404);
+    }
+    const t = agora();
+    const id = Number(db.prepare(`INSERT INTO tarefas (funcionario, cliente_slug, titulo, descricao, status, prioridade, prazo, origem, criada_por, criado_em, atualizado_em)
+      VALUES (?, ?, ?, ?, 'fila', ?, ?, 'sala', ?, ?, ?)`).run(funcionario, cliente, v.texto(b.titulo, 'o pedido', 200), v.opcional(b.descricao, 'os detalhes', 4000),
+      v.opcao(b.prioridade || 'normal', 'a prioridade', ['normal', 'alta']), v.dataOpcional(b.prazo, 'o prazo'), req.usuario.id, t, t).lastInsertRowid);
+    const novo = tarefa(id);
+    sala.registrarAtividade(db, { funcionario, tarefa_id: id, cliente_slug: cliente, tipo: 'pedido', usuario_id: req.usuario.id,
+      mensagem: `${req.usuario.nome} pediu a ${sala.nomeDe(db, funcionario)}: "${novo.titulo}"` });
+    res.status(201).json({ tarefa: novo });
+  });
+
+  r.post('/tarefas/:id/aprovar', admin, (req, res) => res.json({ tarefa: sala.decidir(db, req.usuario, Number(req.params.id), 'aprovar') }));
+  r.post('/tarefas/:id/ajustes', admin, (req, res) => res.json({ tarefa: sala.decidir(db, req.usuario, Number(req.params.id), 'ajustes', req.body?.comentario) }));
+
+  /** Aprova vários itens de uma vez (cada um aparece listado na tela antes do clique). */
+  r.post('/aprovar', admin, (req, res) => {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number).filter(Number.isInteger) : [];
+    if (!ids.length || ids.length > 50) throw new ErroNegocio('Escolha de 1 a 50 itens.', 422);
+    const aprovadas = [];
+    const erros = [];
+    for (const id of ids) {
+      try { aprovadas.push(sala.decidir(db, req.usuario, id, 'aprovar').id); } catch (err) {
+        if (!(err instanceof ErroNegocio)) throw err;
+        erros.push(`#${id}: ${err.message}`);
+      }
+    }
+    res.json({ aprovadas, erros });
+  });
+
+  /** Cancela um pedido que ainda não virou entrega. */
+  r.post('/tarefas/:id/cancelar', (req, res) => {
+    const t = tarefa(req.params.id);
+    if (t.origem === 'arquivo') throw new ErroNegocio('Entrega em arquivo: peça ajustes ou descarte pelo arquivo.', 422);
+    if (!['fila', 'trabalhando', 'ajustes'].includes(t.status)) throw new ErroNegocio(`Esta tarefa está ${sala.NOME_STATUS[t.status]}.`, 409);
+    db.prepare("UPDATE tarefas SET status = 'cancelada', atualizado_em = ? WHERE id = ?").run(agora(), t.id);
+    sala.registrarAtividade(db, { funcionario: t.funcionario, tarefa_id: t.id, cliente_slug: t.cliente_slug, tipo: 'status', usuario_id: req.usuario.id, mensagem: `${req.usuario.nome} cancelou "${t.titulo}"` });
+    res.json({ tarefa: tarefa(t.id) });
+  });
+
+  return r;
+};

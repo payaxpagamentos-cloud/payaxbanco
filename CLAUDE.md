@@ -27,7 +27,7 @@ Isso significa, sem exceção:
 Como pedir aprovação:
 
 - Mostrar **exatamente** o que vai acontecer: plataforma, conta, campanha, texto final, criativo, valor (diário e total), período, público.
-- Usar o bloco padrão abaixo e **esperar a resposta**. "Ok", "pode", "aprovado" valem só para o que foi mostrado. Aprovação de ontem não vale para hoje; aprovação de um item não vale para outro.
+- Usar o bloco padrão abaixo e **esperar a resposta** (nesta conversa ou pelos botões da Sala de Operação). "Ok", "pode", "aprovado" valem só para o que foi mostrado. Aprovação de ontem não vale para hoje; aprovação de um item não vale para outro.
 - Na dúvida se algo precisa de aprovação, **precisa**.
 - Campanhas novas são sempre criadas **pausadas**, mesmo depois de aprovadas, a não ser que a aprovação diga "pode ativar".
 
@@ -77,10 +77,24 @@ pedido → gerente lê clientes/<cliente>/base-da-marca.md
        → dona aprova → execução → status "publicado"/"no-ar" + registro em aprovacoes.md
 ```
 
+## Sala de Operação (os funcionários-robôs)
+
+No Portal da Agência (`agencia/`, menu **Sala de Operação**) cada agente é um funcionário com mesa própria:
+**Gil** (gerente), **Tati** (tráfego pago), **Caio** (criativos), **Sol** (social media) e **Rui** (relatórios).
+A sala mostra quem está trabalhando, a fila, o que espera aprovação, o quadro de tarefas e o mural do dia, atualizando sozinha.
+
+- A dona faz **pedidos** a um funcionário na sala (entram na fila) e roda `/expediente` para os robôs trabalharem a fila.
+- Toda entrega salva em `entregas/` aparece na sala sozinha (pelo cabeçalho: `agente`, `titulo`, `status`).
+- **Aprovar** ou **Pedir ajustes** na sala é a aprovação explícita da dona para aquele item: grava `status: aprovado` (ou `ajustes` + o comentário)
+  no próprio arquivo e uma linha em `aprovacoes.md`. Aprovar o conteúdo **não publica**: publicar, subir anúncio ou gastar verba
+  continua pedindo a confirmação da dona na hora da execução.
+- Os robôs nunca se aprovam (a API recusa).
+
 ## Comandos
 
 | Comando | O que faz |
 |---|---|
+| `/expediente [cliente]` | Os funcionários-robôs pegam a fila da Sala de Operação (pedidos e ajustes) e trabalham. |
 | `/novo-cliente <@perfil ou nome> [site]` | Cria `clientes/<slug>/base-da-marca.md` a partir do modelo e a pasta em `entregas/`. |
 | `/posts-da-semana <cliente> [AAAA-MM-DD]` | Calendário + posts e roteiros da semana, prontos para aprovação. |
 | `/revisao-anuncios <cliente> [periodo]` | Revisão das campanhas pagas com ajustes propostos (nada é aplicado sem aprovação). |
@@ -124,7 +138,8 @@ Todo arquivo de entrega começa com um cabeçalho:
 cliente: <slug>
 tipo: post | roteiro | anuncio | relatorio | revisao
 data: AAAA-MM-DD
-status: rascunho | aguardando-aprovacao | aprovado | publicado | no-ar | descartado
+status: rascunho | aguardando-aprovacao | ajustes | aprovado | publicado | no-ar | descartado
+titulo: <título curto, aparece na Sala de Operação>
 agente: <quem fez>
 ---
 ```

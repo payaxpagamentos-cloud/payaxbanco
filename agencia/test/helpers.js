@@ -7,6 +7,11 @@ process.env.AGENCIA_API_KEY = 'chave-de-integracao-de-teste-123';
 process.env.AGENCIA_PIX_CHAVE = 'financeiro@agencia.com.br';
 process.env.AGENCIA_PIX_RECEBEDOR = 'Agencia Teste';
 process.env.AGENCIA_PIX_CIDADE = 'Sao Paulo';
+// Entregas de teste numa pasta temporária (nunca a pasta real do repositório).
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+process.env.AGENCIA_ENTREGAS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'entregas-teste-'));
 
 const { abrir } = require('../server/db');
 const { criarApp } = require('../server/app');

@@ -1,0 +1,123 @@
+'use strict';
+
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { iniciar } = require('./helpers');
+
+const DIR = process.env.AGENCIA_ENTREGAS_DIR;
+const KEY = { 'X-Api-Key': 'chave-de-integracao-de-teste-123' };
+let t, admin, equipe, cliente;
+
+const escrever = (rel, cab, corpo = '# Conteúdo\n\nTexto do post.\n') => {
+  const abs = path.join(DIR, rel);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, `---\n${Object.entries(cab).map(([k, v]) => `${k}: ${v}`).join('\n')}\n---\n\n${corpo}`);
+};
+const sala = (tk = admin) => t.get('/agencia/sala', tk).then((r) => r.dados);
+const esperar = () => new Promise((r) => setTimeout(r, 4100)); // a leitura das entregas acontece no máximo a cada 4 s
+
+before(async () => {
+  escrever('casaorganizacaolazer/2026-11-30-posts-semana/01-segunda-reels.md', { cliente: 'casaorganizacaolazer', tipo: 'roteiro', titulo: '5 achadinhos', data: '2026-11-30', status: 'aguardando-aprovacao', agente: 'social-media' });
+  escrever('casaorganizacaolazer/2026-11-30-posts-semana/02-terca-carrossel.md', { cliente: 'casaorganizacaolazer', tipo: 'post', titulo: 'Checklist do Natal', data: '2026-12-01', status: 'aguardando-aprovacao', agente: 'social-media' });
+  t = await iniciar();
+  admin = await t.login();
+  const c = (await t.post('/agencia/clientes', { nome: 'Casa Organização e Lazer', slug: 'casaorganizacaolazer' }, admin)).dados.cliente;
+  await t.post('/agencia/usuarios', { nome: 'Equipe', email: 'eq@x.com', senha: 'equipe123', perfil: 'equipe' }, admin);
+  await t.post('/agencia/usuarios', { nome: 'Cli', email: 'cli@x.com', senha: 'cliente123', perfil: 'cliente', cliente_id: c.id }, admin);
+  equipe = await t.login('eq@x.com', 'equipe123');
+  cliente = await t.login('cli@x.com', 'cliente123');
+});
+after(() => t.fechar());
+
+test('os cinco funcionários estão na sala e as entregas em arquivo aparecem esperando aprovação', async () => {
+  const d = await sala();
+  assert.deepEqual(d.funcionarios.map((f) => f.nome), ['Gil', 'Tati', 'Caio', 'Sol', 'Rui']);
+  const sol = d.funcionarios.find((f) => f.chave === 'social-media');
+  assert.equal(sol.estado, 'esperando');
+  assert.equal(sol.aguardando, 2);
+  const esperando = d.tarefas.filter((x) => x.status === 'aguardando_aprovacao');
+  assert.equal(esperando.length, 2);
+  assert.equal(esperando[0].grupo, '2026-11-30-posts-semana');
+  assert.match(d.atividades.map((a) => a.mensagem).join('\n'), /Sol entregou "5 achadinhos" para aprovação/);
+  assert.equal((await t.get('/agencia/sala', cliente)).status, 403, 'cliente não entra na sala');
+});
+
+test('aprovar na sala grava no arquivo e no registro de aprovações; equipe não aprova', async () => {
+  const d = await sala();
+  const item = d.tarefas.find((x) => x.titulo === '5 achadinhos');
+  assert.equal((await t.post(`/agencia/sala/tarefas/${item.id}/aprovar`, {}, equipe)).status, 403);
+  const r = await t.post(`/agencia/sala/tarefas/${item.id}/aprovar`, {}, admin);
+  assert.equal(r.dados.tarefa.status, 'aprovada');
+  const texto = fs.readFileSync(path.join(DIR, item.arquivo), 'utf8');
+  assert.match(texto, /^---\n[\s\S]*status: aprovado\n[\s\S]*aprovado_por: Administração\n/);
+  assert.match(texto, /Texto do post\./, 'o corpo do arquivo continua igual');
+  const registro = fs.readFileSync(path.join(DIR, 'casaorganizacaolazer', 'aprovacoes.md'), 'utf8');
+  assert.match(registro, /5 achadinhos .* conteúdo aprovado na Sala de Operação .* Administração/);
+  assert.equal((await t.post(`/agencia/sala/tarefas/${item.id}/aprovar`, {}, admin)).status, 409, 'não aprova duas vezes');
+});
+
+test('pedir ajustes exige comentário, vai para o arquivo e volta para aprovação quando o robô refaz', async () => {
+  const item = (await sala()).tarefas.find((x) => x.titulo === 'Checklist do Natal');
+  assert.equal((await t.post(`/agencia/sala/tarefas/${item.id}/ajustes`, {}, admin)).status, 422);
+  const r = await t.post(`/agencia/sala/tarefas/${item.id}/ajustes`, { comentario: 'Tirar a frase "eu uso": ainda não testei.' }, admin);
+  assert.equal(r.dados.tarefa.status, 'ajustes');
+  const abs = path.join(DIR, item.arquivo);
+  const texto = fs.readFileSync(abs, 'utf8');
+  assert.match(texto, /\nstatus: ajustes\n/);
+  assert.match(texto, /\najustes: "Tirar a frase \\"eu uso\\": ainda não testei\."\n---/);
+  assert.equal(require('../server/lib/sala').lerCabecalho(texto).ajustes, 'Tirar a frase "eu uso": ainda não testei.');
+  // O robô lê o ajuste pela API, refaz e devolve para aprovação mudando o arquivo.
+  const fila = (await t.req('GET', '/integracao/sala/tarefas?funcionario=social-media&status=ajustes', undefined, null, KEY)).dados.tarefas;
+  assert.equal(fila.length, 1);
+  assert.match(fila[0].comentario, /eu uso/);
+  await esperar();
+  fs.writeFileSync(abs, fs.readFileSync(abs, 'utf8').replace('status: ajustes', 'status: aguardando-aprovacao'));
+  const d = await sala();
+  assert.equal(d.tarefas.find((x) => x.id === item.id).status, 'aguardando_aprovacao');
+  assert.match(d.atividades[0].mensagem, /Sol refez "Checklist do Natal"/);
+});
+
+test('pedido na sala vai para a fila do robô; o robô trabalha, avisa o andamento e não consegue se aprovar', async () => {
+  const p = await t.post('/agencia/sala/tarefas', { funcionario: 'relatorios', cliente_slug: 'casaorganizacaolazer', titulo: 'Relatório da semana', prioridade: 'alta' }, equipe);
+  assert.equal(p.status, 201);
+  const id = p.dados.tarefa.id;
+  const fila = (await t.req('GET', '/integracao/sala/tarefas?funcionario=relatorios&status=fila', undefined, null, KEY)).dados.tarefas;
+  assert.deepEqual(fila.map((x) => x.id), [id]);
+  assert.equal((await t.req('PATCH', `/integracao/sala/tarefas/${id}`, { status: 'trabalhando', progresso: 30, mensagem: 'Puxando números do Supermetrics' }, null, KEY)).status, 200);
+  let d = await sala();
+  const rui = d.funcionarios.find((f) => f.chave === 'relatorios');
+  assert.equal(rui.estado, 'trabalhando');
+  assert.equal(rui.tarefa_atual.id, id);
+  assert.equal(rui.tarefa_atual.progresso, 30);
+  assert.equal((await t.req('PATCH', `/integracao/sala/tarefas/${id}`, { status: 'aprovada' }, null, KEY)).status, 422, 'robô não aprova');
+  assert.equal((await t.req('PATCH', `/integracao/sala/tarefas/${id}`, { status: 'aguardando_aprovacao' }, null, KEY)).status, 200);
+  assert.equal((await t.req('PATCH', `/integracao/sala/tarefas/${id}`, { status: 'concluida' }, null, KEY)).status, 409, 'sem aprovação não conclui');
+  await t.post(`/agencia/sala/tarefas/${id}/aprovar`, {}, admin);
+  assert.equal((await t.req('PATCH', `/integracao/sala/tarefas/${id}`, { status: 'concluida' }, null, KEY)).dados.tarefa.status, 'concluida');
+  d = await sala();
+  assert.match(d.atividades.map((a) => a.mensagem).join('\n'), /Rui concluiu "Relatório da semana"/);
+});
+
+test('sinal de vida deixa o robô trabalhando; API exige a chave', async () => {
+  assert.equal((await t.post('/integracao/sala/sinal', { funcionario: 'criativos' })).status, 401);
+  assert.equal((await t.req('POST', '/integracao/sala/sinal', { funcionario: 'ninguem' }, null, KEY)).status, 404);
+  await t.req('POST', '/integracao/sala/sinal', { funcionario: 'criativos', mensagem: 'Escrevendo 3 roteiros de Reels' }, null, KEY);
+  const caio = (await sala()).funcionarios.find((f) => f.chave === 'criativos');
+  assert.equal(caio.estado, 'trabalhando');
+  assert.equal(caio.mensagem, 'Escrevendo 3 roteiros de Reels');
+});
+
+test('entrega aprovada e executada vira "publicado" no arquivo', async () => {
+  const item = (await sala()).tarefas.find((x) => x.titulo === '5 achadinhos');
+  const r = await t.req('PATCH', `/integracao/sala/tarefas/${item.id}`, { status: 'concluida', mensagem: 'Post publicado' }, null, KEY);
+  assert.equal(r.dados.tarefa.status, 'concluida');
+  assert.match(fs.readFileSync(path.join(DIR, item.arquivo), 'utf8'), /status: publicado/);
+});
+
+test('arquivo fora da pasta de entregas é recusado', () => {
+  const { caminhoSeguro } = require('../server/lib/sala');
+  assert.throws(() => caminhoSeguro('../../CLAUDE.md'));
+  assert.throws(() => caminhoSeguro('cliente/x.txt'));
+});

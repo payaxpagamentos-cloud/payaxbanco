@@ -41,6 +41,8 @@ module.exports = (db) => {
     });
   });
 
+  r.use('/sala', require('./sala')(db));
+
   // ---------- Clientes ----------
   const dadosCliente = (b, atual = {}) => ({
     nome: b.nome !== undefined ? v.texto(b.nome, 'o nome', 120) : atual.nome,
