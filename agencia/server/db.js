@@ -130,6 +130,56 @@ CREATE TABLE IF NOT EXISTS auditoria (
   criado_em TEXT NOT NULL
 );
 
+-- Sala de Operação: os funcionários-robôs (agentes de IA em .claude/agents), as tarefas e o que cada um fez.
+CREATE TABLE IF NOT EXISTS funcionarios (
+  chave TEXT PRIMARY KEY,
+  nome TEXT NOT NULL,
+  cargo TEXT NOT NULL,
+  cor TEXT NOT NULL,
+  descricao TEXT,
+  ordem INTEGER NOT NULL DEFAULT 0,
+  mensagem TEXT,
+  ultimo_sinal TEXT
+);
+
+-- Tarefas: pedidos feitos na sala, tarefas abertas pelos agentes (API) e as entregas lidas da pasta entregas/ (arquivo).
+CREATE TABLE IF NOT EXISTS tarefas (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  funcionario TEXT REFERENCES funcionarios(chave),
+  cliente_slug TEXT,
+  titulo TEXT NOT NULL,
+  descricao TEXT,
+  tipo TEXT,
+  status TEXT NOT NULL DEFAULT 'fila' CHECK (status IN ('fila','trabalhando','aguardando_aprovacao','ajustes','aprovada','concluida','cancelada')),
+  progresso INTEGER NOT NULL DEFAULT 0 CHECK (progresso BETWEEN 0 AND 100),
+  prioridade TEXT NOT NULL DEFAULT 'normal' CHECK (prioridade IN ('normal','alta')),
+  prazo TEXT,
+  origem TEXT NOT NULL DEFAULT 'sala' CHECK (origem IN ('sala','agente','arquivo')),
+  arquivo TEXT UNIQUE,
+  grupo TEXT,
+  data_entrega TEXT,
+  comentario TEXT,
+  criada_por INTEGER REFERENCES usuarios(id),
+  decidida_por INTEGER REFERENCES usuarios(id),
+  decidida_em TEXT,
+  arquivo_mtime REAL,
+  criado_em TEXT NOT NULL,
+  atualizado_em TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS atividades (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  funcionario TEXT,
+  tarefa_id INTEGER REFERENCES tarefas(id),
+  cliente_slug TEXT,
+  tipo TEXT NOT NULL,
+  mensagem TEXT NOT NULL,
+  usuario_id INTEGER REFERENCES usuarios(id),
+  criado_em TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_tarefas_status ON tarefas(status, funcionario);
+CREATE INDEX IF NOT EXISTS idx_atividades_data ON atividades(id DESC);
 CREATE INDEX IF NOT EXISTS idx_metricas_data ON metricas(data);
 CREATE INDEX IF NOT EXISTS idx_lanc_cliente ON lancamentos(cliente_id, criado_em);
 CREATE INDEX IF NOT EXISTS idx_lanc_campanha ON lancamentos(campanha_id);
@@ -177,6 +227,7 @@ function abrir(arquivo = config.dbFile) {
   db.exec(SCHEMA);
   const inserir = db.prepare('INSERT OR IGNORE INTO configuracoes (chave, valor) VALUES (?, ?)');
   for (const [k, v] of Object.entries(CONFIG_PADRAO)) inserir.run(k, v);
+  require('./lib/sala').criarFuncionarios(db);
   if (!db.prepare("SELECT 1 FROM usuarios WHERE perfil = 'admin' LIMIT 1").get()) {
     db.prepare("INSERT INTO usuarios (nome, email, senha_hash, perfil, criado_em) VALUES (?, ?, ?, 'admin', ?)")
       .run(config.admin.nome, config.admin.email, hashSenha(config.admin.senha), agora());

@@ -31,6 +31,8 @@ module.exports = {
   trustProxy: process.env.AGENCIA_TRUST_PROXY ?? 'loopback',
   limiteLoginPorMinuto: Number(process.env.AGENCIA_LIMITE_LOGIN) || 10,
   apiKey: process.env.AGENCIA_API_KEY || null,
+  // Pasta das entregas dos agentes (Sala de Operação). Vazio ou inexistente = sala sem leitura de arquivos.
+  entregasDir: process.env.AGENCIA_ENTREGAS_DIR ?? path.join(__dirname, '..', '..', 'entregas'),
   fuso: process.env.AGENCIA_FUSO || 'America/Sao_Paulo',
   admin: {
     nome: process.env.AGENCIA_ADMIN_NOME || 'Administração',
