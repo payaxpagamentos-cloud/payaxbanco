@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "ask": [
+      "mcp__adwhispr__launch_campaign",
+      "mcp__adwhispr__launch_meta_ad",
+      "mcp__adwhispr__launch_search_campaign",
+      "mcp__adwhispr__launch_pmax_campaign",
+      "mcp__adwhispr__launch_tiktok_campaign",
+      "mcp__adwhispr__launch_cloned_ad",
+      "mcp__adwhispr__update_budget",
+      "mcp__adwhispr__resume_campaign",
+      "mcp__adwhispr__pause_campaign",
+      "mcp__adwhispr__update_campaign_locations",
+      "mcp__Supermetrics_Marketing_Analytics__manage_campaign",
+      "mcp__Supermetrics_Marketing_Analytics__manage_social_media",
+      "mcp__Supermetrics_Marketing_Analytics__activation_audience_create",
+      "mcp__Supermetrics_Marketing_Analytics__manage_activation_query",
+      "mcp__Supermetrics_Marketing_Analytics__activation_query_run"
+    ]
+  }
+}

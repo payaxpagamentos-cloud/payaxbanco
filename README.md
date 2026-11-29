@@ -8,6 +8,8 @@ usuários e login próprios, com o Portal do Cliente para as empresas atendidas.
 > E o **PABX** (pasta [`pabx/`](pabx/README.md), publicado em `/pabx`): painel do master e das empresas para ramais, chamadas, campanhas, números entrantes, terminação e integração com a central telefônica, com servidor próprio.
 >
 > E o **Manager Network** (pasta [`network/`](network/README.md), publicado em `/network`): rede óptica, Central NOC, chamados técnicos, equipe e comissões, frota, manutenção, abastecimentos e rastreamento para provedores de internet, com servidor próprio e conexão ao **Rastreador** (`rastreador/`) pela API de integração.
+>
+> E o **Portal da Agência** (pasta [`agencia/`](agencia/README.md)): portal dos clientes da agência de marketing com as estatísticas das campanhas, recargas por PIX e o saldo de cada campanha, com aprovação da agência, com servidor próprio. As regras da agência estão no [`CLAUDE.md`](CLAUDE.md).
 
 ## Módulos
 
