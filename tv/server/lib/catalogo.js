@@ -9,6 +9,7 @@ const embed = require('./embed');
 const { memoriaPorBanco } = require('./memoria');
 const { lerProgramas } = require('./programas-canal');
 const atracaoArtes = require('./atracao-artes');
+const { ehDemonstracao } = require('./demonstracao');
 
 /**
  * Consultas do catálogo (o que o assinante vê). Tudo passa por dois filtros:
@@ -249,6 +250,9 @@ function home(db, perfil, acesso) {
     else if (f.tipo === 'series') itens = porTipo(db, perfil, 'serie', f.limite);
     else if (f.tipo === 'genero' && f.genero_id) itens = porGenero(db, perfil, f.genero_id, f.limite);
     else if (f.tipo === 'manual') itens = manual(db, perfil, f.id, f.limite);
+    // Fileira automática não mostra os títulos de demonstração da instalação (lib/demonstracao.js):
+    // sem catálogo próprio, ela some; com ele, volta só com os títulos da operação.
+    if (f.tipo !== 'manual') itens = itens.filter((t) => !ehDemonstracao(t));
     if (itens.length) fileiras.push({ id: f.id, nome: f.nome, tipo: f.tipo, itens: marcar(itens, acesso) });
   }
 

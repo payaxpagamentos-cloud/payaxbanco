@@ -188,3 +188,19 @@ test('a vitrine da tela de entrada só mostra título publicado, e é pública',
   assert.equal(vitrine[0].id, noAr.id);
   assert.ok(vitrine[0].capa, 'o cartaz vem com o id da capa, para montar o endereço da arte');
 });
+
+test('as fileiras automáticas da tela inicial deixam de fora os títulos de demonstração', async (t) => {
+  // "Top 10 de hoje" e "Novidades" ficavam cheios dos curtas que a instalação cadastra, abaixo da
+  // vitrine dos canais. Eles continuam no catálogo (Filmes), só saem das fileiras automáticas.
+  const s = await iniciar();
+  t.after(s.fechar);
+  const admin = await s.adminLogin();
+  const demo = await filme(s, admin, { nome: 'Wing It!' });
+  await filme(s, admin, { nome: 'Filme da Operação' });
+  const cliente = await s.assinante('demo-fora@exemplo.com.br', { plano: 2 });
+  const fileiras = JSON.stringify((await s.get('/tv/home', cliente.token, cliente.comPerfil)).dados.fileiras);
+  assert.ok(fileiras.includes('Filme da Operação'), 'título da operação continua nas fileiras');
+  assert.ok(!fileiras.includes('Wing It!'), 'título de demonstração fora das fileiras automáticas');
+  // No catálogo e na página do título ele continua.
+  assert.equal((await s.get(`/tv/titulos/${demo.slug}`, cliente.token, cliente.comPerfil)).status, 200);
+});
