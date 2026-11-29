@@ -74,7 +74,10 @@ npm test
 Acessos da demonstração: `admin@agencia.com.br` / `admin123` (ou `AGENCIA_ADMIN_SENHA`), `equipe@agencia.com.br` / `equipe123`,
 `cliente@casaorganizacaolazer.com.br` / `cliente123`.
 
-Produção: `docker build -t agencia .` e monte um volume em `/app/data`. Obrigatórios: `AGENCIA_SECRET` (32+ caracteres) e
+Instalação no servidor (igual ao BPO e ao PABX): `npm run empacotar` gera `dist/agencia.zip` com dependências, `.env` com segredos novos,
+a pasta `entregas` e o passo a passo em `LEIA-ME.txt` (cPanel, PM2 ou Docker; publicado em `/agencia`).
+
+Produção com Docker: `docker build -t agencia .` e monte um volume em `/app/data`. Obrigatórios: `AGENCIA_SECRET` (32+ caracteres) e
 `AGENCIA_ADMIN_SENHA` (12+). Para publicar num caminho (ex.: `/agencia`), use `AGENCIA_BASE_PATH=/agencia`.
 
 ## Limites conhecidos

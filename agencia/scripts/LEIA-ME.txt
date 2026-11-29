@@ -1,0 +1,108 @@
+PORTAL DA AGÊNCIA — INSTALAÇÃO
+==============================
+
+Endereço depois de instalado:
+  https://SEU-DOMINIO/agencia/
+
+  Clientes ........ painel das campanhas, recargas e saldo de cada campanha
+  Agência ......... Sala de Operação (os funcionários-robôs), aprovações, clientes, acessos
+
+As dependências já estão instaladas (pasta node_modules): não precisa rodar npm install.
+
+
+1) REQUISITO
+   Node.js 22.13 ou mais novo no servidor.  Confira com:   node -v
+   (É o mesmo requisito do BPO e do PABX: se eles já rodam no servidor, este também roda.)
+
+
+2) ENVIAR OS ARQUIVOS
+   Envie a pasta "agencia" inteira para o servidor, FORA da pasta pública do site
+   (ex.: /home/SEU-USUARIO/agencia — e não dentro de public_html).
+   O arquivo ".env" começa com ponto: confira se ele foi enviado (alguns programas de FTP o escondem).
+
+
+3) CONFERIR O .env
+   Já vem pronto: endereço /agencia, segredo novo, senha inicial da administração (AGENCIA_ADMIN_SENHA)
+   e a chave da API dos robôs (AGENCIA_API_KEY). Normalmente só é preciso mudar a PORTA se a 3500 estiver ocupada.
+   Não troque o AGENCIA_SECRET depois de instalado.
+   Para publicar num subdomínio próprio (ex.: https://portal.seudominio.com.br/), deixe AGENCIA_BASE_PATH vazio.
+
+
+4) INICIAR
+   Escolha UMA das formas abaixo.
+
+   a) cPanel / hospedagem com "Setup Node.js App" (Aplicação Node.js)
+      - Node.js version ............ 22 ou mais novo
+      - Application mode ........... Production
+      - Application root ........... agencia
+      - Application URL ............ agencia
+      - Application startup file ... server/index.js
+      Em "Environment variables", cadastre as mesmas variáveis do arquivo .env
+      (o cPanel não lê o .env sozinho), MENOS a variável PORT. Clique em Start.
+
+   b) Servidor próprio (VPS) com PM2
+         cd /home/SEU-USUARIO/agencia
+         npm install -g pm2
+         pm2 start "npm start" --name agencia
+         pm2 save && pm2 startup
+      Depois configure o Nginx ou o Apache (item 5).
+
+   c) Servidor próprio com Docker
+         docker build -t agencia .
+         docker run -d --name agencia --env-file .env -p 3500:3500 \
+           -v agencia-dados:/app/data -v "$PWD/entregas:/app/entregas" -e AGENCIA_ENTREGAS_DIR=/app/entregas agencia
+      Depois configure o Nginx ou o Apache (item 5).
+
+
+5) NGINX OU APACHE (só para as opções b e c)
+   Nginx — dentro do "server { ... }" do domínio (com HTTPS):
+      location /agencia/ {
+          proxy_pass http://127.0.0.1:3500;
+          proxy_set_header Host $host;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $scheme;
+      }
+      location = /agencia { return 301 /agencia/; }
+
+   Apache (módulos proxy e proxy_http ativos):
+      ProxyPreserveHost On
+      ProxyPass        /agencia http://127.0.0.1:3500/agencia
+      ProxyPassReverse /agencia http://127.0.0.1:3500/agencia
+
+
+6) PRIMEIRO ACESSO
+   Abra https://SEU-DOMINIO/agencia/ e entre com:
+      E-mail: o que está em AGENCIA_ADMIN_EMAIL no arquivo .env
+      Senha:  a que está em AGENCIA_ADMIN_SENHA
+   Troque a senha (menu "Trocar senha"). Depois:
+     1. Configurações: nome da agência (o PIX pode ficar para depois).
+     2. Clientes → Novo cliente: Casa Organização e Lazer, identificador "casaorganizacaolazer".
+        Depois "Criar acesso" para o cliente entrar no portal.
+     3. Campanhas do cliente: cadastre as campanhas e importe as métricas (CSV) ou deixe os robôs enviarem.
+     4. Sala de Operação: as entregas que vieram na pasta "entregas" já aparecem esperando aprovação.
+
+
+7) ROBÔS AVISANDO A SALA
+   Onde o Claude roda (Claude Code), defina:
+      AGENCIA_URL=https://SEU-DOMINIO/agencia
+      AGENCIA_API_KEY=(a mesma do .env)
+   Assim os robôs mostram na sala o que estão fazendo e pegam os pedidos da fila (/expediente).
+
+
+8) ENTREGAS NOVAS DOS ROBÔS
+   A Sala de Operação lê a pasta "entregas" desta instalação. As entregas novas ficam no repositório do GitHub
+   (pasta entregas/). Para elas aparecerem na sala:
+     - simples: envie a pasta entregas/ do repositório de novo (substituindo esta) quando houver novidade;
+     - automático (VPS): clone o repositório no servidor e aponte AGENCIA_ENTREGAS_DIR para a pasta entregas do clone,
+       com um "git pull" de tempos em tempos (ex.: no cron a cada 5 minutos).
+   Aprovar ou pedir ajustes na sala grava no arquivo desta pasta: no modo automático, faça commit e push dessas mudanças
+   (ou aprove pela conversa com o Claude) para o repositório ficar igual.
+
+
+9) CÓPIAS DE SEGURANÇA
+   Tudo fica na pasta agencia/data (banco agencia.db) e na pasta agencia/entregas. Copie as duas com frequência.
+
+
+10) ATUALIZAR PARA UMA VERSÃO NOVA
+   Pare o sistema, substitua as pastas server, public e node_modules e os arquivos package*.json.
+   NÃO apague a pasta data, a pasta entregas nem o arquivo .env. Inicie de novo (pm2 restart agencia).
