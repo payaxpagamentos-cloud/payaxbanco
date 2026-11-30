@@ -140,3 +140,19 @@ dialog .consent input{width:22px;height:22px;margin-top:1px}
   .hero-controls{bottom:10px}
 }
 @media(min-width:601px) and (min-height:501px) and (max-height:800px){.hero-controls{right:auto;left:50%;transform:translateX(-50%)}}
+
+/* Ícones coloridos dos aplicativos (substituem os selos brancos) */
+.plan-apps-bloco{margin:16px 0 2px}
+.plan-apps-bloco .plan-apps{margin:0;gap:8px}
+.plan-card .plan-apps li.app-icone{margin:0;width:64px;height:43px;padding:0;border-radius:11px;overflow:hidden;box-shadow:0 4px 12px #0005;background:none;display:block}
+.plan-card .plan-apps li.app-icone img{width:100%;height:100%;max-width:none;max-height:none;object-fit:cover;display:block}
+.plan-apps-nomes{font-size:.82rem;color:var(--muted);margin-top:10px;line-height:1.45}
+.plan-apps-nomes:first-child{margin-top:0}
+.plan-apps-bloco{min-height:calc(43px + 10px + 2.9em)}.plan-apps-bloco .plan-apps-nomes{font-size:.82rem}
+
+/* Efeito vidro nos ícones dos aplicativos */
+.plan-card .plan-apps li.app-icone{position:relative;isolation:isolate;border:1px solid #ffffff59;box-shadow:0 6px 16px #0006,inset 0 1px 0 #ffffff80;backdrop-filter:blur(6px)}
+.plan-card .plan-apps li.app-icone img{opacity:.9}
+.plan-card .plan-apps li.app-icone::before{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;pointer-events:none;background:linear-gradient(160deg,#ffffff70 0%,#ffffff26 38%,#ffffff00 52%),linear-gradient(0deg,#ffffff1f,#ffffff00 40%)}
+.plan-card .plan-apps li.app-icone::after{content:"";position:absolute;left:8%;right:8%;top:2px;height:38%;z-index:1;border-radius:9px 9px 50% 50%/9px 9px 100% 100%;pointer-events:none;background:linear-gradient(#ffffff59,#ffffff00)}
+@media(prefers-reduced-transparency:reduce){.plan-card .plan-apps li.app-icone{backdrop-filter:none}}
