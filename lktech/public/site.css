@@ -122,3 +122,21 @@ dialog .consent input{width:22px;height:22px;margin-top:1px}
 .app-selo img{max-height:22px;max-width:84px;width:auto;height:auto;object-fit:contain;display:block}
 .plan-card .app-selo span{display:block;font-size:.78rem;font-weight:750;color:#12223a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em}
 .plan-card .plan-apps li.app-selo{height:40px}.app-selo img{max-height:28px;max-width:100px}
+
+/* Computador com tela baixa (notebook, escala do Windows em 125% ou 150%):
+   cabeçalho e banner se ajustam à altura da janela; o banner inteiro cabe na primeira tela */
+@media(min-width:601px) and (min-height:501px) and (max-height:800px){
+  .header{min-height:70px;margin-top:12px;top:10px;padding-top:10px;padding-bottom:10px}
+  .header .logo{width:160px;height:55px}
+  .hero{min-height:max(400px,calc(100dvh - 112px))}
+  .hero-content{padding-top:24px;padding-bottom:44px}
+  .eyebrow{margin-bottom:12px}
+  .hero-content h1{font-size:clamp(2.2rem,7.4vh,4.1rem)}
+  h1+.section-rule{margin-top:16px}
+  .hero-subtitle{font-size:1.1rem;margin-top:12px}
+  .hero-buttons{margin-top:20px}
+  .hero-badge{font-size:1.05rem;padding:14px 18px;bottom:44px;right:18px;max-width:260px;gap:14px}
+  .hero-badge .icon{width:30px;height:30px}
+  .hero-controls{bottom:10px}
+}
+@media(min-width:601px) and (min-height:501px) and (max-height:800px){.hero-controls{right:auto;left:50%;transform:translateX(-50%)}}
