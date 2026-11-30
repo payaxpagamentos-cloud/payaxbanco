@@ -30,7 +30,7 @@ function render(preview) {
     <main id="conteudo">
       <section class="hero container" id="inicio" aria-label="Destaques da LK TECH" aria-roledescription="carrossel">
         <picture class="hero-picture"><source id="hero-mobile" media="(max-width: 600px)" srcset="${esc(banner.mobileImage || banner.image)}"><img id="hero-image" src="${esc(banner.image)}" alt="" fetchpriority="high" width="1800" height="1000"></picture>
-        <div class="hero-shade"></div><div class="hero-content" id="hero-copy">${c.banners.map((b, i) => `<div class="hero-slide${i ? '' : ' ativo'}"${i ? ' aria-hidden="true" inert' : ''}>${heroCopy(b)}</div>`).join('')}</div>
+        ${luzesHtml()}<div class="hero-shade"></div><div class="hero-content" id="hero-copy">${c.banners.map((b, i) => `<div class="hero-slide${i ? '' : ' ativo'}"${i ? ' aria-hidden="true" inert' : ''}>${heroCopy(b)}</div>`).join('')}</div>
         <div class="hero-badge glass">${icon('network')}<span>${esc(c.hero.badge)}</span></div>
         ${c.banners.length > 1 ? `<div class="hero-controls glass"><button id="banner-prev" aria-label="Banner anterior">${icon('chevron','flip')}</button><div id="banner-dots">${c.banners.map((b,i) => `<button class="dot ${i===0?'active':''}" data-banner="${i}" aria-label="Ir para banner ${i+1}" ${i===0?'aria-current="true"':''}></button>`).join('')}</div><button id="banner-next" aria-label="Próximo banner">${icon('chevron')}</button>${c.hero.autoplay && !reduced.matches ? '<button id="banner-pause" aria-label="Pausar rotação dos banners" aria-pressed="false">Ⅱ</button>' : ''}</div>` : ''}
       </section>
@@ -47,7 +47,15 @@ function render(preview) {
     <footer class="container footer"><div class="footer-brand">${logo}<p>${esc(c.brand.tagline)}</p></div><nav aria-label="Rodapé"><a href="#planos">Planos</a><a href="#atendimento">Atendimento</a>${action('account','Área do cliente','text-button')}</nav>${c.contact.phone || c.contact.email || c.contact.address ? `<div class="footer-contact">${c.contact.phone?`<span>${esc(c.contact.phone)}</span>`:''}${c.contact.email?`<a href="mailto:${esc(c.contact.email)}">${esc(c.contact.email)}</a>`:''}${c.contact.address?`<span>${esc(c.contact.address)}</span>`:''}</div>`:''}${c.contact.privacyUrl?`<a href="${esc(c.contact.privacyUrl)}">Privacidade</a>`:''}</footer>
     <button class="floating-contact primary" data-action="contact" aria-label="Falar com a LK TECH">${icon('chat')}</button>`;
   document.querySelector('#hero-image').style.objectPosition = banner.imagePosition;
+  // posições das luzes aplicadas pelo JavaScript (a política de segurança não permite estilo escrito no HTML)
+  document.querySelectorAll('[data-luz]').forEach(el => { const [x, y, cx, cy, d, a, t] = el.dataset.luz.split(' '); Object.entries({ '--x': x, '--y': y, '--cx': cx, '--cy': cy, '--d': d, '--a': a, '--t': t }).forEach(([k, v]) => el.style.setProperty(k, v)); });
   document.querySelector('#hero-image').style.setProperty('--posicao-celular', banner.mobileImage ? '50% 62%' : '75% 40%');
+}
+// Luzes piscando sobre a imagem (opção do banner no painel). Posições fixas, ritmos diferentes.
+function luzesHtml() {
+  let semente = 7; const r = () => (semente = (semente * 16807) % 2147483647) / 2147483647;
+  const luzes = Array.from({ length: 46 }, () => `<span data-luz="${[(40 + r() * 58).toFixed(1) + '%', (8 + r() * 52).toFixed(1) + '%', (r() * 100).toFixed(1) + '%', (10 + r() * 70).toFixed(1) + '%', (1.6 + r() * 3.4).toFixed(2) + 's', (-r() * 5).toFixed(2) + 's', (2 + r() * 3).toFixed(1) + 'px'].join(' ')}"></span>`).join('');
+  return `<div class="hero-luzes${c.banners[0]?.luzes ? ' ativo' : ''}" aria-hidden="true">${luzes}</div>`;
 }
 function heroCopy(b) { return `<p class="eyebrow">${esc(b.eyebrow)}</p><h1>${esc(b.title)} <strong>${esc(b.highlight)}</strong></h1><span class="section-rule"></span><p class="hero-subtitle">${txt(b.subtitle)}</p><div class="hero-buttons">${b.primaryLabel?`<a class="primary" href="${esc(b.primaryUrl || '#planos')}"><span>${esc(b.primaryLabel)}</span></a>`:''}${b.secondaryLabel?`<a class="glass-button" href="${esc(b.secondaryUrl || '#cobertura')}"><span>${esc(b.secondaryLabel)}</span></a>`:''}</div>`; }
 // Aplicativos: os que têm logo viram ícones coloridos; os demais aparecem numa linha de texto.
@@ -62,6 +70,7 @@ function planCard(p) {
 function showBanner(index) {
   currentBanner = (index + c.banners.length) % c.banners.length;
   const b = c.banners[currentBanner];
+  document.querySelector('.hero-luzes')?.classList.toggle('ativo', !!b.luzes);
   document.querySelectorAll('.hero-slide').forEach((el, i) => { const ativo = i === currentBanner; el.classList.toggle('ativo', ativo); el.toggleAttribute('inert', !ativo); if (ativo) el.removeAttribute('aria-hidden'); else el.setAttribute('aria-hidden', 'true'); });
   document.querySelector('#hero-image').src = b.image; document.querySelector('#hero-image').style.objectPosition = b.imagePosition; document.querySelector('#hero-image').style.setProperty('--posicao-celular', b.mobileImage ? '50% 62%' : '75% 40%');
   document.querySelector('#hero-mobile').srcset = b.mobileImage || b.image;

@@ -177,3 +177,11 @@ dialog .consent input{width:22px;height:22px;margin-top:1px}
 @keyframes lk-zoom-lento{from{transform:scale(1)}to{transform:scale(1.08)}}
 @media(prefers-reduced-motion:reduce){.hero-picture img{animation:none}}
 @media(max-width:600px){.hero-shade{background:linear-gradient(180deg,#0a192c00 0,#0a192c00 calc(clamp(190px,29vh,250px) - 110px),var(--page) calc(clamp(190px,29vh,250px) - 8px),var(--page) 100%)}}
+
+/* Luzes piscando sobre a imagem do banner */
+.hero-luzes{position:absolute;inset:0;z-index:-2;pointer-events:none;opacity:0;transition:opacity .6s}
+.hero-luzes.ativo{opacity:1}
+.hero-luzes span{position:absolute;left:var(--x);top:var(--y);width:var(--t);height:var(--t);border-radius:50%;background:#ffe2b0;box-shadow:0 0 6px 2px #ff9a1fcc,0 0 14px 4px #ff7a0055;animation:lk-piscar var(--d) ease-in-out var(--a) infinite}
+@keyframes lk-piscar{0%,100%{opacity:.08;transform:scale(.5)}45%{opacity:1;transform:scale(1.15)}60%{opacity:.85;transform:scale(1)}}
+@media(max-width:600px){.hero-luzes{inset:0 0 auto 0;height:clamp(190px,29vh,250px)}.hero-luzes span{left:var(--cx);top:var(--cy)}}
+@media(prefers-reduced-motion:reduce){.hero-luzes span{animation:none;opacity:.55}}

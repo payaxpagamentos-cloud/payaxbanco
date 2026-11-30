@@ -19,7 +19,8 @@
       "primaryLabel": "Ver os planos",
       "primaryUrl": "#planos",
       "secondaryLabel": "Consultar cobertura",
-      "secondaryUrl": "#cobertura"
+      "secondaryUrl": "#cobertura",
+      "luzes": true
     },
     {
       "id": "principal",
@@ -34,7 +35,8 @@
       "primaryLabel": "Conhecer planos",
       "primaryUrl": "#planos",
       "secondaryLabel": "Ver cobertura",
-      "secondaryUrl": "#cobertura"
+      "secondaryUrl": "#cobertura",
+      "luzes": false
     }
   ],
   "plansSection": {
