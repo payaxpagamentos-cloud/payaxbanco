@@ -63,3 +63,22 @@ td small{font-size:.8rem}
 .app-item .image-field .field small:not(.aviso-campo){display:none}
 .app-item .image-upload{margin-top:8px}
 .app-item .image-preview{width:auto;max-width:120px;max-height:48px;object-fit:contain;background:#fff;border-radius:8px;padding:4px}
+
+/* Login cabe inteiro na janela, inclusive com zoom do navegador ou escala do Windows */
+.login{min-height:100dvh;overflow-y:auto}
+@media(max-height:720px){
+  .login{padding:12px}
+  .login-card{padding:24px 28px}
+  .login-card img{width:130px;height:auto;margin-bottom:14px}
+  .login-card .eyebrow{margin-bottom:4px}
+  .login-card h1{font-size:1.6rem}
+  .login-card>p:not(.eyebrow){margin:6px 0 14px}
+  .login-card form{gap:12px}
+  .login-card>a{margin-top:8px}
+}
+@media(max-height:540px){
+  .login-card img{width:110px;margin-bottom:10px}
+  .login-card h1{font-size:1.4rem}
+  .login-card>p:not(.eyebrow){display:none}
+  .login-card form{gap:10px}
+}
