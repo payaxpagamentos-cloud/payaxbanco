@@ -153,6 +153,9 @@ test('conteúdo antigo fora das regras não derruba o site; publicar valida; res
     const js = await fetch(base + '/site.js'); const etag = js.headers.get('etag');
     assert.equal(js.headers.get('cache-control'), 'no-cache');
     assert.equal((await fetch(base + '/site.js', { headers: { 'If-None-Match': etag } })).status, 304, 'arquivo igual não é baixado de novo');
+    const img = await fetch(base + '/assets/logo.svg'); assert.equal(img.headers.get('cache-control'), 'no-cache', 'imagens do site são conferidas a cada visita');
+    const foto = await fetch(base + '/assets/hero-casal.jpg'); assert.equal(foto.headers.get('cache-control'), 'no-cache');
+    assert.equal((await fetch(base + '/assets/hero-casal.jpg', { headers: { 'If-None-Match': foto.headers.get('etag') } })).status, 304);
   } finally { await new Promise(r => app.server.close(r)); await rm(directory, { recursive: true, force: true }); }
 });
 

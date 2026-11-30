@@ -222,9 +222,9 @@ export function createApp(options = {}) {
       else { file = resolve(PUBLIC, '.' + path); if (!file.startsWith(PUBLIC + '/') || !MIME[extname(file)] || /(^|\/)\./.test(path) || path.includes('\\')) throw new HttpError(404, 'Arquivo não encontrado.'); }
       const meta = await stat(file).catch(() => null);
       if (!meta?.isFile()) throw new HttpError(404, 'Arquivo não encontrado.');
-      // JS, CSS e SVG: o navegador sempre confere se mudou (ETag). Depois de uma atualização
+      // JS, CSS, SVG e imagens do site (/assets): o navegador sempre confere se mudou (ETag). Depois de uma atualização
       // ninguém fica com um pedaço antigo do site misturado com um novo.
-      const ext = extname(file), conferirSempre = ['.js', '.css', '.svg'].includes(ext);
+      const ext = extname(file), conferirSempre = ['.js', '.css', '.svg'].includes(ext) || path.startsWith('/assets/');
       const etag = `W/"${meta.size.toString(16)}-${Math.floor(meta.mtimeMs).toString(16)}"`;
       if (conferirSempre && req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag, 'Cache-Control': 'no-cache' }); return res.end(); }
       let bytes = await readFile(file);
