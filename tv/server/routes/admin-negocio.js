@@ -51,6 +51,9 @@ module.exports = (db) => {
     });
   });
 
+  /** Monitoramento: servidor, sinal dos canais e travamentos com a causa provável. */
+  r.get('/monitoramento', (req, res) => res.json(require('../lib/monitoramento').resumo(db)));
+
   /** Quem está assistindo neste instante (telas abertas). */
   r.get('/assistindo', (req, res) => {
     player.encerrarSessoesMortas(db);

@@ -20,6 +20,8 @@ require('./lib/logos').medirDeNovoSeARegraMudou(db);
 // As versões menores das fotos e dos logos (o que o app pede para a tela inicial) ficam prontas
 // em segundo plano, para o primeiro assinante não esperar a conversão.
 require('./lib/miniaturas').adiantar(db);
+// Monitoramento: mede o servidor e o sinal de cada canal, para explicar os travamentos.
+require('./lib/monitoramento').ligar();
 setTimeout(() => atracaoArtes.buscarEmSegundoPlano(db), 15_000).unref();
 const servidor = criarApp(db).listen(config.port, () => {
   const url = `http://localhost:${config.port}${config.basePath}`;

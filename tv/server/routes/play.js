@@ -13,6 +13,7 @@ const versoes = require('../lib/versoes');
 const qualidades = require('../lib/qualidades');
 const epg = require('../lib/epg');
 const v = require('../lib/validacao');
+const monitoramento = require('../lib/monitoramento');
 
 const baseApi = () => `${config.basePath}/api`;
 
@@ -180,6 +181,29 @@ module.exports = (db, autenticado, comPerfil) => {
     duracao: req.body.duracao ?? null,
     qualidade: req.body.qualidade ?? null,
   })));
+
+  /**
+   * O aparelho avisa que o vídeo travou (ao voltar, ou ao fechar ainda travado). O servidor
+   * cruza o horário com o que viu no canal e em si mesmo e guarda a causa provável — é o que a
+   * tela Monitoramento do painel mostra. Uma vez a cada 15 s por tela, no máximo.
+   */
+  const ultimoAviso = new Map();
+  r.post('/travamento', autenticado, (req, res) => {
+    const sessaoId = v.inteiro(req.body.sessao_id, 'a tela', { min: 1 });
+    const sessao = db.prepare('SELECT id, usuario_id, canal_id, titulo_id, dispositivo FROM sessoes_player WHERE id = ? AND usuario_id = ?').get(sessaoId, req.usuario.id);
+    if (!sessao) throw naoEncontrado('Tela');
+    const agora = Date.now();
+    if (agora - (ultimoAviso.get(sessaoId) ?? 0) < 15_000) return res.status(202).json({ registrado: false });
+    ultimoAviso.set(sessaoId, agora);
+    if (ultimoAviso.size > 5000) ultimoAviso.clear();
+    const segundos = v.inteiro(req.body.segundos, 'quanto tempo ficou parado', { min: 1, max: 6 * 3600 });
+    const mbps = Number(req.body.mbps);
+    const rede = {
+      mbps: Number.isFinite(mbps) && mbps > 0 && mbps < 10_000 ? Math.round(mbps * 10) / 10 : null,
+      tipo: /^(slow-2g|2g|3g|4g|5g|wifi|ethernet|cellular)$/.test(String(req.body.rede ?? '')) ? req.body.rede : null,
+    };
+    res.status(201).json(monitoramento.registrar(db, { sessao, segundos, rede, fechou: Boolean(req.body.fechou) }));
+  });
 
   r.post('/fechar', autenticado, (req, res) => res.json(player.fechar(db, req.usuario.id, v.inteiro(req.body.sessao_id, 'a tela', { min: 1 }), req.body.motivo ?? 'fim')));
 

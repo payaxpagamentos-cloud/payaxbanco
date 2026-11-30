@@ -415,8 +415,32 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
   // do ritmo é o próprio aparelho, e ali não se mexe.
   const pararRitmo = aoVivo && hls ? cuidarDaReserva(video) : () => {};
 
+  // Travamento: o aparelho avisa o servidor quando o vídeo volta (ou quando a pessoa fecha ainda
+  // travado), com quanto tempo ficou parado e a velocidade que mediu. O servidor cruza com o que
+  // viu no canal e em si mesmo e diz, no painel (Monitoramento), de onde veio o problema.
+  //
+  // Conta como travamento só o que o vigia teve de socorrer (estado 'tentando'): a parada de um
+  // segundo que se resolve sozinha não é. E o 'voltou' só chega depois de RECUPERADO_MS andando
+  // sem parar — esse tempo sai da conta.
+  const PARADO_MS = 6000;
+  const RECUPERADO_MS = 8000;
+  let travadoDesde = null;
+  let socorrido = false;
+  const avisarTravamento = (fechou = false, voltou = false) => {
+    if (travadoDesde === null || !socorrido) { travadoDesde = null; socorrido = false; return; }
+    const segundos = Math.max(1, Math.round((Date.now() - travadoDesde - (voltou ? RECUPERADO_MS : 0)) / 1000));
+    travadoDesde = null;
+    socorrido = false;
+    const conexao = navigator.connection;
+    const mbpsHls = hls?.bandwidthEstimate ? hls.bandwidthEstimate / 1e6 : null;
+    const mbps = mbpsHls ?? (conexao?.downlink || null);
+    const rede = conexao?.type && conexao.type !== 'unknown' ? conexao.type : conexao?.effectiveType ?? null;
+    api.post('/play/travamento', { sessao_id: dados.sessao_id, segundos, mbps, rede, fechou }).catch(() => { /* aviso é bônus */ });
+  };
   const vigia = vigiarReproducao(video, {
     aoVivo,
+    paradoMs: PARADO_MS,
+    recuperadoMs: RECUPERADO_MS,
     remedios: [
       // 1. Empurrão: no ao vivo, de volta para a ponta; no sob demanda, meio segundo à frente.
       () => {
@@ -432,6 +456,10 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
       () => religarFonte(),
     ],
     aoMudar: ({ estado, passo }) => {
+      if (estado === 'travado' && travadoDesde === null) travadoDesde = Date.now();
+      if (estado === 'tentando') socorrido = true;
+      if (estado === 'voltou') avisarTravamento(false, true);
+      if (estado === 'desistiu') avisarTravamento();
       if (estado === 'voltou') { avisoCentro.classList.add('oculto'); avisoCentro.replaceChildren(el('div', { class: 'rodinha' })); return; }
       if (estado === 'desistiu') { mostrarErro('A reprodução parou e não voltou. Tente de novo em instantes.'); return; }
       avisoCentro.classList.remove('oculto');
@@ -606,6 +634,8 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
 
   // ---------- Eventos do vídeo ----------
   video.addEventListener('timeupdate', pintarTempo);
+  // Parada curta que andou de novo sem socorro: não foi travamento, esquece o começo marcado.
+  video.addEventListener('timeupdate', () => { if (travadoDesde !== null && !socorrido) travadoDesde = null; });
   video.addEventListener('progress', pintarTempo);
   video.addEventListener('loadedmetadata', () => {
     pintarTempo();
@@ -752,6 +782,7 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
     // está saindo tem o vídeo parado por definição: deixá-lo correr durante o encerramento
     // reabriria a conversão de um canal que ninguém está mais vendo.
     vigia.parar();
+    avisarTravamento(true);
     pararRitmo();
     clearInterval(pararPing);
     clearInterval(pararSalvar);

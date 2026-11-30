@@ -981,5 +981,7 @@ module.exports = {
   resumoDosQuentes: () => ({ ...resumoDosQuentes }),
   aquecer, comAtrasoSrt, medirProcessador, processadorEmUso,
   garantir, marcarUso, limparOciosos,
+  // Os canais com conversão de pé agora (o Monitoramento olha a lista de cada um).
+  idsConvertendo: () => [...vivos.keys()].filter((id) => vivos.get(id)?.processo),
   listaDoPlayer, caminhoDoPedaco, pastaDoCanal, listaDoCanal,
 };

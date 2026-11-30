@@ -417,6 +417,26 @@ CREATE TABLE IF NOT EXISTS atracao_artes (
   criado_em TEXT NOT NULL
 );
 
+-- Travamentos que os aparelhos avisaram, já com a causa provável (ver lib/monitoramento.js).
+-- Guardados por 7 dias.
+CREATE TABLE IF NOT EXISTS travamentos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  criado_em TEXT NOT NULL,
+  inicio TEXT NOT NULL,
+  usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+  sessao_id INTEGER,
+  canal_id INTEGER REFERENCES canais(id) ON DELETE SET NULL,
+  titulo_id INTEGER REFERENCES titulos(id) ON DELETE SET NULL,
+  dispositivo TEXT,
+  segundos INTEGER NOT NULL,
+  causa TEXT NOT NULL,
+  detalhe TEXT,
+  mbps REAL,
+  rede TEXT,
+  fechou INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_travamentos_data ON travamentos(criado_em);
+
 CREATE TABLE IF NOT EXISTS configuracoes (
   chave TEXT PRIMARY KEY,
   valor TEXT NOT NULL

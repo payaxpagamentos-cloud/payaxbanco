@@ -67,6 +67,7 @@ async function iniciar() {
 const TELAS = {
   painel: ['Painel', telaPainel, 'conteudo'],
   assistindo: ['Assistindo agora', telaAssistindo, 'conteudo'],
+  monitoramento: ['Monitoramento', telaMonitoramento, 'conteudo'],
   canais: ['Canais', telaCanais, 'conteudo'],
   grade: ['Grade (EPG)', telaGrade, 'conteudo'],
   catalogo: ['Catálogo', (c) => telaCatalogo(c, { ir, abrirTitulo }), 'conteudo'],
@@ -208,6 +209,107 @@ async function telaAssistindo(c) {
           td(t.dispositivo ?? '—'), td(hora(t.iniciada_em)), td(duracao(t.segundos), true))),
         'Ninguém assistindo neste instante.'));
   }, 10_000);
+}
+
+// ---------------------------------------------------------------- Monitoramento
+
+/**
+ * Quando um canal trava, de onde veio: do canal (sinal do fornecedor), do servidor ou da internet
+ * do assinante. O servidor mede a si mesmo e o sinal de cada canal; o aparelho avisa quando o
+ * vídeo travou; o servidor cruza os dois (server/lib/monitoramento.js).
+ */
+async function telaMonitoramento(c) {
+  const corpo = el('div');
+  limpar(c, cabeca('Monitoramento', el('span', { class: 'pequeno mudo' }, 'Atualiza a cada 15 segundos')), corpo);
+  const COR = { canal: '#E5536B', servidor: '#F0A020', internet: '#2F8FE3', origem_externa: '#8A8FA3' };
+  const selo = (causa, rotulo) => el('span', { class: 'etiqueta', style: `background:${COR[causa] ?? '#555'};color:#fff;border:0` }, rotulo);
+  // Travamento dura segundos: "1min" para 12 s esconderia o que interessa.
+  const tempo = (seg) => (seg < 60 ? `${seg} s` : seg < 3600 ? `${Math.floor(seg / 60)} min ${seg % 60 ? `${seg % 60} s` : ''}`.trim() : duracao(seg));
+  const quando = (iso) => {
+    const d = new Date(iso);
+    const hojeIso = new Date().toDateString() === d.toDateString();
+    return hojeIso ? hora(iso) : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${hora(iso)}`;
+  };
+  // Barrinhas das últimas 24 h (o pior minuto de cada hora).
+  const barras = (horas, campo, { max, limite, sufixo, inverso = false }) => {
+    if (!horas.length) return el('div', { class: 'mini apagado' }, 'Sem medidas ainda (começam ao ligar o servidor).');
+    return el('div', { style: 'display:flex;align-items:flex-end;gap:3px;height:64px' }, horas.map((h) => {
+      const valor = h[campo];
+      if (valor === null || valor === undefined) return el('div', { style: 'flex:1;height:2px;background:#333' });
+      const alto = Math.max(3, Math.min(64, Math.round((valor / max) * 64)));
+      const ruim = inverso ? valor <= limite : valor >= limite;
+      return el('div', { title: `${quando(h.em)} · ${valor}${sufixo}`, style: `flex:1;height:${alto}px;border-radius:2px;background:${ruim ? '#E5536B' : '#3FA34D'}` });
+    }));
+  };
+
+  pararTela = repetir(async () => {
+    const m = await api.get('/admin/monitoramento');
+    const s = m.servidor;
+    const t24 = m.travamentos_24h;
+    const total = Object.values(t24).reduce((a, b) => a + b, 0);
+    const pct = (n) => (total ? `${Math.round((100 * n) / total)}% dos travamentos` : 'nenhum travamento');
+
+    const estadoServidor = !s ? el('div', { class: 'cartao' }, 'Medindo… os primeiros números aparecem em 10 segundos.')
+      : el('div', { class: `cartao${s.sobrecarga.length ? ' aviso' : ''}`, style: `border-left:4px solid ${s.sobrecarga.length ? '#E5536B' : '#3FA34D'}` },
+        el('strong', {}, s.sobrecarga.length ? `Servidor sobrecarregado agora: ${s.sobrecarga.join(', ')}.` : 'Servidor bem agora.'),
+        el('div', { class: 'indicadores', style: 'margin-top:12px' },
+          indicador('Processador', s.processador === null ? '—' : `${s.processador}%`, `${s.nucleos} núcleo(s) · alerta em ${m.limites.processador}%`),
+          indicador('Memória livre', `${(s.memoriaLivreMB / 1024).toFixed(1)} GB`, `alerta abaixo de ${m.limites.memoriaLivreMB} MB`),
+          indicador('Atraso de resposta', s.atrasoMs === null ? '—' : `${s.atrasoMs} ms`, `alerta em ${m.limites.atrasoMs} ms`),
+          indicador('Saída de internet', s.saidaMbps === null ? '—' : `${s.saidaMbps} Mbps`, 'o que vai para os assinantes'),
+          indicador('Disco livre', s.discoLivreGB === null ? '—' : `${s.discoLivreGB} GB`, null),
+          indicador('Canais convertendo', s.conversoes, null)));
+
+    const paradosAgora = m.sinal_parado_agora.length
+      ? el('div', { class: 'cartao', style: 'border-left:4px solid #E5536B;margin-top:12px' },
+        el('strong', {}, 'Sinal parado agora (o fornecedor não está mandando vídeo):'),
+        el('ul', { style: 'margin:8px 0 0 18px' }, m.sinal_parado_agora.map((p) => el('li', {}, `${p.nome} — há ${tempo(p.segundos)}`))))
+      : null;
+
+    limpar(corpo,
+      estadoServidor,
+      paradosAgora,
+      el('h2', { style: 'margin-top:22px' }, 'Travamentos nas últimas 24 horas'),
+      el('p', { class: 'mini apagado', style: 'margin:0 0 10px;max-width:80ch' },
+        'Cada travamento é avisado pelo aparelho do assinante e comparado com o que o servidor viu no mesmo instante: '
+        + 'se o sinal do canal parou de chegar, a causa é o canal; se o servidor estava no limite, é o servidor; se os dois estavam bem, é a internet de quem assistia.'),
+      el('div', { class: 'indicadores' },
+        indicador('Canal (fornecedor)', t24.canal, pct(t24.canal)),
+        indicador('Servidor', t24.servidor, pct(t24.servidor)),
+        indicador('Internet do assinante', t24.internet, pct(t24.internet)),
+        t24.origem_externa ? indicador('Internet ou origem externa', t24.origem_externa, pct(t24.origem_externa)) : null),
+
+      el('h2', { style: 'margin-top:22px' }, 'Canais com problema (24 h)'),
+      tabela(['Canal', '>Sinal parou', '>Tempo sem sinal', '>Quedas de conexão', '>Travamentos avisados'],
+        m.canais.map((x) => el('tr', {},
+          td(el('strong', {}, `${x.numero ?? ''} ${x.nome}`.trim())),
+          td(x.sinal_parou ? `${x.sinal_parou}×` : '—', true),
+          td(x.segundos_parado ? tempo(x.segundos_parado) : '—', true),
+          td(x.quedas ? `${x.quedas}×` : '—', true),
+          td(x.travamentos || '—', true))),
+        'Nenhum canal com problema nas últimas 24 horas.'),
+
+      el('h2', { style: 'margin-top:22px' }, 'Últimos travamentos'),
+      tabela(['Quando', 'O que', 'Assinante', 'Aparelho', '>Parado', 'Causa provável'],
+        m.ultimos.map((x) => el('tr', {},
+          td(quando(x.criado_em)),
+          td(el('strong', {}, x.canal_nome ? `${x.canal_numero ?? ''} ${x.canal_nome}`.trim() : x.titulo_nome ?? '—')),
+          td(el('div', {}, x.assinante ?? '—', el('div', { class: 'mini apagado' }, x.email ?? ''))),
+          td(el('div', {}, x.dispositivo ?? '—', x.mbps || x.rede ? el('div', { class: 'mini apagado' }, [x.mbps ? `${x.mbps} Mbps` : null, x.rede].filter(Boolean).join(' · ')) : null)),
+          td(`${tempo(x.segundos)}${x.fechou ? ' (desistiu)' : ''}`, true),
+          td(el('div', {}, selo(x.causa, m.causas[x.causa] ?? x.causa), el('div', { class: 'mini apagado', style: 'margin-top:4px;max-width:46ch' }, x.detalhe ?? ''))))),
+        'Nenhum travamento avisado ainda. Eles aparecem aqui quando o vídeo de algum assinante para e precisa ser socorrido.'),
+
+      el('h2', { style: 'margin-top:22px' }, 'Servidor nas últimas 24 horas'),
+      el('p', { class: 'mini apagado', style: 'margin:0 0 10px' }, 'Uma barra por hora, com o pior momento dela. Vermelho: passou do limite de alerta.'),
+      el('div', { class: 'cartao' },
+        el('div', { class: 'mini', style: 'margin-bottom:6px' }, 'Processador (%)'),
+        barras(m.horas, 'processador', { max: 100, limite: m.limites.processador, sufixo: '%' }),
+        el('div', { class: 'mini', style: 'margin:14px 0 6px' }, 'Atraso de resposta (ms)'),
+        barras(m.horas, 'atrasoMs', { max: Math.max(m.limites.atrasoMs * 2, ...m.horas.map((h) => h.atrasoMs ?? 0)), limite: m.limites.atrasoMs, sufixo: ' ms' }),
+        el('div', { class: 'mini', style: 'margin:14px 0 6px' }, 'Saída de internet (Mbps)'),
+        barras(m.horas, 'saidaMbps', { max: Math.max(1, ...m.horas.map((h) => h.saidaMbps ?? 0)), limite: Infinity, sufixo: ' Mbps' })));
+  }, 15_000);
 }
 
 // ---------------------------------------------------------------- Canais
