@@ -77,35 +77,43 @@
       "apps": [
         {
           "nome": "SKY+",
-          "logo": ""
+          "logo": "",
+          "grupo": "Inclusos"
         },
         {
           "nome": "Globo",
-          "logo": "/assets/apps/globo.png"
+          "logo": "/assets/apps/globo.png",
+          "grupo": "Inclusos"
         },
         {
           "nome": "Social Games",
-          "logo": ""
+          "logo": "",
+          "grupo": "Escolha 1 app Standard"
         },
         {
           "nome": "Nutri",
-          "logo": ""
+          "logo": "",
+          "grupo": "Escolha 1 app Standard"
         },
         {
           "nome": "Ubook Plus",
-          "logo": ""
+          "logo": "",
+          "grupo": "Escolha 1 app Standard"
         },
         {
           "nome": "Fluid",
-          "logo": ""
+          "logo": "",
+          "grupo": "Escolha 1 app Standard"
         },
         {
           "nome": "HUB",
-          "logo": ""
+          "logo": "",
+          "grupo": "Escolha 1 app Standard"
         },
         {
           "nome": "PK+",
-          "logo": ""
+          "logo": "",
+          "grupo": "Escolha 1 app Standard"
         }
       ]
     },
@@ -127,23 +135,28 @@
       "apps": [
         {
           "nome": "SKY+",
-          "logo": ""
+          "logo": "",
+          "grupo": "Inclusos"
         },
         {
           "nome": "Prime Video",
-          "logo": "/assets/apps/prime-video.png"
+          "logo": "/assets/apps/prime-video.png",
+          "grupo": "Inclusos"
         },
         {
           "nome": "Disney+",
-          "logo": "/assets/apps/disney-plus.png"
+          "logo": "/assets/apps/disney-plus.png",
+          "grupo": "Escolha 1 app Premium"
         },
         {
           "nome": "HBO Max",
-          "logo": "/assets/apps/hbo-max.png"
+          "logo": "/assets/apps/hbo-max.png",
+          "grupo": "Escolha 1 app Premium"
         },
         {
           "nome": "Globoplay",
-          "logo": ""
+          "logo": "",
+          "grupo": "Escolha 1 app Premium"
         }
       ]
     },
@@ -166,35 +179,43 @@
       "apps": [
         {
           "nome": "SKY+",
-          "logo": ""
+          "logo": "",
+          "grupo": "Inclusos"
         },
         {
           "nome": "Prime Video",
-          "logo": "/assets/apps/prime-video.png"
+          "logo": "/assets/apps/prime-video.png",
+          "grupo": "Inclusos"
         },
         {
           "nome": "Deezer",
-          "logo": "/assets/apps/deezer.png"
+          "logo": "/assets/apps/deezer.png",
+          "grupo": "Escolha 2 apps"
         },
         {
           "nome": "Globoplay",
-          "logo": ""
+          "logo": "",
+          "grupo": "Escolha 2 apps"
         },
         {
           "nome": "Doowey",
-          "logo": ""
+          "logo": "",
+          "grupo": "Escolha 2 apps"
         },
         {
           "nome": "Looke",
-          "logo": ""
+          "logo": "",
+          "grupo": "Escolha 2 apps"
         },
         {
           "nome": "HotGo",
-          "logo": ""
+          "logo": "",
+          "grupo": "Escolha 2 apps"
         },
         {
           "nome": "PK+",
-          "logo": ""
+          "logo": "",
+          "grupo": "Escolha 2 apps"
         }
       ]
     }

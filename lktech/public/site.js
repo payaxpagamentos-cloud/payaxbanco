@@ -50,11 +50,13 @@ function render(preview) {
   document.querySelector('#hero-image').style.setProperty('--posicao-celular', banner.mobileImage ? '50% 40%' : '75% 40%');
 }
 function heroCopy(b) { return `<p class="eyebrow">${esc(b.eyebrow)}</p><h1>${esc(b.title)} <strong>${esc(b.highlight)}</strong></h1><span class="section-rule"></span><p class="hero-subtitle">${txt(b.subtitle)}</p><div class="hero-buttons">${b.primaryLabel?`<a class="primary" href="${esc(b.primaryUrl || '#planos')}"><span>${esc(b.primaryLabel)}</span></a>`:''}${b.secondaryLabel?`<a class="glass-button" href="${esc(b.secondaryUrl || '#cobertura')}"><span>${esc(b.secondaryLabel)}</span></a>`:''}</div>`; }
-// Aplicativos: os que têm logo viram ícones coloridos; os demais aparecem numa linha de texto.
+// Aplicativos em seções ("Inclusos", "Escolha 1 app Premium"...): quadros do mesmo tamanho,
+// com o logo oficial ou, enquanto não houver logo, o nome do aplicativo.
 function appsDoPlano(p) {
-  const comLogo = (p.apps || []).filter(a => a.logo), semLogo = (p.apps || []).filter(a => !a.logo);
-  if (!comLogo.length && !semLogo.length) return '';
-  return `<div class="plan-apps-bloco">${comLogo.length ? `<ul class="plan-apps" aria-label="Aplicativos do plano">${comLogo.map(a => `<li class="app-icone"><img src="${esc(a.logo)}" alt="${esc(a.nome)}" title="${esc(a.nome)}" width="64" height="43" loading="lazy" decoding="async"></li>`).join('')}</ul>` : ''}${semLogo.length ? `<p class="plan-apps-nomes">${comLogo.length ? 'Também: ' : 'Apps: '}${semLogo.map(a => esc(a.nome)).join(', ')}</p>` : ''}</div>`;
+  const apps = p.apps || []; if (!apps.length) return '';
+  const grupos = [];
+  for (const a of apps) { const g = (a.grupo || '').trim(); if (!grupos.length || grupos.at(-1).titulo !== g) grupos.push({ titulo: g, apps: [] }); grupos.at(-1).apps.push(a); }
+  return `<div class="plan-apps-bloco">${grupos.map(g => `<div class="apps-grupo${g.apps.length <= 2 ? ' apps-grupo-2' : ''}">${g.titulo ? `<p class="apps-titulo">${esc(g.titulo)}</p>` : ''}<ul class="apps-grade" aria-label="${esc(g.titulo || 'Aplicativos do plano')}">${g.apps.map(a => `<li class="app-quadro">${a.logo ? `<img src="${esc(a.logo)}" alt="${esc(a.nome)}" title="${esc(a.nome)}" loading="lazy" decoding="async">` : `<span>${esc(a.nome)}</span>`}</li>`).join('')}</ul></div>`).join('')}</div>`;
 }
 function planCard(p) {
   return `<article class="plan-card glass ${p.featured?'featured':''}" data-plan-id="${esc(p.id)}"><div class="plan-label">${icon('router')}<span>${esc(p.label)}</span></div><h3 title="${esc(p.name)}">${esc(p.name)}</h3><p class="plan-description">${txt(p.description)}</p><div class="plan-price">${p.price === null ? 'Valores sob consulta' : `<strong>${money(p.price)}</strong><span>${esc(p.priceSuffix)}</span>`}</div>${appsDoPlano(p)}${p.features.length?`<ul>${p.features.map(v=>`<li>${icon('check')}<span>${txt(v)}</span></li>`).join('')}</ul>`:''}${p.terms?`<p class="plan-terms">${txt(p.terms)}</p>`:''}<button class="${p.featured?'primary':'glass-button'} plan-cta" data-plan="${esc(p.id)}"><span>${esc(p.button)}</span></button></article>`;

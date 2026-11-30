@@ -37,6 +37,7 @@ export const LIMITES = {
   'plans.features': 40,
   'plans.button': 20,
   'plans.apps.nome': 16,
+  'plans.apps.grupo': 26,
 
   // Textos
   'services.title': 40,
@@ -73,9 +74,9 @@ export const IMAGENS = {
     dica: 'O lado esquerdo fica escurecido para o texto do banner. Deixe pessoas e produtos na metade direita da foto.' },
   bannerCelular: { nome: 'Banner para celular', medida: [1080, 1440], minima: [720, 960], formato: 'vertical (3:4)', pesoIdeal: '150 a 350 KB',
     dica: 'No celular a foto aparece no alto e o texto embaixo dela. Deixe o assunto principal no centro, na parte de cima.' },
-  app: { nome: 'Ícone de aplicativo (streaming)', medida: [288, 192], minima: [96, 64], formato: 'retangular 3:2, cantos arredondados, com a cor da marca', pesoIdeal: 'até 50 KB',
+  app: { nome: 'Logo de aplicativo (streaming)', medida: [400, 160], minima: [120, 48], formato: 'horizontal, colorido, fundo transparente', pesoIdeal: 'até 50 KB',
     tipoArquivo: 'PNG com fundo transparente (ou SVG convertido em PNG)',
-    dica: 'Use o ícone oficial do aplicativo (logo branco sobre a cor da marca). Ele aparece pequeno, ao lado dos outros ícones.' }
+    dica: 'Use o logo oficial colorido do aplicativo. Ele aparece centralizado num quadro branco, do mesmo tamanho dos outros.' }
 };
 export const TIPOS_DE_IMAGEM = ['image/jpeg', 'image/webp', 'image/png'];
 export const GUIA_QUALIDADE = [
