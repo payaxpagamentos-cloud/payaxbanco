@@ -82,3 +82,4 @@ td small{font-size:.8rem}
   .login-card>p:not(.eyebrow){display:none}
   .login-card form{gap:10px}
 }
+.image-upload{flex-wrap:wrap;min-width:0}.image-field{min-width:0;max-width:100%}.image-preview{max-width:100%;height:auto;min-width:0}
