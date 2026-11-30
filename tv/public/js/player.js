@@ -4,6 +4,7 @@ import { temPonteAndroid, criarVideoTizen, tocarNoAndroidTV } from './motor-nati
 import { vigiarReproducao } from './vigia.js';
 import { cuidarDaReserva } from './ritmo.js';
 import { iniciarReproducao } from './autoplay.js';
+import { botaoTransmitir } from './transmitir.js';
 
 /**
  * Player da PLAY TECH VIP: canais ao vivo (HLS pelo hls.js, com reserva para o HLS nativo do Safari)
@@ -216,6 +217,14 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
     } catch { toast('A janela flutuante não está disponível aqui.', true); }
   }) : null;
   const btnTela = btn('tela', 'Tela cheia (F)', () => telaCheia());
+  // "Assistir na TV": manda para a TV com o app aberto (mesma conta) ou, no iPhone, por AirPlay.
+  // Mandou para a TV, o player do celular fecha — e libera a tela do plano para a TV.
+  const ordemParaTv = tipo === 'canal' ? { tipo, canal_id: canalId }
+    : tipo === 'episodio' ? { tipo, titulo_id: tituloId, episodio_id: episodioId }
+      : tipo === 'filme' ? { tipo, titulo_id: tituloId } : null;
+  const btnTv = ordemParaTv && dados.fonte.tipo !== 'embed'
+    ? botaoTransmitir({ video: video.elemento ?? video, ordem: ordemParaTv, aoEnviar: () => fechar(), criarBotao: btn })
+    : null;
   const btnProximo = dados.proximo_episodio ? btn('proximo', 'Próximo episódio', () => irParaProximo()) : null;
   const btnVivo = aoVivo ? el('button', { class: 'btn pequeno vazio', onclick: (e) => { e.stopPropagation(); voltarAoVivo(); } }, 'Voltar ao vivo') : null;
 
@@ -241,6 +250,7 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
         btnLegenda,
         btnQualidade,
         btnPip,
+        btnTv,
         btnTela)));
 
   const caixa = el('div', { class: 'player' }, video.elemento ?? video, cobertura, avisoCentro, caixaErro, caixaProximo);

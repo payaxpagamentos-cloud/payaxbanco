@@ -9,7 +9,8 @@ import { telaConta } from './conta.js';
 import { cartaz, canalCartao, fileira, grade, vazio, fecharPrevia, avisarIntencao } from './cartoes.js';
 import { vitrineDeCanais, faixaDeTemas, canalAtalho, temasComCanal, atalhoVerTodos, tituloDoTema, cartazesEmCartaz } from './inicio-tv.js';
 import { tocar } from './player.js';
-import { ehTV, ligarControle, focarPrimeiro } from './tv.js';
+import { ehTV, ligarControle, focarPrimeiro, nomeDaTV } from './tv.js';
+import { escutarOrdens } from './transmitir.js';
 import { registrarServiceWorker, botaoInstalar, convidarUmaVez } from './instalar.js';
 
 const raiz = $('#app');
@@ -101,6 +102,20 @@ function iniciar2() {
   desenharRota();
   // Convite para instalar no celular: aparece uma vez, depois que o assinante já está dentro.
   if (!ehTV) setTimeout(convidarUmaVez, 2500);
+  // Na TV: fica à espera do "Assistir na TV" do celular (mesma conta). Chegou a ordem, toca —
+  // fechando antes o que estiver tocando, como faz a TV com o YouTube.
+  if (ehTV) {
+    escutarOrdens({
+      nome: nomeDaTV(),
+      ativo: () => Boolean(sessao.get()?.token),
+      aoReceber: async (ordem) => {
+        await window.playtechvipPlayer?.fechar?.();
+        window.playtechvipModal?.();
+        if (ordem.tipo === 'canal') await tocarCanal({ id: ordem.canal_id });
+        else await tocar({ ...ordem, aoFechar: () => desenharRota() }).catch(avisarFalhaAoTocar);
+      },
+    });
+  }
 }
 
 // ---------------------------------------------------------------- casca (topo e navegação)

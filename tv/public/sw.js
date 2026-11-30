@@ -14,7 +14,7 @@
  * Ao publicar uma versão nova do app, mude VERSAO: o navegador troca tudo na próxima abertura.
  */
 
-const VERSAO = 'v28';
+const VERSAO = 'v29';
 const CASCA = `playtechvip-casca-${VERSAO}`;
 // O cache das artes NÃO leva a versão no nome. Levava, e cada atualização do app jogava fora
 // todas as imagens guardadas: o assinante baixava de novo fotos e logos que não tinham mudado.
@@ -42,7 +42,7 @@ const DO_APP = [
   // Os `admin*` ficam de fora de propósito: o painel é outra página e não funciona sem rede.
   ...['api', 'app', 'autoplay', 'cartazes-demo', 'cartoes', 'conta', 'entrada', 'envio',
     'excluir-conta', 'inicio-tv', 'instalar', 'login-icones', 'mascotes', 'motor-nativo', 'perfis',
-    'player', 'ritmo', 'titulo', 'tv', 'ui', 'vigia', 'vitrine']
+    'player', 'ritmo', 'titulo', 'transmitir', 'tv', 'ui', 'vigia', 'vitrine']
     .map((n) => `./js/${n}.js`),
 ].map(arquivo);
 const DO_APP_SET = new Set(DO_APP);

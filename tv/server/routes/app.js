@@ -10,6 +10,8 @@ const epg = require('../lib/epg');
 const v = require('../lib/validacao');
 const embed = require('../lib/embed');
 const aovivo = require('../lib/aovivo');
+const controleRemoto = require('../lib/controle-remoto');
+const { ErroNegocio } = require('../lib/erros');
 const { memoriaPorBanco } = require('../lib/memoria');
 
 // O guia pronto, em texto, por faixa etária e plano (ver a rota /guia).
@@ -58,6 +60,31 @@ module.exports = (db) => {
     const canal = db.prepare("SELECT id, numero, nome, url_hls, sinal_video, sinal_audio, melhoria FROM canais WHERE id = ? AND ativo = 1 AND fonte = 'rtmp' AND url_hls IS NOT NULL AND url_hls <> ''").get(id);
     if (!canal) return res.json({ aquecendo: false, motivo: 'nao_se_aplica' });
     return res.json(aovivo.aquecer(canal, db, req.usuario.id));
+  });
+
+  // ---------------- "Assistir na TV" (lib/controle-remoto.js) ----------------
+
+  /** A TV com o app aberto espera ordens do celular (pedido que fica aberto até 25 s). */
+  r.get('/controle/esperar', (req, res) => {
+    if (!controleRemoto.esperar(req.usuario.id, String(req.query.aparelho ?? ''), req.query.nome, req, res)) {
+      throw new ErroNegocio('Aparelho não reconhecido.', 422);
+    }
+  });
+
+  /** As TVs desta conta que estão com o app aberto agora. */
+  r.get('/controle/tvs', (req, res) => res.json({ tvs: controleRemoto.listar(req.usuario.id) }));
+
+  /** O celular manda a TV tocar um canal, filme ou episódio. */
+  r.post('/controle/enviar', (req, res) => {
+    const d = req.body ?? {};
+    const tipo = v.opcao(d.tipo, 'o que tocar', ['canal', 'filme', 'episodio']);
+    const ordem = tipo === 'canal'
+      ? { tipo, canal_id: v.inteiro(d.canal_id, 'o canal', { min: 1 }) }
+      : { tipo, titulo_id: v.inteiro(d.titulo_id, 'o título', { min: 1 }), ...(tipo === 'episodio' ? { episodio_id: v.inteiro(d.episodio_id, 'o episódio', { min: 1 }) } : {}) };
+    if (!controleRemoto.enviar(req.usuario.id, String(d.tv ?? ''), ordem)) {
+      throw new ErroNegocio('Essa TV não está mais com o app aberto. Abra a PLAY TECH VIP na TV e tente de novo.', 404);
+    }
+    res.status(202).json({ enviado: true });
   });
 
   /**
