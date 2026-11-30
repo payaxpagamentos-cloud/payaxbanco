@@ -9,13 +9,13 @@
     {
       "id": "black-friday",
       "active": true,
-      "eyebrow": "BLACK FRIDAY LK TECH",
+      "eyebrow": "BLACK FRIDAY · INTERNET FIBRA",
       "title": "Contrate agora e",
       "highlight": "pague ano que vem.",
-      "subtitle": "Fibra de 300 a 900 Mega a partir de R$ 90. Não inclui câmeras e chip.",
+      "subtitle": "Internet fibra na velocidade da luz: de 300 a 900 Mega, a partir de R$ 90.",
       "image": "/assets/black-friday.jpg",
       "mobileImage": "/assets/black-friday-celular.jpg",
-      "imagePosition": "70% 50%",
+      "imagePosition": "70% 55%",
       "primaryLabel": "Ver os planos",
       "primaryUrl": "#planos",
       "secondaryLabel": "Consultar cobertura",
@@ -77,43 +77,35 @@
       "apps": [
         {
           "nome": "SKY+",
-          "logo": "",
-          "grupo": "Inclusos"
+          "logo": ""
         },
         {
           "nome": "Globo",
-          "logo": "/assets/apps/globo.png",
-          "grupo": "Inclusos"
+          "logo": "/assets/apps/globo.png"
         },
         {
           "nome": "Social Games",
-          "logo": "",
-          "grupo": "Escolha 1 app Standard"
+          "logo": ""
         },
         {
           "nome": "Nutri",
-          "logo": "",
-          "grupo": "Escolha 1 app Standard"
+          "logo": ""
         },
         {
           "nome": "Ubook Plus",
-          "logo": "",
-          "grupo": "Escolha 1 app Standard"
+          "logo": ""
         },
         {
           "nome": "Fluid",
-          "logo": "",
-          "grupo": "Escolha 1 app Standard"
+          "logo": ""
         },
         {
           "nome": "HUB",
-          "logo": "",
-          "grupo": "Escolha 1 app Standard"
+          "logo": ""
         },
         {
           "nome": "PK+",
-          "logo": "",
-          "grupo": "Escolha 1 app Standard"
+          "logo": ""
         }
       ]
     },
@@ -135,28 +127,23 @@
       "apps": [
         {
           "nome": "SKY+",
-          "logo": "",
-          "grupo": "Inclusos"
+          "logo": ""
         },
         {
           "nome": "Prime Video",
-          "logo": "/assets/apps/prime-video.png",
-          "grupo": "Inclusos"
+          "logo": "/assets/apps/prime-video.png"
         },
         {
           "nome": "Disney+",
-          "logo": "/assets/apps/disney-plus.png",
-          "grupo": "Escolha 1 app Premium"
+          "logo": "/assets/apps/disney-plus.png"
         },
         {
           "nome": "HBO Max",
-          "logo": "/assets/apps/hbo-max.png",
-          "grupo": "Escolha 1 app Premium"
+          "logo": "/assets/apps/hbo-max.png"
         },
         {
           "nome": "Globoplay",
-          "logo": "",
-          "grupo": "Escolha 1 app Premium"
+          "logo": ""
         }
       ]
     },
@@ -179,43 +166,35 @@
       "apps": [
         {
           "nome": "SKY+",
-          "logo": "",
-          "grupo": "Inclusos"
+          "logo": ""
         },
         {
           "nome": "Prime Video",
-          "logo": "/assets/apps/prime-video.png",
-          "grupo": "Inclusos"
+          "logo": "/assets/apps/prime-video.png"
         },
         {
           "nome": "Deezer",
-          "logo": "/assets/apps/deezer.png",
-          "grupo": "Escolha 2 apps"
+          "logo": "/assets/apps/deezer.png"
         },
         {
           "nome": "Globoplay",
-          "logo": "",
-          "grupo": "Escolha 2 apps"
+          "logo": ""
         },
         {
           "nome": "Doowey",
-          "logo": "",
-          "grupo": "Escolha 2 apps"
+          "logo": ""
         },
         {
           "nome": "Looke",
-          "logo": "",
-          "grupo": "Escolha 2 apps"
+          "logo": ""
         },
         {
           "nome": "HotGo",
-          "logo": "",
-          "grupo": "Escolha 2 apps"
+          "logo": ""
         },
         {
           "nome": "PK+",
-          "logo": "",
-          "grupo": "Escolha 2 apps"
+          "logo": ""
         }
       ]
     }

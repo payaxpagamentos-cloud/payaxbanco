@@ -234,5 +234,5 @@ test('aplicativos dos planos: até 8, nome curto e logo só por endereço seguro
   assert.throws(() => validateConfig(com([{ nome: 'Nome de aplicativo enorme', logo: '' }])), /caracteres/);
   assert.throws(() => validateConfig(com([{ nome: 'App', logo: 'javascript:alert(1)' }])));
   const ajustado = ajustarAosLimites(com([{ nome: 'App', logo: 'javascript:alert(1)' }, null, { nome: '' }]));
-  assert.deepEqual(ajustado.plans[0].apps, [{ nome: 'App', logo: '', grupo: '' }], 'conteúdo antigo: logo perigoso e itens inválidos são descartados');
+  assert.deepEqual(ajustado.plans[0].apps, [{ nome: 'App', logo: '' }], 'conteúdo antigo: logo perigoso e itens inválidos são descartados');
 });
