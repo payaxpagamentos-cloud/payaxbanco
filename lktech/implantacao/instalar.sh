@@ -273,7 +273,7 @@ chmod 755 /usr/local/bin/lktech-admin
 # depois é só conferir em "Ver prévia" no painel e clicar em "Publicar".
 cat > /usr/local/bin/lktech-conteudo <<EOF
 #!/usr/bin/env bash
-# Uso: lktech-conteudo black-friday
+# Uso: lktech-conteudo black-friday [--publicar]
 set -e
 if [ -z "\${1:-}" ]; then
   echo "Uso: lktech-conteudo NOME"
@@ -281,7 +281,7 @@ if [ -z "\${1:-}" ]; then
   exit 1
 fi
 cd $APP
-exec runuser -u lktech -- /usr/bin/node --env-file=$CONFIG scripts/aplicar-conteudo.mjs "conteudo/\$1.json"
+exec runuser -u lktech -- /usr/bin/node --env-file=$CONFIG scripts/aplicar-conteudo.mjs "conteudo/\$1.json" "\${@:2}"
 EOF
 chmod 755 /usr/local/bin/lktech-conteudo
 
