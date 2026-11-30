@@ -440,3 +440,35 @@ test('tratamento de imagem: o painel grava, valida e derruba a conversão antiga
   const volta = await s.patch(`/admin/canais/${canal.id}`, { melhoria: 'nenhuma' }, admin);
   assert.equal(volta.dados.canal.melhoria, 'nenhuma');
 });
+
+test('correção única de categoria: Paramount em Esportes, Universal Premiere em Filmes', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { abrir } = require('../server/db');
+  const arquivo = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'categorias-')), 'tv.db');
+  let db = abrir(arquivo);
+  const ins = (numero, nome, categoria) => db.prepare(`INSERT INTO canais (numero, nome, slug, categoria, fonte, url_hls, ativo, criado_em, atualizado_em)
+    VALUES (?, ?, ?, ?, 'hls', 'https://origem.test/a.m3u8', 1, 'x', 'x')`).run(numero, nome, `c${numero}`, categoria);
+  ins(711, 'Paramount', 'filmes');
+  ins(713, 'Paramount 3', 'filmes');
+  ins(669, 'Universal Premiere', 'esportes');
+  ins(800, 'Premiere 2', 'esportes');
+  ins(801, 'Paramount Mudado', 'variedades'); // mudado à mão no painel: fica
+  // Simula uma instalação de antes da correção.
+  db.prepare("DELETE FROM configuracoes WHERE chave = 'correcao_categorias'").run();
+  db.close();
+  db = abrir(arquivo);
+  const cat = (n) => db.prepare('SELECT categoria FROM canais WHERE numero = ?').get(n).categoria;
+  assert.equal(cat(711), 'esportes');
+  assert.equal(cat(713), 'esportes');
+  assert.equal(cat(669), 'filmes');
+  assert.equal(cat(800), 'esportes');
+  assert.equal(cat(801), 'variedades');
+  // Uma vez só: mudar de volta pelo painel depois não é desfeito na próxima subida.
+  db.prepare("UPDATE canais SET categoria = 'filmes' WHERE numero = 711").run();
+  db.close();
+  db = abrir(arquivo);
+  assert.equal(db.prepare('SELECT categoria FROM canais WHERE numero = 711').get().categoria, 'filmes');
+  db.close();
+});

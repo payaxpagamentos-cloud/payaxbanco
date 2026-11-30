@@ -587,6 +587,17 @@ function migrar(db) {
     const põe = db.prepare('UPDATE perfis SET avatar = ? WHERE id = ?');
     for (const p of perfis) põe.run(MASCOTES[somaDoNome(p.nome) % MASCOTES.length], p.id);
   }
+
+  // Categorias corrigidas a pedido da operação (a regra de importação em lib/canais-fornecedor.js
+  // também mudou): os Paramount vão para Esportes e o Universal Premiere, que caía em Esportes
+  // por causa do "PREMIERE" no nome, vai para Filmes. Uma vez só, e só em canal que ainda está na
+  // categoria errada — se alguém já mudou à mão no painel, fica como está.
+  const correcao = db.prepare("SELECT valor FROM configuracoes WHERE chave = 'correcao_categorias'").get();
+  if (!correcao) {
+    db.prepare("UPDATE canais SET categoria = 'esportes' WHERE categoria = 'filmes' AND nome LIKE 'Paramount%'").run();
+    db.prepare("UPDATE canais SET categoria = 'filmes' WHERE categoria = 'esportes' AND nome LIKE 'Universal Premiere%'").run();
+    db.prepare("INSERT INTO configuracoes (chave, valor) VALUES ('correcao_categorias', '1')").run();
+  }
 }
 
 /** Mascotes disponíveis (os arquivos em public/img/mascotes). */
