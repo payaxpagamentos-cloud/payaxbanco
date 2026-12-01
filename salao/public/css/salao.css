@@ -634,7 +634,10 @@ code { background: var(--vidro-forte); padding: 2px 6px; border-radius: 6px; fon
 @media (max-width: 800px) {
   .balcao, .balcao > .pilha { grid-template-columns: minmax(0, 1fr); }
   .balcao > section, .balcao > .pilha > section { max-height: none; }
-  .balcao-resumo { justify-content: flex-start; }
+  .balcao-topo { flex-direction: column; align-items: stretch; gap: 12px; }
+  .balcao-resumo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .balcao-chip { min-width: 0; }
+  .balcao-relogio { font-size: 30px; }
   .balcao-busca { width: 100%; }
   .fila-item { grid-template-columns: 50px minmax(0, 1fr); }
   .fila-item > .pilha { grid-column: 1 / -1; flex-direction: row; }
