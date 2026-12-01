@@ -17,15 +17,20 @@ module.exports = (db) => {
   const r = express.Router();
   r.use(equipe);
 
-  const urlWebhook = (cfg) => `${cfg.publico_url.replace(/\/+$/, '')}${config.basePath}/api/whatsapp/webhook/${cfg.webhook_token}`;
+  // No multi-clientes, o endereço do webhook leva o salão (slug~token) e o endereço público vem do master.
+  const publico = (cfg) => (db.contexto ? db.contexto.publicoUrl() : cfg.publico_url) || '';
+  const urlWebhook = (cfg) => `${publico(cfg).replace(/\/+$/, '')}${config.basePath}/api/whatsapp/webhook/${db.contexto ? `${db.contexto.salao.slug}~` : ''}${cfg.webhook_token}`;
 
   /** Situação da conexão com o WhatsApp. */
   r.get('/status', async (_req, res) => {
     const cfg = lerConfig(db);
     const evo = whatsapp.cliente(db);
     const m = whatsapp.memoria(db);
-    const base = { configurado: evo.configurado, instancia: cfg.evolution_instancia, url: cfg.evolution_url, apikey_definida: Boolean(cfg.evolution_apikey),
-      publico_url: cfg.publico_url, webhook: cfg.publico_url ? urlWebhook(cfg) : null, robo_ativo: cfg.robo_ativo === '1' };
+    const gerenciado = Boolean(db.contexto);
+    const base = gerenciado
+      ? { gerenciado, configurado: evo.configurado, instancia: db.contexto.evolution().instancia, webhook: publico(cfg) ? urlWebhook(cfg) : null, robo_ativo: cfg.robo_ativo === '1' }
+      : { configurado: evo.configurado, instancia: cfg.evolution_instancia, url: cfg.evolution_url, apikey_definida: Boolean(cfg.evolution_apikey),
+        publico_url: cfg.publico_url, webhook: cfg.publico_url ? urlWebhook(cfg) : null, robo_ativo: cfg.robo_ativo === '1' };
     if (!evo.configurado) return res.json({ ...base, estado: 'nao_configurado' });
     try {
       const estado = await evo.estado();
@@ -41,6 +46,7 @@ module.exports = (db) => {
 
   /** Salva os dados da Evolution API (endereço, chave, instância e o endereço público do sistema para o webhook). */
   r.put('/configuracao', admin, (req, res) => {
+    if (db.contexto) throw new ErroNegocio('A conexão com a Evolution API é configurada pelo painel master do Ficou Marcado.', 403);
     const b = req.body ?? {};
     const url = v.texto(b.evolution_url, 'o endereço da Evolution API', { max: 300 });
     if (!/^https?:\/\/[^\s]+$/i.test(url)) throw new ErroNegocio('Endereço da Evolution API inválido (use http:// ou https://).');
@@ -62,8 +68,9 @@ module.exports = (db) => {
    */
   r.post('/conectar', admin, async (req, res) => {
     let cfg = lerConfig(db);
-    if (!cfg.publico_url) {
-      salvarConfig(db, 'publico_url', `${req.protocol}://${req.get('host')}`);
+    if (!publico(cfg)) {
+      const url = `${req.protocol}://${req.get('host')}`;
+      if (db.contexto) db.contexto.definirPublico(url); else salvarConfig(db, 'publico_url', url);
       cfg = lerConfig(db);
     }
     const evo = whatsapp.cliente(db);

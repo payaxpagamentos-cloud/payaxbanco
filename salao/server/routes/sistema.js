@@ -36,6 +36,7 @@ module.exports = (db) => {
       if (k === 'assinatura_comissao' && !['tabela', 'nenhuma'].includes(valor)) throw new ErroNegocio('Comissão da assinatura inválida.');
       if (BOOLEANAS.includes(k)) valor = b[k] === true || valor === '1' || valor === 'true' ? '1' : '0';
       salvarConfig(db, k, valor);
+      if (k === 'salao_nome') db.contexto?.renomear(valor);
     }
     auditar(db, req.usuario.id, 'configuracoes.salvar', Object.keys(b).filter((k) => EDITAVEIS.includes(k)));
     res.json({ ok: true });

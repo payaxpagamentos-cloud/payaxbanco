@@ -4,12 +4,26 @@ process.env.NODE_ENV = 'test';
 process.env.SALAO_SECRET = 'segredo-de-teste';
 process.env.SALAO_LIMITE_LOGIN = '1000';
 
+const config = require('../server/config');
 const { abrir } = require('../server/db');
 const { criarApp } = require('../server/app');
+const { abrirMaster } = require('../server/master/db');
+const { criarGerenciador } = require('../server/master/saloes');
 
+/**
+ * Sobe o sistema em memória. No multi-clientes (padrão), cria um salão com o administrador admin@salao.com.br / admin123;
+ * `api.db` é o banco desse salão e `api.ger` o gerenciador (para criar outros).
+ */
 async function iniciar() {
-  const db = abrir(':memory:');
-  const servidor = criarApp(db).listen(0);
+  let db;
+  let ger = null;
+  if (config.multi) {
+    ger = criarGerenciador(abrirMaster(':memory:'), { arquivo: () => ':memory:' });
+    db = ger.obter(ger.criar({ nome: 'Salão Teste', admin_nome: 'Administrador', admin_email: 'admin@salao.com.br', admin_senha: 'admin123' })).db;
+  } else {
+    db = abrir(':memory:');
+  }
+  const servidor = criarApp(ger ?? db).listen(0);
   await new Promise((r) => servidor.once('listening', r));
   const raiz = `http://127.0.0.1:${servidor.address().port}`;
   const base = `${raiz}${require('../server/config').basePath}/api`;
@@ -33,7 +47,7 @@ async function iniciar() {
   }
 
   return {
-    db, raiz, req, login,
+    db, ger, raiz, req, login,
     get: (c, tk) => req('GET', c, undefined, tk),
     post: (c, b, tk) => req('POST', c, b ?? {}, tk),
     put: (c, b, tk) => req('PUT', c, b, tk),

@@ -13,7 +13,9 @@ const mem = (db) => {
   return memoria.get(db);
 };
 
+/** Cliente da Evolution: no multi-clientes, endereço e chave vêm do painel master e a instância é a do salão. */
 const cliente = (db) => {
+  if (db.contexto) return criarCliente(db.contexto.evolution());
   const cfg = lerConfig(db);
   return criarCliente({ url: cfg.evolution_url, apikey: cfg.evolution_apikey, instancia: cfg.evolution_instancia });
 };

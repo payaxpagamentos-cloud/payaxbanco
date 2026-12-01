@@ -4,7 +4,7 @@ FROM ${BASE}
 
 ENV NODE_ENV=production \
     PORT=3400 \
-    SALAO_DB=/app/data/salao.db
+    SALAO_DADOS=/app/data
 
 WORKDIR /app
 COPY package.json package-lock.json ./

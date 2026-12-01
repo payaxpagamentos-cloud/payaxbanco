@@ -1,10 +1,11 @@
-SALÃO & BARBEARIA — INSTALAÇÃO NO SERVIDOR
-===========================================
+FICOU MARCADO — INSTALAÇÃO NO SERVIDOR
+======================================
 
 Requisito: Node.js 22.13 ou mais novo.
 
 1. Envie a pasta "salao" para o servidor (ex.: /opt/salao).
-2. Confira o arquivo .env (a senha inicial do administrador está nele).
+2. Confira o arquivo .env (a senha inicial do PAINEL MASTER está nele).
+   Entre como master@ficoumarcado.com.br e cadastre os salões em Salões > Novo salão.
 3. Dados de demonstração (opcional, só num banco vazio):
      npm run seed
 4. Inicie:
@@ -25,15 +26,14 @@ PROXY (Nginx), publicando em https://SEU-DOMINIO/salao/
 WHATSAPP (Evolution API)
 1. Tenha uma Evolution API v2 rodando (Docker: atendai/evolution-api) com a
    AUTHENTICATION_API_KEY definida.
-2. No sistema, entre como administrador > WhatsApp > Conexão:
+2. No painel master > Plataforma, informe uma vez para todos os salões:
    - Endereço da Evolution API (ex.: https://evolution.seudominio.com.br)
    - API key (a AUTHENTICATION_API_KEY)
-   - Nome da instância (ex.: salao)
-   - Endereço público deste sistema (ex.: https://seudominio.com.br)
+   - Endereço público deste sistema (ex.: https://seudominio.com.br/salao)
      A Evolution precisa alcançar este endereço para entregar as mensagens.
-3. Clique em "Conectar com QR Code" e leia o código com o WhatsApp do salão
-   (Aparelhos conectados > Conectar um aparelho).
+3. Cada salão entra no sistema > WhatsApp > "Conectar com QR Code" e lê o código
+   com o WhatsApp dele (Aparelhos conectados > Conectar um aparelho).
 4. Use a aba Simulador para testar o robô sem gastar mensagens.
 
 CÓPIA DE SEGURANÇA
-Copie a pasta data/ (arquivo salao.db) regularmente.
+Copie a pasta data/ (master.db e a pasta saloes/) regularmente.

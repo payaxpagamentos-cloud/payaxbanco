@@ -12,6 +12,7 @@ const { execFileSync } = require('node:child_process');
 const raiz = path.join(__dirname, '..');
 const saida = path.resolve(process.argv[2] || path.join(raiz, 'dist'));
 const pasta = path.join(saida, 'salao');
+// Ficou Marcado — multi-clientes com painel master.
 
 fs.rmSync(saida, { recursive: true, force: true });
 fs.mkdirSync(pasta, { recursive: true });
@@ -28,10 +29,14 @@ PORT=3400
 SALAO_BASE_PATH=/salao
 # Segredo das sessões (gerado agora). Não compartilhe e não troque depois de instalado.
 SALAO_SECRET=${crypto.randomBytes(32).toString('hex')}
-# Administrador, criado no primeiro acesso.
-SALAO_ADMIN_EMAIL=admin@salao.com.br
-SALAO_ADMIN_SENHA=${senhaAdmin}
-SALAO_ADMIN_NOME=Administrador
+# Multi-clientes (padrão): painel master + um banco por salão. Use SALAO_MULTI=0 para um salão só.
+SALAO_MULTI=1
+# Usuário do painel master, criado no primeiro acesso.
+SALAO_MASTER_EMAIL=master@ficoumarcado.com.br
+SALAO_MASTER_SENHA=${senhaAdmin}
+SALAO_MASTER_NOME=Master Ficou Marcado
+# Contato mostrado em "Precisa de ajuda?" no login (também ajustável no painel master).
+# SALAO_SUPORTE=WhatsApp (11) 4000-0000
 # Atrás de Nginx/Apache/Caddy: confia no proxy para obter o IP e o protocolo reais.
 SALAO_TRUST_PROXY=1
 # Fuso do salão (agenda e lembretes).
@@ -40,8 +45,8 @@ SALAO_FUSO=America/Sao_Paulo
 # EVOLUTION_URL=https://evolution.seudominio.com.br
 # EVOLUTION_APIKEY=
 # EVOLUTION_INSTANCIA=salao
-# Banco de dados em ./data (faça cópia desta pasta).
-# SALAO_DB=/caminho/para/salao.db
+# Bancos de dados em ./data (master.db e saloes/<id>.db). Faça cópia desta pasta.
+# SALAO_DADOS=/caminho/para/data
 `;
 fs.writeFileSync(path.join(pasta, '.env'), env, { mode: 0o600 });
 fs.copyFileSync(path.join(raiz, 'scripts', 'LEIA-ME.txt'), path.join(pasta, 'LEIA-ME.txt'));
@@ -50,4 +55,4 @@ fs.mkdirSync(path.join(pasta, 'data'), { recursive: true });
 const zip = path.join(saida, 'salao-barbearia.zip');
 execFileSync('zip', ['-qr', zip, 'salao'], { cwd: saida });
 console.log(`Pacote: ${zip}`);
-console.log(`Senha inicial do administrador (admin@salao.com.br): ${senhaAdmin}`);
+console.log(`Senha inicial do painel master (master@ficoumarcado.com.br): ${senhaAdmin}`);

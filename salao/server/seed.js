@@ -59,6 +59,8 @@ function semear(db, { agora = local() } = {}) {
     VALUES (?, ?, ?, ?, ?, ?)`).run(nome, email, hashSenha('salao2026'), perfil, profissionalId, iso);
   usuario('Recepção', 'recepcao@salao.com.br', 'recepcao');
   usuario('Rafael Lima', 'rafael@salao.com.br', 'profissional', equipe[0].id);
+  // Multi-clientes: os e-mails entram no índice do login.
+  for (const e of ['recepcao@salao.com.br', 'rafael@salao.com.br']) db.contexto?.registrarEmail(e);
 
   // Agenda: últimos 6 dias (com baixa) e os próximos 3 dias.
   let n = 0;
@@ -121,9 +123,28 @@ function semear(db, { agora = local() } = {}) {
 module.exports = { semear };
 
 if (require.main === module) {
-  const db = abrir();
-  const feito = semear(db);
-  console.log(feito
-    ? '[Salão] Dados de demonstração criados. Recepção: recepcao@salao.com.br · Profissional: rafael@salao.com.br (senha salao2026).'
-    : '[Salão] O banco já tem profissionais: nada foi alterado.');
+  const config = require('./config');
+  if (config.multi) {
+    // Multi-clientes: painel master, um salão completo de demonstração e um segundo salão vazio.
+    const { abrirMaster } = require('./master/db');
+    const { criarGerenciador } = require('./master/saloes');
+    const ger = criarGerenciador(abrirMaster());
+    if (ger.master.prepare('SELECT 1 FROM saloes LIMIT 1').get()) {
+      console.log('[Ficou Marcado] Já existem salões: nada foi alterado.');
+    } else {
+      const id = ger.criar({ nome: 'Studio Glamour', responsavel: 'Patrícia Gomes', cidade: 'São Paulo/SP', plano: 'Profissional', mensalidade_centavos: 14990,
+        vencimento_dia: 10, admin_nome: 'Administrador', admin_email: config.admin.email, admin_senha: config.admin.senha });
+      semear(ger.obter(id).db);
+      ger.criar({ nome: 'Barbearia Navalha', responsavel: 'Marcos Silva', cidade: 'Campinas/SP', plano: 'Essencial', mensalidade_centavos: 8990,
+        vencimento_dia: 5, admin_nome: 'Marcos Silva', admin_email: 'admin@navalha.com.br', admin_senha: 'navalha123' });
+      console.log(`[Ficou Marcado] Demonstração criada. Master: ${config.master.email} / ${process.env.SALAO_MASTER_SENHA ? '(senha do .env)' : config.master.senha}`
+        + ` · Studio Glamour: ${config.admin.email}, recepcao@salao.com.br e rafael@salao.com.br · Barbearia Navalha: admin@navalha.com.br / navalha123.`);
+    }
+  } else {
+    const db = abrir();
+    const feito = semear(db);
+    console.log(feito
+      ? '[Salão] Dados de demonstração criados. Recepção: recepcao@salao.com.br · Profissional: rafael@salao.com.br (senha salao2026).'
+      : '[Salão] O banco já tem profissionais: nada foi alterado.');
+  }
 }

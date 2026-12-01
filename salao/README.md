@@ -1,9 +1,30 @@
-# Salão & Barbearia
+# Ficou Marcado — Salão & Barbearia
 
 Sistema completo para salão de beleza e barbearia: **agenda geral do dia**, **agenda por profissional**, **baixa do serviço**
 (comanda, desconto, pagamento dividido), **caixa**, **comissões**, **relatórios** e **agendamento pelo WhatsApp** com um robô
 integrado à **Evolution API** (conexão por QR Code). Visual moderno com efeitos de vidro (glassmorphism), tema escuro e claro,
 e funciona no celular. Tem banco, usuários e login próprios (não depende dos outros sistemas deste repositório).
+
+## Multi-clientes e painel master
+
+O sistema atende **vários salões** numa instalação só (padrão). Cada salão tem o **próprio banco de dados**
+(`data/saloes/<id>.db`) e o painel master fica em `data/master.db`: um salão nunca enxerga os dados de outro.
+
+- **Login único**: a pessoa entra com e-mail e senha, e o sistema descobre se é do master ou de qual salão.
+  Por isso cada e-mail é único na plataforma (o cadastro de usuários do salão avisa se já existir).
+- **Painel master** (menu *Salões* e *Plataforma*):
+  - receita mensal, salões ativos, suspensos e cancelados, agendamentos de hoje e faturamento de todos os salões;
+  - lista de salões com plano, mensalidade, situação, **WhatsApp conectado ou não**, uso (profissionais, clientes, agendamentos) e último acesso;
+  - **novo salão** (dados, plano, mensalidade, vencimento e o administrador, com senha gerada) e edição;
+  - **suspender** (com motivo: o salão não entra mais e as sessões abertas caem), **reativar** e **cancelar** (os dados ficam guardados);
+  - **acessar como suporte**: entra no sistema do salão como administrador, com uma faixa "Modo suporte" e o botão de voltar ao master; fica no histórico;
+  - **nova senha** para qualquer usuário de um salão;
+  - **Plataforma**: endereço e chave da Evolution API (uma para todos), endereço público, contato do suporte (aparece no login), usuários master e histórico.
+- **WhatsApp por salão**: cada salão tem a própria instância na Evolution (`fm-<salão>`) e o próprio QR Code; o salão só clica em *Conectar*.
+  O webhook leva o salão no endereço (`/api/whatsapp/webhook/<salão>~<token>`).
+- Lembretes e mensalidades rodam para todos os salões ativos.
+
+Para uma instalação de **um salão só**, use `SALAO_MULTI=0` (sem painel master; a Evolution é configurada no próprio salão).
 
 ## Telas
 
@@ -98,8 +119,10 @@ npm run seed     # opcional: equipe, serviços, produtos, clientes, alguns dias 
 npm start        # http://localhost:3400
 ```
 
-Acesso inicial: `admin@salao.com.br` / `admin123` (troque pelo ícone de engrenagem no rodapé do menu).
-Com o seed: `recepcao@salao.com.br` e `rafael@salao.com.br` (profissional), senha `salao2026`.
+Com o seed (multi-clientes): **painel master** `master@ficoumarcado.com.br` / `master123`; salão **Studio Glamour** (com dados)
+`admin@salao.com.br` / `admin123`, `recepcao@salao.com.br` e `rafael@salao.com.br` (profissional) com a senha `salao2026`;
+salão **Barbearia Navalha** (vazio) `admin@navalha.com.br` / `navalha123`. Troque as senhas pelo ícone de engrenagem no rodapé do menu.
+Sem o seed, entre como master e cadastre o primeiro salão.
 
 ```bash
 npm test
@@ -110,13 +133,17 @@ npm test
 | Variável | Padrão | Uso |
 |---|---|---|
 | `PORT` | `3400` | Porta HTTP. |
+| `SALAO_MULTI` | `1` | Multi-clientes com painel master. `0` = um salão só. |
+| `SALAO_MASTER_EMAIL` / `SALAO_MASTER_SENHA` / `SALAO_MASTER_NOME` | `master@ficoumarcado.com.br` / `master123` | Usuário master criado no primeiro acesso (senha de 12+ caracteres em produção). |
+| `SALAO_DADOS` | `data/` | Pasta dos bancos (master.db e saloes/). |
+| `SALAO_SUPORTE` | vazio | Contato do suporte no login (depois, pelo painel master). |
 | `SALAO_SECRET` | aleatório | Segredo das sessões (obrigatório em produção, 32+ caracteres). |
-| `SALAO_ADMIN_EMAIL` / `SALAO_ADMIN_SENHA` / `SALAO_ADMIN_NOME` | `admin@salao.com.br` / `admin123` | Administrador criado no primeiro acesso (senha de 12+ caracteres em produção). |
+| `SALAO_ADMIN_EMAIL` / `SALAO_ADMIN_SENHA` / `SALAO_ADMIN_NOME` | `admin@salao.com.br` / `admin123` | Modo de um salão só: administrador criado no primeiro acesso (12+ caracteres em produção). |
 | `SALAO_BASE_PATH` | vazio | Publicar num caminho, ex.: `/salao`. |
-| `SALAO_DB` | `data/salao.db` | Arquivo do banco SQLite. |
+| `SALAO_DB` | `data/salao.db` | Modo de um salão só: arquivo do banco SQLite. |
 | `SALAO_FUSO` | `America/Sao_Paulo` | Fuso da agenda e dos lembretes. |
 | `SALAO_TRUST_PROXY` | `loopback` | Atrás de proxy, use `1`. |
-| `EVOLUTION_URL` / `EVOLUTION_APIKEY` / `EVOLUTION_INSTANCIA` | vazio / vazio / `salao` | Valores iniciais da Evolution (depois, pelo menu WhatsApp). |
+| `EVOLUTION_URL` / `EVOLUTION_APIKEY` / `EVOLUTION_INSTANCIA` | vazio / vazio / `salao` | Valores iniciais da Evolution (depois, pelo painel master ou, num salão só, pelo menu WhatsApp). |
 
 ### Instalação no servidor
 
@@ -124,7 +151,7 @@ npm test
 npm run empacotar   # gera dist/salao-barbearia.zip com dependências, .env com segredos novos e LEIA-ME
 ```
 
-Ou com Docker: `docker build -t salao . && docker run -p 3400:3400 -v salao-dados:/app/data -e SALAO_SECRET=... -e SALAO_ADMIN_SENHA=... salao`.
+Ou com Docker: `docker build -t salao . && docker run -p 3400:3400 -v salao-dados:/app/data -e SALAO_SECRET=... -e SALAO_MASTER_SENHA=... salao`.
 
 ## Detalhes técnicos
 

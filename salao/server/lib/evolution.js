@@ -67,6 +67,18 @@ function criarCliente(cfg) {
     return { numero: String(jid).split('@')[0] || null, nome: i.profileName ?? null, foto: i.profilePicUrl ?? i.profilePictureUrl ?? null };
   }
 
+  /** Todas as instâncias do servidor Evolution: nome -> { estado, numero } (painel master). */
+  async function listarInstancias() {
+    const r = await chamar('GET', '/instance/fetchInstances');
+    const lista = Array.isArray(r.dados) ? r.dados : [];
+    return Object.fromEntries(lista.map((x) => {
+      const i = x.instance ?? x;
+      const nome = i.name ?? i.instanceName;
+      const jid = i.ownerJid ?? i.owner ?? '';
+      return [nome, { estado: i.connectionStatus ?? i.status ?? i.state ?? null, numero: String(jid).split('@')[0] || null, perfil: i.profileName ?? null }];
+    }));
+  }
+
   const desconectar = () => chamar('DELETE', `/instance/logout/${instancia}`, undefined, { tolerar: [400, 404] });
   const excluir = () => chamar('DELETE', `/instance/delete/${instancia}`, undefined, { tolerar: [404] });
 
@@ -95,7 +107,7 @@ function criarCliente(cfg) {
     return r.dados?.key?.id ?? null;
   }
 
-  return { configurado, estado, criar, conectar, perfil, desconectar, excluir, definirWebhook, enviarTexto };
+  return { configurado, estado, criar, conectar, perfil, desconectar, excluir, definirWebhook, enviarTexto, listarInstancias };
 }
 
 module.exports = { criarCliente };

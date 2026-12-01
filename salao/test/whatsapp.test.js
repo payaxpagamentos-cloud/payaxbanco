@@ -122,21 +122,26 @@ test('Evolution API: QR Code, webhook, respostas do robô, confirmação e lembr
 
   assert.equal((await api.get('/whatsapp/status', tk)).dados.estado, 'nao_configurado');
   assert.equal((await api.post('/whatsapp/conectar', {}, tk)).status, 400);
-  const cfg = await api.put('/whatsapp/configuracao', { evolution_url: `${evo.url}/`, evolution_apikey: 'chave-global', evolution_instancia: 'salao', publico_url: 'https://salao.exemplo.com.br' }, tk);
+  // A Evolution é configurada uma vez, no painel master; o salão não consegue alterar.
+  assert.equal((await api.put('/whatsapp/configuracao', { evolution_url: evo.url }, tk)).status, 403);
+  const tkMaster = await api.login('master@ficoumarcado.com.br', 'master123');
+  const cfg = await api.put('/master/configuracoes', { evolution_url: `${evo.url}/`, evolution_apikey: 'chave-global', publico_url: 'https://salao.exemplo.com.br' }, tkMaster);
   assert.equal(cfg.status, 200);
+  assert.equal((await api.get('/master/configuracoes', tkMaster)).dados.evolution_apikey, undefined, 'a chave não volta para a tela');
   const st = await api.get('/whatsapp/status', tk);
   assert.equal(st.dados.estado, 'inexistente');
-  assert.equal(st.dados.apikey_definida, true);
-  assert.equal(st.dados.evolution_apikey, undefined, 'a chave não volta para a tela');
+  assert.equal(st.dados.gerenciado, true);
+  assert.equal(st.dados.instancia, 'fm-salao-teste');
 
   // Conectar: cria a instância, aponta o webhook e devolve o QR Code.
   const con = await api.post('/whatsapp/conectar', {}, tk);
   assert.equal(con.status, 200, JSON.stringify(con.dados));
   assert.equal(con.dados.qr, 'data:image/png;base64,QRCODE');
   assert.equal(con.dados.codigo_pareamento, 'ABCD1234');
-  const token = api.db.prepare("SELECT valor FROM configuracoes WHERE chave = 'webhook_token'").get().valor;
-  const wh = evo.chamadas.find((c) => c.url === '/webhook/set/salao');
+  const token = `salao-teste~${api.db.prepare("SELECT valor FROM configuracoes WHERE chave = 'webhook_token'").get().valor}`;
+  const wh = evo.chamadas.find((c) => c.url === '/webhook/set/fm-salao-teste');
   assert.equal(wh.corpo.webhook.url, `https://salao.exemplo.com.br/api/whatsapp/webhook/${token}`);
+  assert.equal((await api.post(`/whatsapp/webhook/outro-salao~${token.split('~')[1]}`, { event: 'messages.upsert' })).status, 404);
   assert.ok(wh.corpo.webhook.events.includes('MESSAGES_UPSERT'));
   assert.ok(evo.chamadas.some((c) => c.url === '/instance/create' && c.corpo.integration === 'WHATSAPP-BAILEYS'));
 

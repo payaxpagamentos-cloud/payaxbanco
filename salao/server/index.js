@@ -6,15 +6,28 @@ const { criarApp } = require('./app');
 const { enviarLembretes } = require('./lib/lembretes');
 const { gerarMensalidades } = require('./lib/beneficios');
 
-const db = abrir();
-criarApp(db).listen(config.port, () => {
-  console.log(`[Salão] Sistema em http://localhost:${config.port}${config.basePath}/`);
-});
+// Multi-clientes (padrão): painel master + um banco por salão. SALAO_MULTI=0: um salão só.
+let saloes;
+if (config.multi) {
+  const { abrirMaster } = require('./master/db');
+  const { criarGerenciador } = require('./master/saloes');
+  const ger = criarGerenciador(abrirMaster());
+  criarApp(ger).listen(config.port, () => console.log(`[Ficou Marcado] Multi-clientes em http://localhost:${config.port}${config.basePath}/`));
+  saloes = () => ger.ativos().map((t) => t.db);
+} else {
+  const db = abrir();
+  criarApp(db).listen(config.port, () => console.log(`[Ficou Marcado] Sistema em http://localhost:${config.port}${config.basePath}/`));
+  saloes = () => [db];
+}
 
-// Lembretes pelo WhatsApp: confere a cada minuto, mesmo sem ninguém usando o sistema.
+// Mensalidades e lembretes pelo WhatsApp de todos os salões: confere a cada minuto, mesmo sem ninguém usando o sistema.
 let rodando = false;
 setInterval(async () => {
   if (rodando) return;
   rodando = true;
-  try { gerarMensalidades(db); await enviarLembretes(db); } catch (err) { console.error('[Salão] Falha nos lembretes:', err.message); } finally { rodando = false; }
+  try {
+    for (const db of saloes()) {
+      try { gerarMensalidades(db); await enviarLembretes(db); } catch (err) { console.error('[Ficou Marcado] Falha nos lembretes:', err.message); }
+    }
+  } finally { rodando = false; }
 }, 60_000).unref();

@@ -18,14 +18,16 @@ const PAGINAS = {
   fidelidade: { titulo: 'Fidelidade', icone: 'estrela', perfis: ['admin', 'recepcao'], modulo: 'fidelidade', mod: () => import('./paginas/fidelidade.js') },
   assinaturas: { titulo: 'Planos de assinatura', icone: 'diamante', perfis: ['admin', 'recepcao'], modulo: 'assinatura', mod: () => import('./paginas/assinaturas.js') },
   config: { titulo: 'Configurações', icone: 'config', perfis: ['admin'], mod: () => import('./paginas/config.js') },
+  master: { titulo: 'Salões', icone: 'balcao', perfis: ['master'], mod: () => import('./paginas/master.js') },
+  'master-config': { titulo: 'Plataforma', icone: 'config', perfis: ['master'], mod: () => import('./paginas/master-config.js') },
 };
 const MENU = [
-  [null, ['atendimento', 'painel', 'agenda', 'profissional']],
+  [null, ['master', 'master-config', 'atendimento', 'painel', 'agenda', 'profissional']],
   ['Atendimento', ['clientes', 'whatsapp', 'caixa']],
   ['Gestão', ['comissoes', 'relatorios']],
   ['Cadastros', ['equipe', 'servicos', 'produtos', 'fidelidade', 'assinaturas', 'config']],
 ];
-const PERFIS = { admin: 'Administrador', recepcao: 'Recepção', profissional: 'Profissional' };
+const PERFIS = { admin: 'Administrador', recepcao: 'Recepção', profissional: 'Profissional', master: 'Painel master' };
 
 // Tema: escolha salva, senão o do sistema.
 const temaSalvo = (() => { try { return localStorage.getItem('salao.tema'); } catch { return null; } })();
@@ -125,8 +127,12 @@ function shell() {
       el('button', { class: 'btn-icone', title: 'Trocar senha', 'aria-label': 'Trocar senha', onclick: trocarSenha }, icone('config')),
       el('button', { class: 'btn-icone', title: 'Sair', 'aria-label': 'Sair', onclick: () => { sessao.limpar(); ctx.usuario = null; telaLogin(); } }, icone('sair')))));
   const principal = el('main', { class: 'principal', id: 'conteudo' });
+  // Modo suporte: o master entrou no salão como administrador.
+  const faixa = ctx.usuario.suporte ? el('div', { class: 'faixa-suporte' }, icone('alerta'),
+    el('span', {}, 'Modo suporte: você está no ', el('b', {}, ctx.salao), ` como administrador (${ctx.usuario.suporte.nome}).`),
+    el('button', { class: 'btn pequeno', onclick: voltarAoMaster }, 'Voltar ao painel master')) : null;
   lateral.addEventListener('click', (e) => { if (e.target.closest('a')) lateral.classList.remove('aberta'); });
-  limpar(raiz, el('div', { class: 'shell' }, lateral, principal));
+  limpar(raiz, el('div', { class: 'shell' }, lateral, el('div', { class: 'coluna-principal' }, faixa, principal)));
   ctx.abrirMenu = () => lateral.classList.toggle('aberta');
   atualizarContador();
 }
@@ -166,7 +172,7 @@ export function cabecalho(titulo, subtitulo, ...ferramentas) {
 async function navegar() {
   if (!ctx.usuario) return;
   const [nome, ...resto] = location.hash.replace(/^#\/?/, '').split('/');
-  const padrao = { profissional: 'profissional', recepcao: 'atendimento' }[ctx.usuario.perfil] ?? 'painel';
+  const padrao = { profissional: 'profissional', recepcao: 'atendimento', master: 'master' }[ctx.usuario.perfil] ?? 'painel';
   const chave = permitida(nome) ? nome : padrao;
   if (chave !== nome) { location.hash = `#/${chave}`; return; }
   ctx.parar?.();
@@ -186,14 +192,39 @@ async function navegar() {
   atualizarContador();
 }
 
+const CHAVE_MASTER = 'salao.sessao.master';
+/** Suporte: guarda a sessão do master e entra no salão com o token de suporte. */
+export function entrarComoSuporte(token) {
+  try { localStorage.setItem(CHAVE_MASTER, JSON.stringify(sessao.get())); } catch { /* */ }
+  sessao.set({ token });
+  ctx.parar?.();
+  ctx.usuario = null; // evita que a página atual recarregue com o token novo antes da troca
+  location.hash = '#/painel';
+  iniciar();
+}
+function voltarAoMaster() {
+  let master = null;
+  try { master = JSON.parse(localStorage.getItem(CHAVE_MASTER)); localStorage.removeItem(CHAVE_MASTER); } catch { /* */ }
+  if (master?.token) sessao.set(master); else sessao.limpar();
+  ctx.parar?.();
+  ctx.usuario = null;
+  location.hash = '#/master';
+  iniciar();
+}
+
 async function iniciar() {
   const s = sessao.get();
   if (!s?.token) return telaLogin();
   try {
     ctx.usuario = await api.get('/auth/eu');
-    ctx.salao = (await api.get('/publico')).salao_nome || 'Salão';
-    const cfg = await api.get('/configuracoes');
-    ctx.modulos = { fidelidade: cfg.modulo_fidelidade === '1', assinatura: cfg.modulo_assinatura === '1' };
+    if (ctx.usuario.perfil === 'master') {
+      ctx.salao = 'Painel master';
+      ctx.modulos = {};
+    } else {
+      const cfg = await api.get('/configuracoes');
+      ctx.salao = cfg.salao_nome || ctx.usuario.salao?.nome || 'Salão';
+      ctx.modulos = { fidelidade: cfg.modulo_fidelidade === '1', assinatura: cfg.modulo_assinatura === '1' };
+    }
   } catch {
     sessao.limpar();
     return telaLogin();

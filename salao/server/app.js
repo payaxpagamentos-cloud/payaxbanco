@@ -9,7 +9,10 @@ const { limitar } = require('./lib/limitador');
 // O QR Code da Evolution chega como imagem em data: (base64).
 const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'";
 
-function criarApp(db) {
+/**
+ * alvo: o banco de um salão (modo de um salão só) ou o gerenciador de salões (multi-clientes, com painel master).
+ */
+function criarApp(alvo) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', /^\d+$/.test(String(config.trustProxy)) ? Number(config.trustProxy) : config.trustProxy);
@@ -29,7 +32,7 @@ function criarApp(db) {
   // O webhook da Evolution pode mandar lotes de mensagens maiores.
   r.use('/api/whatsapp/webhook', express.json({ limit: '5mb' }));
   r.use(express.json({ limit: '200kb' }));
-  r.use('/api', criarApi(db));
+  r.use('/api', alvo?.master && alvo?.obter ? require('./master/api').criarDespachante(alvo) : criarApi(alvo));
   r.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html' }));
   if (config.basePath) {
     app.get(config.basePath, (req, res, next) => (req.originalUrl.split('?')[0] === config.basePath ? res.redirect(`${config.basePath}/`) : next()));

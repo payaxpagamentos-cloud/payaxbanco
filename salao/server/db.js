@@ -345,7 +345,8 @@ const PADROES = {
   msg_pos_atendimento: 'Obrigado pela visita, {cliente}! Esperamos você de volta no *{salao}*. ✨',
 };
 
-function abrir(arquivo = config.dbFile) {
+/** Abre (e cria/migra) o banco de um salão. `criarAdmin`: no modo de um salão só, cria o administrador inicial. */
+function abrir(arquivo = config.dbFile, { criarAdmin = true } = {}) {
   if (arquivo !== ':memory:') fs.mkdirSync(path.dirname(arquivo), { recursive: true });
   const db = new DatabaseSync(arquivo);
   db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
@@ -357,7 +358,7 @@ function abrir(arquivo = config.dbFile) {
   for (const [k, v] of Object.entries(PADROES)) inserirConfig.run(k, v);
   // Token secreto que autentica as chamadas da Evolution ao webhook.
   inserirConfig.run('webhook_token', crypto.randomBytes(18).toString('base64url'));
-  if (!db.prepare('SELECT 1 FROM usuarios LIMIT 1').get()) {
+  if (criarAdmin && !db.prepare('SELECT 1 FROM usuarios LIMIT 1').get()) {
     db.prepare("INSERT INTO usuarios (nome, email, senha_hash, perfil, criado_em) VALUES (?, ?, ?, 'admin', ?)")
       .run(config.admin.nome, config.admin.email, hashSenha(config.admin.senha), agora);
   }

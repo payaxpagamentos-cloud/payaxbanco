@@ -14,10 +14,10 @@ module.exports = (db, autenticado) => {
     if (!u || !verificarSenha(req.body?.senha ?? '', u.senha_hash)) throw new ErroNegocio('E-mail ou senha incorretos.', 401);
     if (!u.ativo) throw new ErroNegocio('Usuário desativado. Fale com o administrador.', 401);
     db.prepare('UPDATE usuarios SET ultimo_acesso = ? WHERE id = ?').run(new Date().toISOString(), u.id);
-    res.json({ token: emitirToken(u), usuario: { id: u.id, nome: u.nome, email: u.email, perfil: u.perfil, profissional_id: u.profissional_id } });
+    res.json({ token: emitirToken(u, db.contexto ? { t: db.contexto.salao.slug } : {}), usuario: { id: u.id, nome: u.nome, email: u.email, perfil: u.perfil, profissional_id: u.profissional_id } });
   });
 
-  r.get('/eu', autenticado, (req, res) => res.json(req.usuario));
+  r.get('/eu', autenticado, (req, res) => res.json({ ...req.usuario, suporte: req.suporte, salao: db.contexto ? { id: db.contexto.salao.id, nome: db.contexto.salao.nome } : null }));
 
   r.post('/senha', autenticado, (req, res) => {
     const u = db.prepare('SELECT * FROM usuarios WHERE id = ?').get(req.usuario.id);

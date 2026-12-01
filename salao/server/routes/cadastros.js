@@ -229,8 +229,10 @@ module.exports = (db) => {
     const d = dadosUsuario(req.body ?? {});
     const senha = String(req.body?.senha ?? '');
     if (senha.length < 8) throw new ErroNegocio('A senha deve ter pelo menos 8 caracteres.');
+    db.contexto?.verificarEmail(d.email);
     const id = Number(db.prepare(`INSERT INTO usuarios (nome, email, senha_hash, perfil, profissional_id, ativo, criado_em)
       VALUES (:nome, :email, :senha_hash, :perfil, :profissional_id, :ativo, :criado_em)`).run({ ...d, senha_hash: hashSenha(senha), criado_em: agora() }).lastInsertRowid);
+    db.contexto?.registrarEmail(d.email);
     auditar(db, req.usuario.id, 'usuario.criar', { id, perfil: d.perfil });
     res.status(201).json({ id });
   });
@@ -238,12 +240,15 @@ module.exports = (db) => {
     const id = Number(req.params.id);
     const d = dadosUsuario(req.body ?? {});
     if (id === req.usuario.id && (d.perfil !== 'admin' || !d.ativo)) throw new ErroNegocio('Você não pode tirar o próprio acesso de administrador.');
+    const antigo = db.prepare('SELECT email FROM usuarios WHERE id = ?').get(id)?.email;
+    db.contexto?.verificarEmail(d.email);
     if (!db.prepare('UPDATE usuarios SET nome = :nome, email = :email, perfil = :perfil, profissional_id = :profissional_id, ativo = :ativo WHERE id = :id')
       .run({ ...d, id }).changes) throw naoEncontrado('Usuário');
     if (req.body?.senha) {
       if (String(req.body.senha).length < 8) throw new ErroNegocio('A senha deve ter pelo menos 8 caracteres.');
       db.prepare('UPDATE usuarios SET senha_hash = ? WHERE id = ?').run(hashSenha(req.body.senha), id);
     }
+    db.contexto?.registrarEmail(d.email, antigo);
     auditar(db, req.usuario.id, 'usuario.editar', { id });
     res.json({ ok: true });
   });

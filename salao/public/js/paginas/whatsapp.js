@@ -97,9 +97,9 @@ async function conexao(corpo, admin) {
             el('li', {}, 'Toque em ⋮ (Android) ou Configurações (iPhone) → Aparelhos conectados.'),
             el('li', {}, 'Toque em “Conectar um aparelho” e aponte para este código.')),
           el('p', { class: 'mudo pequeno' }, 'O código é renovado automaticamente. A tela atualiza sozinha quando conectar.'))
-        : configForm(s, admin, desenhar);
+        : s.gerenciado ? cardGerenciado(s) : configForm(s, admin, desenhar);
     limpar(area, statusCard, direita);
-    if (!conectado && qrAtual && s.configurado) area.append(configForm(s, admin, desenhar));
+    if (!conectado && qrAtual && s.configurado && !s.gerenciado) area.append(configForm(s, admin, desenhar));
   }
 
   async function gerarQr(botao) {
@@ -123,6 +123,16 @@ async function conexao(corpo, admin) {
   await desenhar();
   const pararStatus = repetir(() => (pararQr ? null : desenhar()), 20_000);
   return () => { pararQr?.(); pararStatus(); };
+}
+
+/** Multi-clientes: a Evolution é da plataforma; o salão só conecta o próprio número. */
+function cardGerenciado(s) {
+  return el('div', { class: 'cartao vidro' }, el('div', { class: 'titulo' }, el('h3', {}, icone('whatsapp'), 'Conectar o WhatsApp do salão')),
+    s.configurado ? el('ol', { class: 'passos' },
+      el('li', {}, 'Clique em "Conectar com QR Code".'),
+      el('li', {}, 'No celular do salão, abra o WhatsApp › Aparelhos conectados › Conectar um aparelho.'),
+      el('li', {}, 'Aponte a câmera para o código. Pronto: o robô começa a atender.'))
+      : el('div', { class: 'aviso-caixa' }, icone('alerta'), el('span', {}, 'O WhatsApp ainda não foi liberado para o seu salão. Fale com o suporte do Ficou Marcado.')));
 }
 
 function configForm(s, admin, aoSalvar) {
