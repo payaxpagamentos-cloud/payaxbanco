@@ -1,0 +1,39 @@
+SALÃO & BARBEARIA — INSTALAÇÃO NO SERVIDOR
+===========================================
+
+Requisito: Node.js 22.13 ou mais novo.
+
+1. Envie a pasta "salao" para o servidor (ex.: /opt/salao).
+2. Confira o arquivo .env (a senha inicial do administrador está nele).
+3. Dados de demonstração (opcional, só num banco vazio):
+     npm run seed
+4. Inicie:
+     npm start
+   O sistema fica em http://SERVIDOR:3400/salao/
+
+Para manter rodando, use um serviço do systemd ou o pm2:
+     pm2 start "npm start" --name salao
+
+PROXY (Nginx), publicando em https://SEU-DOMINIO/salao/
+     location /salao/ {
+       proxy_pass http://127.0.0.1:3400;
+       proxy_set_header Host $host;
+       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+       proxy_set_header X-Forwarded-Proto $scheme;
+     }
+
+WHATSAPP (Evolution API)
+1. Tenha uma Evolution API v2 rodando (Docker: atendai/evolution-api) com a
+   AUTHENTICATION_API_KEY definida.
+2. No sistema, entre como administrador > WhatsApp > Conexão:
+   - Endereço da Evolution API (ex.: https://evolution.seudominio.com.br)
+   - API key (a AUTHENTICATION_API_KEY)
+   - Nome da instância (ex.: salao)
+   - Endereço público deste sistema (ex.: https://seudominio.com.br)
+     A Evolution precisa alcançar este endereço para entregar as mensagens.
+3. Clique em "Conectar com QR Code" e leia o código com o WhatsApp do salão
+   (Aparelhos conectados > Conectar um aparelho).
+4. Use a aba Simulador para testar o robô sem gastar mensagens.
+
+CÓPIA DE SEGURANÇA
+Copie a pasta data/ (arquivo salao.db) regularmente.
