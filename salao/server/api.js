@@ -14,7 +14,7 @@ function criarApi(db) {
   });
   api.get('/publico', (_req, res) => {
     const nome = db.prepare("SELECT valor FROM configuracoes WHERE chave = 'salao_nome'").get()?.valor;
-    res.json({ salao_nome: nome });
+    res.json({ salao_nome: nome, suporte_contato: require('./config').suporte });
   });
 
   // Webhook da Evolution API: autenticado pelo token secreto no endereço (não usa sessão).

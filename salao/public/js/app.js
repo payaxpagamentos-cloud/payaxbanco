@@ -1,6 +1,7 @@
 import { api, sessao } from './api.js';
 import { el, limpar, icone, toast, acao, iniciais, modal, campo, lerForm } from './ui.js';
 
+
 const PAGINAS = {
   painel: { titulo: 'Painel', icone: 'painel', perfis: ['admin', 'recepcao'], mod: () => import('./paginas/painel.js') },
   agenda: { titulo: 'Agenda do dia', icone: 'calendario', perfis: ['admin', 'recepcao', 'profissional'], mod: () => import('./paginas/agenda.js') },
@@ -49,21 +50,67 @@ function logo(salao) {
 async function telaLogin() {
   ctx.parar?.();
   const pub = await api.get('/publico').catch(() => ({}));
-  const form = el('form', { class: 'form', onsubmit: (e) => {
+  const lembrado = (() => { try { return localStorage.getItem('salao.ultimo_email') || ''; } catch { return ''; } })();
+  const email = el('input', { name: 'email', type: 'email', autocomplete: 'username', required: true, placeholder: 'seu@email.com', value: lembrado });
+  const senha = el('input', { name: 'senha', type: 'password', autocomplete: 'current-password', required: true, placeholder: 'Digite sua senha' });
+  const lembrar = el('input', { type: 'checkbox', checked: Boolean(lembrado) });
+  const olho = el('button', { type: 'button', class: 'olho', 'aria-label': 'Mostrar senha', onclick: () => {
+    const ver = senha.type === 'password';
+    senha.type = ver ? 'text' : 'password';
+    olho.setAttribute('aria-label', ver ? 'Esconder senha' : 'Mostrar senha');
+    limpar(olho, icone(ver ? 'olho-fechado' : 'olho'));
+  } }, icone('olho'));
+  const entrar = el('button', { class: 'btn-entrar' }, 'Entrar', icone('seta'));
+  const comIcone = (ic, input, extra) => el('div', { class: 'campo-icone' }, icone(ic), input, extra);
+  const form = el('form', { class: 'login-form', onsubmit: (e) => {
     e.preventDefault();
-    acao(form.querySelector('button'), async () => {
-      const r = await api.post('/auth/login', lerForm(form));
-      sessao.set(r);
+    acao(entrar, async () => {
+      const r = await api.post('/auth/login', { email: email.value.trim(), senha: senha.value });
+      sessao.set(r, lembrar.checked);
+      try { if (lembrar.checked) localStorage.setItem('salao.ultimo_email', email.value.trim()); else localStorage.removeItem('salao.ultimo_email'); } catch { /* */ }
       iniciar();
     });
   } },
-  campo('E-mail', el('input', { name: 'email', type: 'email', autocomplete: 'username', required: true })),
-  campo('Senha', el('input', { name: 'senha', type: 'password', autocomplete: 'current-password', required: true })),
-  el('button', { class: 'btn primario bloco', style: { height: '44px', marginTop: '6px' } }, 'Entrar'));
-  limpar(raiz, el('div', { class: 'login' }, el('div', { class: 'caixa vidro cartao reflexo' },
-    logo(), el('p', { class: 'slogan' }, 'Seu horário. Seu estilo.'),
-    pub.salao_nome ? el('p', { class: 'mudo pequeno', style: { textAlign: 'center', marginTop: '-12px' } }, pub.salao_nome) : null,
-    form)));
+  el('label', { class: 'rotulo' }, 'E-mail'), comIcone('email', email),
+  el('label', { class: 'rotulo' }, 'Senha'), comIcone('cadeado', senha, olho),
+  el('div', { class: 'linha entre login-opcoes' },
+    el('label', { class: 'check' }, lembrar, 'Lembrar de mim'),
+    el('a', { href: '#', onclick: (e) => { e.preventDefault(); ajudaLogin('senha', pub); } }, 'Esqueci minha senha')),
+  entrar,
+  el('a', { href: '#', class: 'ajuda', onclick: (e) => { e.preventDefault(); ajudaLogin('ajuda', pub); } }, 'Precisa de ajuda?'));
+  const marca = el('div', { class: 'login-logo' }, el('img', { src: 'img/logo-fm.svg', alt: '' }), el('div', { class: 'palavra' }, 'ficou', el('br'), 'marcado'));
+  limpar(raiz, el('div', { class: 'login-tela' },
+    el('section', { class: 'login-arte', 'aria-hidden': 'true' },
+      el('div', { class: 'foto-fundo' }), el('div', { class: 'foto' }), el('div', { class: 'veu' }),
+      el('div', { class: 'login-arte-conteudo' },
+        marca,
+        el('span', { class: 'pilula' }, 'Para salões e barbearias'),
+        el('h1', {}, 'Seu próximo sucesso', el('br'), 'já tem ', el('span', { class: 'menta' }, 'horário.')),
+        el('i', { class: 'traco' }),
+        el('p', {}, 'Mais organização para você.', el('br'), 'Mais cuidado para seus clientes.'),
+        el('div', { class: 'cartao-exemplo' }, el('span', { class: 'ic-cal' }, icone('calendario')),
+          el('div', {}, el('b', {}, 'Próximo atendimento'), el('div', {}, '14:30 · Corte e finalização'),
+            el('span', { class: 'confirmado' }, icone('check'), 'Confirmado'))))),
+    el('section', { class: 'login-lado' },
+      el('div', { class: 'login-cartao' },
+        el('img', { class: 'simbolo', src: 'img/logo-fm.svg', alt: 'Ficou Marcado' }),
+        el('h2', {}, 'Bem-vindo'),
+        el('p', { class: 'sub' }, pub.salao_nome && pub.salao_nome !== 'Ficou Marcado' ? `Acesse sua conta do ${pub.salao_nome}.` : 'Acesse sua conta para continuar.'),
+        form),
+      el('small', { class: 'copy' }, `© ${new Date().getFullYear()} Ficou Marcado`))));
+  (lembrado ? senha : email).focus();
+}
+
+/** "Esqueci minha senha" e "Precisa de ajuda?": sem e-mail automático, orienta quem procurar. */
+function ajudaLogin(tipo, pub) {
+  const contato = pub.suporte_contato;
+  modal(tipo === 'senha' ? 'Esqueci minha senha' : 'Precisa de ajuda?', (fechar) => [
+    el('p', { class: 'mudo' }, tipo === 'senha'
+      ? 'Peça ao administrador do seu salão para criar uma nova senha em Configurações › Usuários. Se você é o administrador, fale com o suporte do Ficou Marcado.'
+      : 'Fale com o administrador do seu salão ou com o suporte do Ficou Marcado.'),
+    contato ? el('p', {}, el('b', {}, 'Suporte: '), contato) : null,
+    el('div', { class: 'acoes' }, el('button', { class: 'btn primario', onclick: () => fechar() }, 'Entendi')),
+  ]);
 }
 
 function shell() {

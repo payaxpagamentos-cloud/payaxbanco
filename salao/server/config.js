@@ -31,6 +31,8 @@ module.exports = {
   limiteLoginPorMinuto: Number(process.env.SALAO_LIMITE_LOGIN) || 10,
   // Fuso do salão: "agora", "hoje" e os lembretes seguem este fuso.
   fuso: process.env.SALAO_FUSO || 'America/Sao_Paulo',
+  // Contato do suporte mostrado em "Precisa de ajuda?" no login (ex.: WhatsApp ou e-mail).
+  suporte: process.env.SALAO_SUPORTE || '',
   // Evolution API: valores iniciais. Depois de instalado, tudo se ajusta pelo menu WhatsApp.
   evolution: {
     url: process.env.EVOLUTION_URL || '',

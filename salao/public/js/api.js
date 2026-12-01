@@ -6,17 +6,21 @@ let CHAVE = 'salao.sessao';
 let memoria = null;
 export const usarSessao = (nome) => { CHAVE = `salao.sessao.${nome}`; };
 
+/** "Lembrar de mim": guarda a sessão no navegador; sem marcar, vale só enquanto a aba estiver aberta. */
 export const sessao = {
   get() {
-    try { return JSON.parse(localStorage.getItem(CHAVE)) || memoria; } catch { return memoria; }
+    try { return JSON.parse(localStorage.getItem(CHAVE) || sessionStorage.getItem(CHAVE)) || memoria; } catch { return memoria; }
   },
-  set(dados) {
+  set(dados, lembrar = true) {
     memoria = dados;
-    try { localStorage.setItem(CHAVE, JSON.stringify(dados)); } catch { /* armazenamento indisponível */ }
+    try {
+      (lembrar ? localStorage : sessionStorage).setItem(CHAVE, JSON.stringify(dados));
+      (lembrar ? sessionStorage : localStorage).removeItem(CHAVE);
+    } catch { /* armazenamento indisponível */ }
   },
   limpar() {
     memoria = null;
-    try { localStorage.removeItem(CHAVE); } catch { /* ignora */ }
+    try { localStorage.removeItem(CHAVE); sessionStorage.removeItem(CHAVE); } catch { /* ignora */ }
   },
 };
 
