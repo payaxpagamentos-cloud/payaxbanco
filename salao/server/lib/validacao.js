@@ -58,6 +58,6 @@ function email(v, { obrigatorio = false } = {}) {
 }
 
 const booleano = (v) => (v === true || v === 1 || v === '1' || v === 'true' ? 1 : 0);
-const cor = (v) => (/^#[0-9a-f]{6}$/i.test(String(v ?? '')) ? String(v).toLowerCase() : '#a78bfa');
+const cor = (v) => (/^#[0-9a-f]{6}$/i.test(String(v ?? '')) ? String(v).toLowerCase() : '#6b8fb5');
 
 module.exports = { texto, inteiro, centavos, percentual, data, horario, email, booleano, cor };

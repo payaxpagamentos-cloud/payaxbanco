@@ -25,7 +25,7 @@ const PERFIS = { admin: 'Administrador', recepcao: 'Recepção', profissional: '
 
 // Tema: escolha salva, senão o do sistema.
 const temaSalvo = (() => { try { return localStorage.getItem('salao.tema'); } catch { return null; } })();
-document.documentElement.dataset.tema = temaSalvo || (matchMedia('(prefers-color-scheme: light)').matches ? 'claro' : 'escuro');
+document.documentElement.dataset.tema = temaSalvo || 'claro';
 const trocarTema = () => {
   const novo = document.documentElement.dataset.tema === 'claro' ? 'escuro' : 'claro';
   document.documentElement.dataset.tema = novo;
