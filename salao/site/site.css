@@ -254,6 +254,19 @@ p { margin: 0; }
   .acoes-topo .botao { height: 38px; padding: 0 12px; font-size: 14px; }
   .acoes-topo .botao.fantasma { display: none; }
   .hero-acoes .botao { width: 100%; }
+  /* Topo no celular: imagem e texto cabem juntos na tela. */
+  .hero { --palco: 300px; }
+  .slide { padding: 20px 0 84px; }
+  .hero-grade { gap: 20px; }
+  .hero-texto { gap: 12px; }
+  .hero h1 { font-size: 30px; }
+  .hero .pilula { font-size: 13px; padding: 4px 12px; }
+  .hero-sub { font-size: 15.5px; }
+  .hero-pontos { font-size: 13px; gap: 6px 14px; }
+  .hero-acoes { margin-top: 2px; gap: 8px; }
+  .hero-acoes .botao.grande { min-height: 48px; font-size: 16px; }
+  .zap { transform: translateY(-50%) scale(.56); }
+  .hero-cartao { transform: scale(.68); }
   .etapas { grid-template-columns: minmax(0, 1fr); }
   .servicos { grid-template-columns: minmax(0, 1fr); }
   .botao.grande { white-space: normal; text-align: center; height: auto; min-height: 56px; padding: 12px 20px; }
