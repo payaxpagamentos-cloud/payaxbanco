@@ -78,7 +78,7 @@ p { margin: 0; }
 .hero-visual { position: relative; justify-self: center; width: 100%; max-width: 500px; height: var(--palco); display: flex; align-items: center; justify-content: center; }
 .hero { --palco: 600px; }
 .hero-grade { min-height: var(--palco); }
-.hero-celular { height: 100%; width: auto; border-radius: 34px; border: 10px solid #0b1615; box-shadow: 0 40px 90px -30px rgba(0, 0, 0, .8); background: #fff; }
+.hero-celular { height: var(--palco); width: auto; flex: none; border-radius: 34px; border: 10px solid #0b1615; box-shadow: 0 40px 90px -30px rgba(0, 0, 0, .8); background: #fff; }
 .cartao-vidro { background: rgba(12, 40, 38, .72); border: 1px solid rgba(255, 255, 255, .22); backdrop-filter: blur(16px) saturate(150%); -webkit-backdrop-filter: blur(16px) saturate(150%);
   box-shadow: 0 20px 50px -20px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .2); border-radius: 18px; }
 .hero-cartao { position: absolute; left: -96px; bottom: 56px; display: flex; gap: 14px; align-items: center; padding: 14px 20px 14px 16px; color: #fff; }
@@ -90,10 +90,10 @@ p { margin: 0; }
 
 /* Cena da barbearia: foto de barbearia ao fundo e foto de corte em destaque */
 .barbearia-foto { background-image: url("img/barbearia.webp"); }
-.barbeiro-foto { display: block; height: 92%; width: auto; aspect-ratio: 4 / 5; object-fit: cover; margin-right: 22%; border-radius: 28px; box-shadow: 0 34px 80px -28px rgba(0, 0, 0, .85); border: 1px solid rgba(255, 255, 255, .12); }
+.barbeiro-foto { display: block; height: var(--palco); width: calc(var(--palco) * .66); flex: none; object-fit: cover; margin-right: 22%; border-radius: 28px; box-shadow: 0 34px 80px -28px rgba(0, 0, 0, .85); border: 1px solid rgba(255, 255, 255, .12); }
 /* Cena da criação */
 .criacao-foto { background-image: url("img/salao-criacao.webp"); }
-.criacao-arte { display: block; height: 100%; width: auto; border-radius: 28px; box-shadow: 0 34px 80px -28px rgba(0, 0, 0, .85); border: 1px solid rgba(255, 255, 255, .12); }
+.criacao-arte { display: block; height: var(--palco); width: auto; flex: none; border-radius: 28px; box-shadow: 0 34px 80px -28px rgba(0, 0, 0, .85); border: 1px solid rgba(255, 255, 255, .12); }
 .zap { position: absolute; right: -40px; top: 34%; width: 240px; border-radius: 26px; border: 8px solid #0b1615; background: #efeae2;
   box-shadow: 0 34px 80px -28px rgba(0, 0, 0, .85); overflow: hidden; color: var(--grafite); }
 .zap-cab { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #f6f7f2; border-bottom: 1px solid #dde7e1; font-size: 13px; }
@@ -233,7 +233,7 @@ p { margin: 0; }
   .hero-visual { order: -1; max-width: 420px; }
   .hero-cartao { left: 0; bottom: 8px; transform: scale(.82); transform-origin: left bottom; }
   .zap { right: 0; top: 50%; width: 240px; transform: translateY(-50%) scale(.68); transform-origin: right center; }
-  .barbeiro-foto { margin-right: 30%; }
+  .barbeiro-foto { width: calc(var(--palco) * .66); margin-right: 22%; }
   .hero-cartao.clube { left: 0; bottom: 8px; }
   .menu { display: none; }
   .slide { padding: 28px 0 96px; }
