@@ -75,7 +75,8 @@ Acessos da demonstração: `admin@agencia.com.br` / `admin123` (ou `AGENCIA_ADMI
 `cliente@casaorganizacaolazer.com.br` / `cliente123`.
 
 Instalação no servidor (igual ao BPO e ao PABX). Sem domínio, só IP: `AGENCIA_BASE_PATH= AGENCIA_ENDERECO=http://IP:3500 npm run empacotar`
-(o portal fica na raiz, em `http://IP:3500/`; veja o LEIA-ME sobre HTTPS). Com domínio: `npm run empacotar` gera `dist/agencia.zip` com dependências, `.env` com segredos novos,
+(o portal fica na raiz, em `http://IP:3500/`; veja o LEIA-ME sobre HTTPS). O mesmo comando gera também
+`dist/atualizacao-agencia-<versão>.zip`, só com o código, para atualizar um portal já instalado (sem tocar em `.env`, banco e entregas). Com domínio: `npm run empacotar` gera `dist/agencia.zip` com dependências, `.env` com segredos novos,
 a pasta `entregas` e o passo a passo em `LEIA-ME.txt` (cPanel, PM2 ou Docker; publicado em `/agencia`).
 
 Produção com Docker: `docker build -t agencia .` e monte um volume em `/app/data`. Obrigatórios: `AGENCIA_SECRET` (32+ caracteres) e

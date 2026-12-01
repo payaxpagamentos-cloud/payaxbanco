@@ -118,5 +118,6 @@ As dependências já estão instaladas (pasta node_modules): não precisa rodar 
 
 
 10) ATUALIZAR PARA UMA VERSÃO NOVA
-   Pare o sistema, substitua as pastas server, public e node_modules e os arquivos package*.json.
-   NÃO apague a pasta data, a pasta entregas nem o arquivo .env. Inicie de novo (pm2 restart agencia).
+   Use o zip pequeno "atualizacao-agencia-<versão>.zip" e siga o LEIA-ME-ATUALIZACAO.txt que vem dentro dele.
+   Em resumo: pare o sistema, substitua as pastas server e public e os arquivos package*.json, e inicie de novo.
+   NÃO apague a pasta data, a pasta entregas nem o arquivo .env.

@@ -13,7 +13,9 @@ function criarApi(db) {
     db.prepare('SELECT 1').get();
     res.json({ ok: true });
   });
-  api.get('/publico', (_req, res) => res.json({ nome: lerConfig(db).nome_agencia }));
+  let versao = 'desenvolvimento';
+  try { versao = require('./versao.json').versao; } catch { /* sem versao.json: rodando do repositório */ }
+  api.get('/publico', (_req, res) => res.json({ nome: lerConfig(db).nome_agencia, versao }));
 
   api.use('/auth', require('./routes/auth')(db, autenticado));
   api.use('/integracao', require('./routes/integracao')(db));

@@ -60,8 +60,21 @@ fs.writeFileSync(path.join(pasta, '.env'), env, { mode: 0o600 });
 fs.copyFileSync(path.join(raiz, 'scripts', 'LEIA-ME.txt'), path.join(pasta, 'LEIA-ME.txt'));
 fs.mkdirSync(path.join(pasta, 'data'), { recursive: true });
 
+// Versão: data + commit, gravada no pacote (aparece em /api/publico).
+let commit = 'sem-git';
+try { commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: raiz }).toString().trim(); } catch { /* fora do git */ }
+const versao = `${new Date().toISOString().slice(0, 10)}-${commit}`;
+fs.writeFileSync(path.join(pasta, 'server', 'versao.json'), `${JSON.stringify({ versao })}\n`);
+
 const zip = path.join(saida, 'agencia.zip');
 execFileSync('zip', ['-qr', zip, 'agencia'], { cwd: saida });
-console.log(`Pacote: ${zip}`);
+console.log(`Pacote completo (instalação nova): ${zip} (versão ${versao})`);
+
+// Pacote só de atualização: código (server e public), package*.json e o LEIA-ME da atualização.
+// Não leva .env, data (banco), entregas nem node_modules: nada do que já está no servidor é apagado.
+fs.copyFileSync(path.join(raiz, 'scripts', 'LEIA-ME-ATUALIZACAO.txt'), path.join(pasta, 'LEIA-ME-ATUALIZACAO.txt'));
+const zipAtualizacao = path.join(saida, `atualizacao-agencia-${versao}.zip`);
+execFileSync('zip', ['-qr', zipAtualizacao, 'agencia/server', 'agencia/public', 'agencia/package.json', 'agencia/package-lock.json', 'agencia/LEIA-ME-ATUALIZACAO.txt'], { cwd: saida });
+console.log(`Atualização: ${zipAtualizacao} (${Math.round(fs.statSync(zipAtualizacao).size / 1024)} KB)`);
 console.log(`Endereço: ${process.env.AGENCIA_ENDERECO || `https://SEU-DOMINIO${basePath}`}/`);
 console.log(`Administração: ${emailAdmin}${process.env.AGENCIA_ADMIN_SENHA ? '' : ` · senha inicial: ${senhaAdmin}`}`);

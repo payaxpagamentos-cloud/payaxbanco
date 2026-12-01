@@ -1,0 +1,33 @@
+KONQUISTE SOLUÇÕES — PORTAL DA AGÊNCIA — ATUALIZAÇÃO
+===================================================
+
+Este zip traz SÓ o código novo (pastas server e public e os arquivos package*.json).
+Ele NÃO traz o .env, o banco (pasta data) nem a pasta entregas: nada disso é apagado ou trocado.
+
+1) FAÇA UMA CÓPIA DE SEGURANÇA ANTES
+   Copie as pastas agencia/data e agencia/entregas e o arquivo agencia/.env para outro lugar.
+
+2) PARE O PORTAL
+      pm2 stop agencia                (PM2)
+   ou "Stop App" no Setup Node.js App (cPanel)
+
+3) SUBSTITUA OS ARQUIVOS
+   Apague as pastas agencia/server e agencia/public do servidor e envie as deste zip no lugar.
+   Envie também package.json e package-lock.json (substituindo).
+   NÃO apague: .env, data, entregas, node_modules.
+
+4) SÓ SE O package.json MUDOU (dependências novas)
+      cd agencia && npm ci --omit=dev
+   (Na dúvida, rode: não faz mal.)
+
+5) INICIE DE NOVO
+      pm2 restart agencia             (PM2)
+   ou "Start App" / "Restart" no cPanel
+   O banco é atualizado sozinho na primeira vez que a versão nova sobe (tabelas novas são criadas; os dados ficam).
+
+6) CONFIRA
+   Abra o endereço do portal (ex.: http://189.24.16.219:3500/) e entre normalmente.
+   A versão instalada aparece em  http://189.24.16.219:3500/api/publico  ("versao").
+
+Se algo der errado: pare o portal, volte as pastas server e public antigas (ou o pacote anterior) e inicie de novo.
+Os dados (data) e as entregas não são tocados pela atualização.
