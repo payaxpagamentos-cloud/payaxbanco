@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ficou Marcado — Agenda, atendimento e WhatsApp para salões e barbearias</title>
+  <meta name="description" content="Sistema completo para salões de beleza e barbearias: o cliente agenda sozinho pelo WhatsApp, a recepção organiza o balcão e o dono acompanha caixa, comissões e relatórios.">
+  <meta name="theme-color" content="#0C2826">
+  <meta property="og:title" content="Ficou Marcado — Seu horário. Seu estilo.">
+  <meta property="og:description" content="Agenda, atendimento e WhatsApp em um só lugar, para salões de beleza e barbearias.">
+  <meta property="og:image" content="img/painel.webp">
+  <link rel="icon" href="img/favicon.png" type="image/png">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+
+<header class="topo">
+  <div class="faixa">
+    <a class="marca" href="#inicio" aria-label="Ficou Marcado, início">
+      <img src="img/logo-fm.png" alt="" width="44" height="44">
+      <span>ficou<br>marcado</span>
+    </a>
+    <nav class="menu" aria-label="Seções">
+      <a href="#whatsapp">WhatsApp</a>
+      <a href="#recursos">Recursos</a>
+      <a href="#implantacao">Implantação</a>
+      <a href="#identidade">Identidade visual</a>
+      <a href="#preco">Preço</a>
+      <a href="#duvidas">Dúvidas</a>
+    </nav>
+    <div class="acoes-topo">
+      <!-- Endereço do sistema: troque pelo endereço em que o Ficou Marcado estiver publicado. -->
+      <a class="botao fantasma" href="https://app.ficoumarcado.com.br/">Entrar</a>
+      <a class="botao menta" href="https://wa.me/5511943355979?text=Ol%C3%A1!%20Quero%20conhecer%20o%20Ficou%20Marcado.">Quero conhecer</a>
+    </div>
+  </div>
+</header>
+
+<main id="inicio">
+
+  <!-- Topo: carrossel com uma cena para salão de beleza e outra para barbearia -->
+  <section class="hero" aria-roledescription="carrossel" aria-label="Ficou Marcado para salões e barbearias">
+    <div class="slides">
+
+      <!-- Cena 1: salão de beleza -->
+      <div class="slide ativo" role="group" aria-roledescription="slide" aria-label="1 de 2: salões de beleza">
+        <div class="hero-foto" aria-hidden="true"></div>
+        <div class="faixa hero-grade">
+          <div class="hero-texto">
+            <p class="pilula">Para salões de beleza</p>
+            <h1>Seu próximo sucesso já tem <span class="menta">horário.</span></h1>
+            <i class="traco" aria-hidden="true"></i>
+            <p class="hero-sub">O cliente marca sozinho pelo WhatsApp, a recepção sabe o que está acontecendo e o dono acompanha tudo, até pelo celular.</p>
+            <div class="hero-acoes">
+              <a class="botao menta grande" href="https://wa.me/5511943355979?text=Ol%C3%A1!%20Quero%20conhecer%20o%20Ficou%20Marcado.">Quero conhecer <span aria-hidden="true">→</span></a>
+              <a class="botao fantasma grande" href="#recursos">Ver o sistema</a>
+            </div>
+            <ul class="hero-pontos">
+              <li>Funciona no navegador, sem instalar</li>
+              <li>Pronto para usar em até 7 dias</li>
+            </ul>
+          </div>
+          <div class="hero-visual">
+            <img class="hero-celular" src="img/zap-confirmado.webp" alt="Conversa no WhatsApp com a mensagem: Ficou marcado! Corte masculino com Diego Santos" width="420" height="583">
+            <div class="cartao-vidro hero-cartao" aria-hidden="true">
+              <span class="ic-cal">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+              </span>
+              <div>
+                <b>Próximo atendimento</b>
+                <span>14:30 · Corte e finalização</span>
+                <em>✓ Confirmado</em>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Cena 2: barbearia (ilustração própria) -->
+      <div class="slide barbearia" role="group" aria-roledescription="slide" aria-label="2 de 2: barbearias" aria-hidden="true">
+        <div class="barbearia-fundo" aria-hidden="true"></div>
+        <div class="faixa hero-grade">
+          <div class="hero-texto">
+            <p class="pilula">Para barbearias</p>
+            <h1>Cadeira cheia, <span class="menta">agenda no ponto.</span></h1>
+            <i class="traco" aria-hidden="true"></i>
+            <p class="hero-sub">O cliente marca corte e barba pelo WhatsApp, recebe o lembrete e chega na hora. O barbeiro só se preocupa com a navalha.</p>
+            <div class="hero-acoes">
+              <a class="botao menta grande" href="https://wa.me/5511943355979?text=Ol%C3%A1!%20Tenho%20uma%20barbearia%20e%20quero%20conhecer%20o%20Ficou%20Marcado." tabindex="-1">Quero conhecer <span aria-hidden="true">→</span></a>
+              <a class="botao fantasma grande" href="#recursos" tabindex="-1">Ver o sistema</a>
+            </div>
+            <ul class="hero-pontos">
+              <li>Clube da barba com assinatura mensal</li>
+              <li>Comissão de cada barbeiro calculada sozinha</li>
+            </ul>
+          </div>
+          <div class="hero-visual barbearia-visual">
+            <svg class="ilustracao" viewBox="0 0 520 560" aria-hidden="true">
+              <defs>
+                <linearGradient id="cromado" x1="0" x2="1"><stop offset="0" stop-color="#8fa5a0"/><stop offset=".45" stop-color="#eef3f1"/><stop offset="1" stop-color="#7d938e"/></linearGradient>
+                <linearGradient id="couro" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f5a53"/><stop offset="1" stop-color="#1b3834"/></linearGradient>
+                <pattern id="listras" width="34" height="34" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)"><rect width="34" height="34" fill="#f6f7f2"/><rect width="12" height="34" fill="#36d6a8"/><rect x="17" width="7" height="34" fill="#172b29"/></pattern>
+                <radialGradient id="brilho" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#36d6a8" stop-opacity=".35"/><stop offset="1" stop-color="#36d6a8" stop-opacity="0"/></radialGradient>
+              </defs>
+              <circle cx="260" cy="300" r="250" fill="url(#brilho)"/>
+              <!-- Poste de barbearia -->
+              <g transform="translate(36 40)">
+                <rect x="6" y="0" width="56" height="26" rx="13" fill="url(#cromado)"/>
+                <rect x="12" y="26" width="44" height="250" rx="22" fill="url(#listras)"/>
+                <rect x="12" y="26" width="44" height="250" rx="22" fill="none" stroke="#0c2826" stroke-opacity=".25" stroke-width="2"/>
+                <rect x="17" y="34" width="8" height="234" rx="4" fill="#fff" opacity=".35"/>
+                <rect x="6" y="276" width="56" height="26" rx="13" fill="url(#cromado)"/>
+                <circle cx="34" cy="-8" r="14" fill="url(#cromado)"/>
+              </g>
+              <!-- Cadeira de barbeiro -->
+              <g transform="translate(150 70)">
+                <rect x="104" y="0" width="92" height="40" rx="18" fill="url(#couro)"/>
+                <rect x="143" y="40" width="14" height="30" rx="4" fill="url(#cromado)"/>
+                <rect x="70" y="66" width="160" height="176" rx="38" fill="url(#couro)"/>
+                <path d="M100 100v110M150 92v126M200 100v110" stroke="#36d6a8" stroke-opacity=".28" stroke-width="3" stroke-linecap="round"/>
+                <circle cx="125" cy="130" r="4" fill="#36d6a8" opacity=".45"/><circle cx="175" cy="130" r="4" fill="#36d6a8" opacity=".45"/>
+                <circle cx="125" cy="180" r="4" fill="#36d6a8" opacity=".45"/><circle cx="175" cy="180" r="4" fill="#36d6a8" opacity=".45"/>
+                <rect x="20" y="190" width="56" height="26" rx="13" fill="url(#couro)"/>
+                <rect x="224" y="190" width="56" height="26" rx="13" fill="url(#couro)"/>
+                <rect x="34" y="214" width="10" height="44" rx="4" fill="url(#cromado)"/>
+                <rect x="256" y="214" width="10" height="44" rx="4" fill="url(#cromado)"/>
+                <rect x="40" y="236" width="220" height="62" rx="28" fill="url(#couro)"/>
+                <rect x="58" y="244" width="184" height="10" rx="5" fill="#fff" opacity=".12"/>
+                <rect x="138" y="298" width="24" height="96" rx="6" fill="url(#cromado)"/>
+                <rect x="96" y="338" width="108" height="14" rx="7" fill="url(#cromado)"/>
+                <ellipse cx="150" cy="410" rx="118" ry="24" fill="url(#cromado)"/>
+                <ellipse cx="150" cy="404" rx="96" ry="14" fill="#fff" opacity=".35"/>
+              </g>
+              <!-- Tesoura -->
+              <g transform="translate(400 70) rotate(18)" fill="none" stroke="#36d6a8" stroke-width="7" stroke-linecap="round">
+                <circle cx="12" cy="12" r="12"/><circle cx="12" cy="56" r="12"/><path d="M62 0 22 40M40 44l22 24M22 28l10 10"/>
+              </g>
+              <!-- Navalha -->
+              <g transform="translate(372 470) rotate(-20)">
+                <path d="M0 0h70a14 14 0 0 1 0 28H8z" fill="#eef3f1"/>
+                <path d="M70 14h70" stroke="#36d6a8" stroke-width="12" stroke-linecap="round"/>
+              </g>
+            </svg>
+            <!-- Celular com a conversa real do robô -->
+            <div class="zap" aria-hidden="true">
+              <div class="zap-cab"><span class="zap-logo">✂</span><b>Barbearia Navalha</b><small>online</small></div>
+              <div class="zap-msgs">
+                <p class="bot">Horários livres em <b>Sáb 13/12</b>:<br><br><b>1</b> - 09:00 &nbsp; <b>2</b> - 09:30<br><b>3</b> - 10:00 &nbsp; <b>4</b> - 11:30</p>
+                <p class="cli">3</p>
+                <p class="bot">✅ <b>Ficou marcado!</b><br><br><b>Corte + barba</b> com Rafael Lima<br>📅 Sáb 13/12 às 10:00<br>📍 Barbearia Navalha</p>
+              </div>
+            </div>
+            <div class="cartao-vidro hero-cartao clube" aria-hidden="true">
+              <span class="ic-cal">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l3 6-9 12L3 9l3-6Z"/><path d="M3 9h18M9 3l3 6 3-6M12 21 9 9M12 21l3-12"/></svg>
+              </span>
+              <div>
+                <b>Clube da Barba</b>
+                <span>Corte e barba à vontade</span>
+                <em>✓ Assinatura em dia</em>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="carrossel-controles">
+      <button class="seta" type="button" data-ir="-1" aria-label="Cena anterior">‹</button>
+      <div class="pontos" role="tablist" aria-label="Escolher cena">
+        <button type="button" role="tab" aria-selected="true" aria-label="Salões de beleza" data-cena="0"></button>
+        <button type="button" role="tab" aria-selected="false" aria-label="Barbearias" data-cena="1"></button>
+      </div>
+      <button class="seta" type="button" data-ir="1" aria-label="Próxima cena">›</button>
+    </div>
+  </section>
+
+  <!-- Três pilares -->
+  <section class="secao">
+    <div class="faixa">
+      <p class="sobretitulo">Tudo em um só lugar</p>
+      <h2>O que o salão precisa, sem planilha e sem papel</h2>
+      <div class="pilares">
+        <article class="cartao">
+          <span class="icone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.7A8 8 0 1 1 21 12Z"/></svg></span>
+          <h3>Agenda que se enche sozinha</h3>
+          <p>O cliente marca pelo WhatsApp, a qualquer hora, sem ninguém precisar responder.</p>
+        </article>
+        <article class="cartao">
+          <span class="icone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3"/></svg></span>
+          <h3>Balcão organizado</h3>
+          <p>Quem está atendendo, quem está livre, quem chegou e o que falta dar baixa, numa tela só.</p>
+        </article>
+        <article class="cartao">
+          <span class="icone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
+          <h3>Gestão na mão</h3>
+          <p>Caixa, comissões e relatórios prontos, no computador ou no celular.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- WhatsApp -->
+  <section class="secao escura" id="whatsapp">
+    <div class="faixa duas-colunas">
+      <div>
+        <p class="sobretitulo">Agendamento pelo WhatsApp</p>
+        <h2>Seu cliente marca sozinho, <span class="menta">a qualquer hora</span></h2>
+        <ol class="passos">
+          <li><b>Escolhe o serviço</b> e o profissional, ou o primeiro livre.</li>
+          <li><b>Vê só os horários realmente livres</b>, respeitando intervalos e folgas.</li>
+          <li><b>Recebe na hora:</b> “✅ Ficou marcado!”, com dia, hora e profissional.</li>
+          <li><b>Recebe o lembrete</b> antes do horário e responde 1 para confirmar ou 2 para cancelar.</li>
+        </ol>
+        <p class="nota">Quando o cliente quer falar com uma pessoa, a recepção responde pelo próprio sistema. Os textos das mensagens podem ser escritos do jeito do salão.</p>
+      </div>
+      <div class="celulares">
+        <img src="img/zap-horarios.webp" alt="Conversa no WhatsApp mostrando os horários livres do dia" width="396" height="583" loading="lazy">
+        <img src="img/zap-confirmado.webp" alt="Mensagem de confirmação do agendamento no WhatsApp" width="420" height="583" loading="lazy">
+      </div>
+    </div>
+  </section>
+
+  <!-- Recursos -->
+  <section class="secao" id="recursos">
+    <div class="faixa">
+      <p class="sobretitulo">O sistema por dentro</p>
+      <h2>Feito para o dia a dia do salão</h2>
+
+      <div class="recurso">
+        <div class="recurso-texto">
+          <h3>Tela de Atendimento</h3>
+          <p>Fica aberta no balcão e se atualiza sozinha.</p>
+          <ul>
+            <li><b>Quem está atendendo</b> e quando termina</li>
+            <li><b>Quem está livre</b> e as vagas de hoje: um toque e já agenda</li>
+            <li><b>Fila do dia</b> com quem marcou pelo WhatsApp e o botão <b>Chegou</b></li>
+            <li>Aviso na tela quando entra um <b>agendamento novo</b></li>
+          </ul>
+        </div>
+        <img class="tela" src="img/atendimento.webp" alt="Tela de Atendimento com profissionais agora, fila de hoje e agendamentos recentes" width="1600" height="1000" loading="lazy">
+      </div>
+
+      <div class="recurso invertido">
+        <div class="recurso-texto">
+          <h3>Agenda do dia e por profissional</h3>
+          <p>Todos os profissionais lado a lado, com intervalos, folgas e bloqueios.</p>
+          <ul>
+            <li>Clique num horário vago e <b>agende em segundos</b></li>
+            <li>Cores por profissional e por situação</li>
+            <li>Cada profissional vê <b>a própria agenda</b> no celular</li>
+          </ul>
+        </div>
+        <img class="tela" src="img/agenda.webp" alt="Agenda do dia com uma coluna por profissional" width="1600" height="1000" loading="lazy">
+      </div>
+
+      <div class="recurso">
+        <div class="recurso-texto">
+          <h3>Baixa do atendimento</h3>
+          <p>Fechar a conta é rápido e sem erro.</p>
+          <ul>
+            <li>Comanda com <b>serviços e produtos</b>, e o estoque baixa sozinho</li>
+            <li>Desconto, acréscimo e <b>pagamento dividido</b>, com cálculo do troco</li>
+            <li>Já lança no <b>caixa</b> e calcula a <b>comissão</b> de cada profissional</li>
+          </ul>
+          <p class="nota-clara">A forma de pagamento é registrada no sistema; o recebimento continua na maquininha ou no PIX do salão.</p>
+        </div>
+        <img class="tela estreita" src="img/baixa.webp" alt="Tela de baixa com plano de assinatura, pontos e formas de pagamento" width="820" height="1362" loading="lazy">
+      </div>
+
+      <div class="grade-telas">
+        <figure>
+          <img class="tela" src="img/caixa.webp" alt="Caixa do dia" width="1600" height="1000" loading="lazy">
+          <figcaption><b>Caixa do dia:</b> entradas por forma de pagamento, despesas e o que falta dar baixa.</figcaption>
+        </figure>
+        <figure>
+          <img class="tela" src="img/comissoes.webp" alt="Comissões por profissional" width="1600" height="1000" loading="lazy">
+          <figcaption><b>Comissões:</b> calculadas em cada atendimento, sobre o valor que o cliente pagou.</figcaption>
+        </figure>
+        <figure>
+          <img class="tela" src="img/relatorios.webp" alt="Relatórios do salão" width="1600" height="1000" loading="lazy">
+          <figcaption><b>Relatórios:</b> faturamento, ticket médio, mais vendidos, faltas e quem agendou pelo WhatsApp.</figcaption>
+        </figure>
+        <figure>
+          <img class="tela" src="img/painel.webp" alt="Painel do dia" width="1600" height="1000" loading="lazy">
+          <figcaption><b>Painel:</b> o dia do salão, a ocupação da equipe e os aniversariantes da semana.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- Fidelidade e assinatura -->
+  <section class="secao nevoa">
+    <div class="faixa">
+      <p class="sobretitulo">Para o cliente voltar sempre</p>
+      <h2>Fidelidade e planos de assinatura</h2>
+      <div class="grade-telas duas">
+        <figure>
+          <img class="tela" src="img/fidelidade.webp" alt="Programa de fidelidade com recompensas" width="1600" height="1000" loading="lazy">
+          <figcaption><b>Fidelidade:</b> o cliente ganha pontos a cada visita paga e troca por desconto ou serviço grátis.</figcaption>
+        </figure>
+        <figure>
+          <img class="tela" src="img/planos.webp" alt="Planos de assinatura do salão" width="1600" height="1000" loading="lazy">
+          <figcaption><b>Planos de assinatura:</b> clube mensal com serviços inclusos (ex.: corte e barba à vontade) e controle das mensalidades.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- Celular e acesso -->
+  <section class="secao">
+    <div class="faixa duas-colunas acesso">
+      <div>
+        <p class="sobretitulo">Acesso e segurança</p>
+        <h2>No computador, no tablet e no celular</h2>
+        <ul class="lista-check">
+          <li>Sem instalar nada: <b>abre no navegador</b></li>
+          <li><b>Login próprio</b> para cada pessoa: dono, recepção e profissional veem só o que precisam</li>
+          <li>Os dados do salão ficam <b>separados</b> e só a sua equipe acessa</li>
+          <li>Senhas protegidas e <b>registro de alterações</b></li>
+        </ul>
+      </div>
+      <div class="celulares">
+        <img class="moldura" src="img/cel-atendimento.webp" alt="Tela de Atendimento no celular" width="300" height="649" loading="lazy">
+        <img class="moldura" src="img/cel-agenda.webp" alt="Agenda do dia no celular" width="300" height="649" loading="lazy">
+      </div>
+    </div>
+  </section>
+
+  <!-- Implantação -->
+  <section class="secao escura" id="implantacao">
+    <div class="faixa">
+      <p class="sobretitulo">Implantação</p>
+      <h2>Pronto para usar <span class="menta">em até 7 dias</span></h2>
+      <div class="etapas">
+        <article><b>1</b><h3>Cadastro</h3><p>Serviços, preços, profissionais, horários e comissões, montados junto com você.</p><span>Dias 1 e 2</span></article>
+        <article><b>2</b><h3>WhatsApp</h3><p>O salão conecta o próprio número lendo um QR Code, como no WhatsApp Web.</p><span>Dia 3</span></article>
+        <article><b>3</b><h3>Treinamento</h3><p>Recepção e profissionais aprendem a agenda, o balcão e a baixa.</p><span>Dias 4 e 5</span></article>
+        <article><b>4</b><h3>No ar</h3><p>Os clientes já agendam pelo WhatsApp, e acompanhamos os primeiros dias de perto.</p><span>Até o dia 7</span></article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Identidade visual -->
+  <section class="secao identidade" id="identidade">
+    <div class="faixa duas-colunas">
+      <div>
+        <p class="sobretitulo">Identidade visual</p>
+        <h2>Sua marca com a <span class="verde">cara do seu salão</span></h2>
+        <p class="texto-grande">Além do sistema, criamos a identidade visual do seu salão ou da sua barbearia. Tudo personalizado, do logo ao cartão de visita, para o cliente reconhecer a sua marca em qualquer lugar.</p>
+        <div class="servicos">
+          <div><span class="icone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/></svg></span><b>Logo e identidade visual</b><small>Cores, fontes e o jeito da sua marca</small></div>
+          <div><span class="icone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/></svg></span><b>Site do salão</b><small>Serviços, fotos e botão para agendar</small></div>
+          <div><span class="icone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h6M6 13.5h4"/></svg></span><b>Cartões de visita</b><small>Com a sua marca e o seu WhatsApp</small></div>
+          <div><span class="icone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01"/></svg></span><b>Artes para redes sociais</b><small>Posts e stories prontos para publicar</small></div>
+          <div><span class="icone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg></span><b>Tabela de serviços e preços</b><small>Para o balcão, o espelho e o WhatsApp</small></div>
+          <div><span class="icone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span><b>Materiais personalizados</b><small>O que o seu negócio precisar</small></div>
+        </div>
+        <a class="botao menta grande" href="https://wa.me/5511943355979?text=Ol%C3%A1!%20Quero%20uma%20identidade%20visual%20para%20o%20meu%20sal%C3%A3o." style="margin-top:32px;">Quero a identidade do meu salão <span aria-hidden="true">→</span></a>
+      </div>
+
+      <!-- Vitrine com exemplos fictícios -->
+      <div class="vitrine" aria-label="Exemplos ilustrativos de identidade visual">
+        <div class="v-site">
+          <div class="v-barra"><i></i><i></i><i></i><span>studioglamour.com.br</span></div>
+          <div class="v-site-topo">
+            <b>Studio Glamour</b>
+            <span>Beleza com hora marcada</span>
+            <em>Agendar pelo WhatsApp</em>
+          </div>
+          <div class="v-site-cards"><i></i><i></i><i></i></div>
+        </div>
+        <div class="v-post">
+          <span class="v-post-marca">Studio Glamour</span>
+          <b>Agenda de dezembro aberta</b>
+          <span>Marque pelo WhatsApp</span>
+        </div>
+        <div class="v-cartao frente">
+          <span class="v-tesoura" aria-hidden="true">✂</span>
+          <b>NAVALHA</b>
+          <span>barbearia</span>
+        </div>
+        <div class="v-cartao verso">
+          <b>Marcos Silva</b>
+          <span>Barbeiro</span>
+          <small>WhatsApp (11) 0000-0000<br>@barbearianavalha</small>
+        </div>
+        <div class="v-paleta">
+          <i style="background:#c9a46c"></i><i style="background:#1b1b1b"></i><i style="background:#f3ede4"></i><i style="background:#e59a8c"></i>
+        </div>
+        <p class="v-legenda">Exemplos ilustrativos</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Preço -->
+  <section class="secao" id="preco">
+    <div class="faixa duas-colunas preco">
+      <div>
+        <p class="sobretitulo">Investimento</p>
+        <h2>Um valor mensal, sem surpresa</h2>
+        <p class="texto-grande">Toda a equipe usa, sem custo por usuário. A mensalidade só começa depois que o sistema estiver funcionando no salão.</p>
+      </div>
+      <div class="cartao-preco">
+        <p class="pilula clara">Mensalidade</p>
+        <p class="valor">R$ 299<small>/mês</small></p>
+        <p class="implantacao"><b>Implantação: R$ 1.000</b>, em até 4x de R$ 250, pagas durante a implantação.</p>
+        <ul class="lista-check">
+          <li>Agenda, balcão, baixa, caixa, comissões e relatórios</li>
+          <li>Agendamento, confirmação e lembretes pelo WhatsApp</li>
+          <li>Fidelidade e planos de assinatura incluídos</li>
+          <li>Suporte pelo WhatsApp</li>
+        </ul>
+        <a class="botao menta grande largo" href="https://wa.me/5511943355979?text=Ol%C3%A1!%20Quero%20contratar%20o%20Ficou%20Marcado.">Quero contratar</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Dúvidas -->
+  <section class="secao nevoa" id="duvidas">
+    <div class="faixa estreita">
+      <p class="sobretitulo">Dúvidas</p>
+      <h2>Perguntas frequentes</h2>
+      <div class="faq">
+        <details>
+          <summary>Preciso instalar algum programa?</summary>
+          <p>Não. O Ficou Marcado abre no navegador do computador, do tablet ou do celular. Cada pessoa da equipe entra com o próprio e-mail e senha.</p>
+        </details>
+        <details>
+          <summary>O WhatsApp usado é o do salão?</summary>
+          <p>Sim. O salão conecta o próprio número lendo um QR Code, como no WhatsApp Web. Os clientes conversam com o mesmo número de sempre.</p>
+        </details>
+        <details>
+          <summary>O robô responde tudo sozinho?</summary>
+          <p>Ele cuida de agendar, mostrar e cancelar horários, enviar a confirmação e os lembretes. Quando o cliente pede um atendente, a conversa passa para a recepção, que responde pelo próprio sistema.</p>
+        </details>
+        <details>
+          <summary>O sistema recebe os pagamentos dos clientes?</summary>
+          <p>Não. O recebimento continua na maquininha ou no PIX do salão. O sistema registra como cada atendimento foi pago, para o caixa, as comissões e os relatórios.</p>
+        </details>
+        <details>
+          <summary>Quando começo a pagar a mensalidade?</summary>
+          <p>Depois da implantação, quando o sistema já estiver funcionando no salão. A implantação leva até 7 dias e pode ser paga em até 4x de R$ 250.</p>
+        </details>
+        <details>
+          <summary>Vocês criam o logo e os materiais do meu salão?</summary>
+          <p>Sim. Fazemos a identidade visual completa e personalizada: logo, cores, site do salão, cartões de visita, artes para redes sociais e tabela de serviços. O orçamento é feito conforme o que o seu negócio precisar.</p>
+        </details>
+        <details>
+          <summary>Serve para barbearia e para salão de beleza?</summary>
+          <p>Sim. Funciona para salões, barbearias, esmalterias e estúdios de estética, com quantos profissionais o salão tiver.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- Chamada final -->
+  <section class="secao escura final">
+    <div class="faixa estreita centro">
+      <img src="img/logo-fm.png" alt="" width="96" height="96">
+      <h2>Vamos deixar a agenda do seu salão <span class="menta">marcada?</span></h2>
+      <p class="texto-grande">Fale com a Gisele e veja o sistema funcionando.</p>
+      <a class="botao menta grande" href="https://wa.me/5511943355979?text=Ol%C3%A1!%20Quero%20conhecer%20o%20Ficou%20Marcado.">Chamar no WhatsApp: (11) 94335-5979</a>
+    </div>
+  </section>
+</main>
+
+<footer class="rodape">
+  <div class="faixa rodape-grade">
+    <div class="marca">
+      <img src="img/logo-fm.png" alt="" width="40" height="40">
+      <span>ficou<br>marcado</span>
+    </div>
+    <p>Seu horário. Seu estilo.</p>
+    <p>Gisele Almeida · Telefone e WhatsApp: <a href="https://wa.me/5511943355979">(11) 94335-5979</a></p>
+    <p class="copy">© 2026 Ficou Marcado · <a href="https://app.ficoumarcado.com.br/">Entrar no sistema</a></p>
+  </div>
+</footer>
+
+<script src="site.js" defer></script>
+</body>
+</html>
