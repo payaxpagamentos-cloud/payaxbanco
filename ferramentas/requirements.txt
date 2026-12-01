@@ -1,0 +1,4 @@
+# Ferramentas gratuitas da agência (rodam sem internet depois de baixar os modelos).
+faster-whisper==1.2.1
+# A versão 16+ do av quebra o faster-whisper 1.2.1 (erro "metadata_errors").
+av>=14,<16
