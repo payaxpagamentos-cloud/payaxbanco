@@ -195,6 +195,7 @@ export async function abrirAgendamento(id) {
       const aberta = !['concluido', 'cancelado', 'faltou'].includes(ag.status);
       const itens = el('div', { class: 'comanda-itens' }, ag.itens.map((i) => el('div', { class: 'item' },
         el('div', {}, el('b', {}, i.descricao), el('div', { class: 'mudo pequeno' }, `${i.tipo === 'produto' ? `Produto · ${i.quantidade} un. · ` : `${i.duracao_min} min · `}${i.profissional_nome}`,
+          i.coberto_assinatura ? ' · incluso no plano' : '',
           ag.status === 'concluido' && i.comissao_centavos ? ` · comissão ${dinheiro(i.comissao_centavos)}` : '')),
         el('span', { class: 'num' }, dinheiro(i.preco_centavos * i.quantidade)),
         aberta && equipe && ag.itens.length > 1 ? el('button', { class: 'btn-icone', title: 'Remover', 'aria-label': 'Remover item', onclick: (e) => executar(e.currentTarget, () => api.del(`/agendamentos/${ag.id}/itens/${i.id}`)) }, icone('lixo')) : el('span'))));
@@ -241,11 +242,14 @@ export async function abrirAgendamento(id) {
             aberta && equipe ? el('button', { class: 'btn pequeno', onclick: async () => { const r = await adicionarItem(ag); if (r) { ag = r; mudou = true; desenhar(); } } }, icone('mais'), 'Item') : null),
           itens,
           el('div', { class: 'comanda-total', style: { marginTop: '10px' } },
+            ag.desconto_assinatura_centavos ? [el('span', { class: 'mudo' }, `Plano ${ag.plano_nome ?? ''}`), el('span', { class: 'num' }, `− ${dinheiro(ag.desconto_assinatura_centavos)}`)] : null,
+            ag.desconto_fidelidade_centavos ? [el('span', { class: 'mudo' }, `Resgate: ${ag.recompensa_nome ?? 'pontos'}`), el('span', { class: 'num' }, `− ${dinheiro(ag.desconto_fidelidade_centavos)}`)] : null,
             ag.desconto_centavos ? [el('span', { class: 'mudo' }, 'Desconto'), el('span', { class: 'num' }, `− ${dinheiro(ag.desconto_centavos)}`)] : null,
             ag.acrescimo_centavos ? [el('span', { class: 'mudo' }, 'Acréscimo'), el('span', { class: 'num' }, `+ ${dinheiro(ag.acrescimo_centavos)}`)] : null,
             el('b', {}, 'Total'), el('span', { class: 'grande num' }, dinheiro(ag.total_centavos))),
-          ag.pagamentos.length ? el('div', { class: 'chips', style: { marginTop: '10px' } }, ag.pagamentos.map((p) => el('span', { class: `etiqueta ${p.estornado ? 'erro' : 'ok'}` },
-            `${FORMAS[p.forma]} ${dinheiro(p.valor_centavos)}${p.estornado ? ' (estornado)' : ''}`))) : null),
+          ag.pagamentos.length || ag.pontos_ganhos ? el('div', { class: 'chips', style: { marginTop: '10px' } }, ag.pagamentos.map((p) => el('span', { class: `etiqueta ${p.estornado ? 'erro' : 'ok'}` },
+            `${FORMAS[p.forma]} ${dinheiro(p.valor_centavos)}${p.estornado ? ' (estornado)' : ''}`)),
+          ag.pontos_ganhos && ag.status === 'concluido' ? el('span', { class: 'selo-plano' }, icone('estrela'), `+${ag.pontos_ganhos} pontos`) : null) : null),
         el('div', { class: 'linha' }, acoesStatus,
           equipe && ag.cliente_telefone ? el('a', { class: 'btn', href: `#/whatsapp?tel=${ag.cliente_telefone}`, onclick: () => fechar() }, icone('whatsapp'), 'Conversa') : null));
     }
@@ -287,7 +291,10 @@ async function adicionarItem(ag) {
 }
 
 /** Baixa do serviço: desconto, acréscimo e uma ou mais formas de pagamento. */
-export function baixa(ag) {
+export async function baixa(ag) {
+  const ben = await api.get(`/agendamentos/${ag.id}/beneficios`).catch(() => ({}));
+  let usarPlano = Boolean(ben.assinatura?.total);
+  let recompensa = null;
   return modal('Dar baixa no atendimento', (fechar) => {
     const desconto = el('input', { inputmode: 'decimal', placeholder: '0,00' });
     const tipoDesc = selecao('tipo', [['valor', 'R$'], ['pct', '%']], 'valor', { style: { width: '74px' } });
@@ -303,9 +310,31 @@ export function baixa(ag) {
 
     const calc = () => {
       const sub = ag.subtotal_centavos;
-      const d = tipoDesc.value === 'pct' ? Math.round(sub * (Number(desconto.value.replace(',', '.')) || 0) / 100) : paraCentavos(desconto.value) || 0;
+      const plano = usarPlano ? ben.assinatura.total : 0;
+      const fid = recompensa ? Math.min(recompensa.valor_centavos, sub - plano) : 0;
+      const base = sub - plano - fid;
+      const d = tipoDesc.value === 'pct' ? Math.round(base * (Number(desconto.value.replace(',', '.')) || 0) / 100) : paraCentavos(desconto.value) || 0;
       const a = paraCentavos(acrescimo.value) || 0;
-      return { sub, d, a, total: Math.max(0, sub - d + a) };
+      return { sub, d, a, plano, fid, total: Math.max(0, base - d + a) };
+    };
+    const blocoBeneficios = el('div', { class: 'pilha' });
+    const desenharBeneficios = () => {
+      const as = ben.assinatura;
+      const fi = ben.fidelidade;
+      limpar(blocoBeneficios,
+        as ? el('div', { class: 'beneficio' }, el('span', { class: 'bolha' }, icone('diamante')),
+          el('div', { class: 'espaco' }, el('b', {}, `Plano ${as.plano}`),
+            el('div', { class: 'mudo pequeno' }, as.aviso ?? (as.itens.length ? as.itens.map((i) => `${i.descricao}: ${i.coberto ? 'incluso' : `−${dinheiro(i.desconto)}`}`).join(' · ') : 'Nenhum item desta comanda tem benefício.'))),
+          as.total ? el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: usarPlano, onchange: (e) => { usarPlano = e.target.checked; recompensa = null; desenharBeneficios(); desenhar(); } }),
+            el('b', { class: 'num' }, `−${dinheiro(as.total)}`)) : null) : null,
+        fi ? el('div', { class: 'beneficio', style: { flexDirection: 'column', alignItems: 'stretch' } },
+          el('div', { class: 'linha' }, el('span', { class: 'bolha' }, icone('estrela')), el('div', { class: 'espaco' }, el('b', {}, `${fi.saldo.toLocaleString('pt-BR')} pontos`),
+            el('div', { class: 'mudo pequeno' }, recompensa ? `Resgatando: ${recompensa.nome}` : 'Toque numa recompensa para resgatar.'))),
+          fi.recompensas.length ? el('div', { class: 'recompensas' }, fi.recompensas.map((r) => el('button', {
+            type: 'button', class: recompensa?.id === r.id ? 'ativo' : '', disabled: !r.disponivel || (!usarPlano && Boolean(ben.assinatura?.total) && r.tipo === 'servico'), title: r.motivo ?? '',
+            onclick: () => { recompensa = recompensa?.id === r.id ? null : r; desenharBeneficios(); desenhar(); },
+          }, el('b', {}, r.nome), el('small', {}, `${r.pontos} pts${r.disponivel ? ` · −${dinheiro(r.valor_centavos)}` : ` · ${r.motivo ?? ''}`}`)))) : null,
+          el('div', { class: 'mudo pequeno' }, `Ganha cerca de ${Math.floor((calc().total / 100) * fi.pontos_por_real)} pontos nesta baixa.`)) : null);
     };
     const desenhar = () => {
       const { total } = calc();
@@ -339,13 +368,15 @@ export function baixa(ag) {
       e.preventDefault();
       acao(ok, async () => {
         const { d, a } = calc();
-        const r = await api.post(`/agendamentos/${ag.id}/baixa`, { desconto_centavos: d, acrescimo_centavos: a,
-          pagamentos: pagamentos.map((p) => ({ forma: p.forma, valor_centavos: p.valor || 0 })) });
-        toast('Baixa registrada. Atendimento concluído!');
+        const { total } = calc();
+        const r = await api.post(`/agendamentos/${ag.id}/baixa`, { desconto_centavos: d, acrescimo_centavos: a, usar_assinatura: usarPlano, recompensa_id: recompensa?.id ?? null,
+          pagamentos: total ? pagamentos.map((p) => ({ forma: p.forma, valor_centavos: p.valor || 0 })) : [] });
+        toast(r.pontos_ganhos ? `Atendimento concluído! O cliente ganhou ${r.pontos_ganhos} pontos.` : 'Baixa registrada. Atendimento concluído!');
         fechar(r);
       });
     } },
     el('div', { class: 'comanda-total' }, el('span', { class: 'mudo' }, `${ag.cliente_nome} · ${ag.itens.length} item(ns)`), el('span', { class: 'num' }, dinheiro(ag.subtotal_centavos))),
+    blocoBeneficios,
     el('div', { class: 'duas' },
       el('div', { class: 'campo' }, el('span', {}, 'Desconto'), el('div', { class: 'linha', style: { flexWrap: 'nowrap', gap: '6px' } }, tipoDesc, desconto)),
       campo('Acréscimo (R$)', acrescimo)),
@@ -357,6 +388,7 @@ export function baixa(ag) {
     el('div', { class: 'campo' }, recebido, troco),
     el('div', { class: 'comanda-total' }, el('b', {}, 'Total a receber'), totalEl),
     el('div', { class: 'acoes' }, el('button', { type: 'button', class: 'btn', onclick: () => fechar() }, 'Voltar'), ok));
+    desenharBeneficios();
     desenhar();
     return form;
   });

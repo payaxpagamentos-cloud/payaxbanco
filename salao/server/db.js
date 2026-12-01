@@ -213,6 +213,95 @@ CREATE TABLE IF NOT EXISTS whatsapp_mensagens (
 CREATE INDEX IF NOT EXISTS ix_mensagens_telefone ON whatsapp_mensagens(telefone, id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_mensagens_externo ON whatsapp_mensagens(id_externo) WHERE id_externo IS NOT NULL;
 
+-- ---------- Módulo opcional: fidelidade (pontos e recompensas) ----------
+CREATE TABLE IF NOT EXISTS recompensas (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  nome TEXT NOT NULL,
+  pontos INTEGER NOT NULL CHECK (pontos > 0),
+  -- 'desconto': abate valor_centavos; 'servico': o serviço sai de graça (precisa estar na comanda).
+  tipo TEXT NOT NULL CHECK (tipo IN ('desconto','servico')),
+  valor_centavos INTEGER NOT NULL DEFAULT 0 CHECK (valor_centavos >= 0),
+  servico_id INTEGER REFERENCES servicos(id),
+  ativo INTEGER NOT NULL DEFAULT 1,
+  criado_em TEXT NOT NULL,
+  CHECK (tipo <> 'servico' OR servico_id IS NOT NULL)
+);
+
+-- Extrato de pontos: o saldo é a soma. Ganho e resgate na baixa; estorno desfaz os dois; ajuste manual.
+CREATE TABLE IF NOT EXISTS fidelidade_movimentos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  cliente_id INTEGER NOT NULL REFERENCES clientes(id),
+  tipo TEXT NOT NULL CHECK (tipo IN ('ganho','resgate','estorno','ajuste')),
+  pontos INTEGER NOT NULL,
+  descricao TEXT NOT NULL,
+  agendamento_id INTEGER REFERENCES agendamentos(id),
+  recompensa_id INTEGER REFERENCES recompensas(id),
+  usuario_id INTEGER REFERENCES usuarios(id),
+  criado_em TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_fidelidade_cliente ON fidelidade_movimentos(cliente_id);
+
+-- ---------- Módulo opcional: planos de assinatura (clube mensal) ----------
+CREATE TABLE IF NOT EXISTS planos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  nome TEXT NOT NULL,
+  descricao TEXT,
+  preco_centavos INTEGER NOT NULL CHECK (preco_centavos >= 0),
+  -- Desconto em serviços e produtos que não estão inclusos no plano.
+  desconto_servicos_pct REAL NOT NULL DEFAULT 0 CHECK (desconto_servicos_pct BETWEEN 0 AND 100),
+  desconto_produtos_pct REAL NOT NULL DEFAULT 0 CHECK (desconto_produtos_pct BETWEEN 0 AND 100),
+  ativo INTEGER NOT NULL DEFAULT 1,
+  criado_em TEXT NOT NULL
+);
+
+-- Serviços inclusos por mês (quantidade 0 = ilimitado).
+CREATE TABLE IF NOT EXISTS plano_servicos (
+  plano_id INTEGER NOT NULL REFERENCES planos(id) ON DELETE CASCADE,
+  servico_id INTEGER NOT NULL REFERENCES servicos(id),
+  quantidade INTEGER NOT NULL DEFAULT 0 CHECK (quantidade >= 0),
+  PRIMARY KEY (plano_id, servico_id)
+);
+
+CREATE TABLE IF NOT EXISTS assinaturas (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  cliente_id INTEGER NOT NULL REFERENCES clientes(id),
+  plano_id INTEGER NOT NULL REFERENCES planos(id),
+  status TEXT NOT NULL DEFAULT 'ativa' CHECK (status IN ('ativa','suspensa','cancelada')),
+  inicio TEXT NOT NULL,
+  dia_vencimento INTEGER NOT NULL CHECK (dia_vencimento BETWEEN 1 AND 28),
+  preco_centavos INTEGER NOT NULL CHECK (preco_centavos >= 0),
+  observacoes TEXT,
+  cancelada_em TEXT,
+  criado_por INTEGER REFERENCES usuarios(id),
+  criado_em TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_assinaturas_cliente ON assinaturas(cliente_id);
+
+CREATE TABLE IF NOT EXISTS mensalidades (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  assinatura_id INTEGER NOT NULL REFERENCES assinaturas(id),
+  competencia TEXT NOT NULL,
+  vencimento TEXT NOT NULL,
+  valor_centavos INTEGER NOT NULL CHECK (valor_centavos >= 0),
+  status TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente','paga','cancelada')),
+  forma TEXT,
+  pago_em TEXT,
+  pago_por INTEGER REFERENCES usuarios(id),
+  UNIQUE (assinatura_id, competencia)
+);
+
+-- Serviços usados pela assinatura em cada mês (controla o limite do plano).
+CREATE TABLE IF NOT EXISTS assinatura_usos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  assinatura_id INTEGER NOT NULL REFERENCES assinaturas(id),
+  agendamento_id INTEGER NOT NULL REFERENCES agendamentos(id),
+  item_id INTEGER NOT NULL REFERENCES agendamento_itens(id) ON DELETE CASCADE,
+  servico_id INTEGER NOT NULL REFERENCES servicos(id),
+  competencia TEXT NOT NULL,
+  criado_em TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_usos_assinatura ON assinatura_usos(assinatura_id, competencia);
+
 CREATE TABLE IF NOT EXISTS auditoria (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   usuario_id INTEGER REFERENCES usuarios(id),
@@ -241,10 +330,18 @@ const PADROES = {
   lembrete_ativo: '1',
   lembrete_horas: '24',
   pos_atendimento_ativo: '0',
+  // Módulos opcionais.
+  modulo_fidelidade: '0',
+  fidelidade_pontos_por_real: '1',
+  fidelidade_avisar: '1',
+  modulo_assinatura: '0',
+  assinatura_tolerancia_dias: '5',
+  assinatura_comissao: 'tabela',
   msg_boas_vindas: 'Olá, {cliente}! 💇 Bem-vindo(a) ao *{salao}*.',
   msg_confirmacao: '✅ Agendamento registrado!\n\n*{servico}* com {profissional}\n📅 {data} às {hora}\n📍 {salao} {endereco}\n\nSe precisar, é só mandar *menu* para remarcar ou cancelar.',
   msg_lembrete: 'Oi, {cliente}! Lembrete do seu horário no *{salao}*:\n\n*{servico}* com {profissional}\n📅 {data} às {hora}\n\nResponda *1* para confirmar ou *2* para cancelar.',
   msg_cancelamento: 'Seu agendamento de *{servico}* em {data} às {hora} foi cancelado. Quando quiser remarcar, mande *menu*. 💜',
+  msg_pontos: '⭐ Você ganhou *{pontos} pontos* no {salao}! Seu saldo agora é de *{saldo} pontos*. Mande *menu* e escolha *Meus pontos* para ver as recompensas.',
   msg_pos_atendimento: 'Obrigado pela visita, {cliente}! Esperamos você de volta no *{salao}*. ✨',
 };
 
@@ -254,6 +351,7 @@ function abrir(arquivo = config.dbFile) {
   db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   if (arquivo !== ':memory:') db.exec('PRAGMA journal_mode = WAL;');
   db.exec(SCHEMA);
+  migrar(db);
   const agora = new Date().toISOString();
   const inserirConfig = db.prepare('INSERT OR IGNORE INTO configuracoes (chave, valor) VALUES (?, ?)');
   for (const [k, v] of Object.entries(PADROES)) inserirConfig.run(k, v);
@@ -264,6 +362,24 @@ function abrir(arquivo = config.dbFile) {
       .run(config.admin.nome, config.admin.email, hashSenha(config.admin.senha), agora);
   }
   return db;
+}
+
+/** Colunas incluídas depois da primeira versão (bancos já instalados recebem com ALTER TABLE). */
+const COLUNAS = {
+  agendamentos: {
+    desconto_assinatura_centavos: 'INTEGER NOT NULL DEFAULT 0',
+    desconto_fidelidade_centavos: 'INTEGER NOT NULL DEFAULT 0',
+    assinatura_id: 'INTEGER REFERENCES assinaturas(id)',
+    recompensa_id: 'INTEGER REFERENCES recompensas(id)',
+  },
+  agendamento_itens: { desconto_assinatura_centavos: 'INTEGER NOT NULL DEFAULT 0', coberto_assinatura: 'INTEGER NOT NULL DEFAULT 0' },
+  caixa: { mensalidade_id: 'INTEGER REFERENCES mensalidades(id)' },
+};
+function migrar(db) {
+  for (const [tabela, cols] of Object.entries(COLUNAS)) {
+    const existentes = new Set(db.prepare(`PRAGMA table_info(${tabela})`).all().map((c) => c.name));
+    for (const [col, tipo] of Object.entries(cols)) if (!existentes.has(col)) db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${col} ${tipo}`);
+  }
 }
 
 /** Transação simples: confirma se fn termina, desfaz se lançar erro. */
@@ -288,4 +404,4 @@ function auditar(db, usuarioId, acao, detalhes) {
     .run(usuarioId ?? null, acao, detalhes ? JSON.stringify(detalhes) : null, new Date().toISOString());
 }
 
-module.exports = { abrir, transacao, lerConfig, salvarConfig, auditar, PADROES };
+module.exports = { abrir, transacao, lerConfig, salvarConfig, auditar, PADROES, SCHEMA };

@@ -47,6 +47,7 @@ module.exports = (db) => {
     const m = db.prepare('SELECT * FROM caixa WHERE id = ?').get(Number(req.params.id));
     if (!m) throw naoEncontrado('Lançamento');
     if (m.agendamento_id) throw new ErroNegocio('Este lançamento é de uma baixa: estorne pelo atendimento.');
+    if (m.mensalidade_id) throw new ErroNegocio('Este lançamento é de uma mensalidade: estorne pela assinatura.');
     db.prepare('UPDATE caixa SET estornado = 1 WHERE id = ?').run(m.id);
     auditar(db, req.usuario.id, 'caixa.estornar', { id: m.id });
     res.json({ ok: true });

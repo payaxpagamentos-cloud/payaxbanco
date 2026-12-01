@@ -2,6 +2,8 @@ import { api } from '../api.js';
 import { cabecalho, contexto } from '../app.js';
 import { el, limpar, icone, modal, campo, acao, toast, dinheiro, dataBr, hhmm, telefone, etiqueta, vazio, lerForm, confirmar } from '../ui.js';
 import { novoAgendamento, abrirAgendamento } from './atendimento.js';
+import { extrato } from './fidelidade.js';
+import { novaAssinatura, detalhe as detalheAssinatura } from './assinaturas.js';
 
 export async function render(raiz) {
   const tabela = el('div');
@@ -49,12 +51,22 @@ export function editar(c = null) {
 }
 
 async function ficha(id, aoMudar) {
-  const c = await api.get(`/clientes/${id}`);
+  const [c, ben] = await Promise.all([api.get(`/clientes/${id}`), api.get(`/clientes/${id}/beneficios`)]);
   const admin = contexto().usuario.perfil === 'admin';
+  const modulos = contexto().modulos;
   await modal(c.nome, (fechar) => [
     el('div', { class: 'grade g4', style: { gap: '10px', marginBottom: '14px' } },
       [['Visitas', c.resumo.visitas], ['Gasto total', dinheiro(c.resumo.total)], ['Faltas', c.resumo.faltas], ['Cancelados', c.resumo.cancelados]]
         .map(([r, v]) => el('div', { class: 'cartao vidro kpi', style: { padding: '12px' } }, el('div', { class: 'rotulo' }, r), el('div', { class: 'valor', style: { fontSize: '20px', marginTop: '4px' } }, v)))),
+    modulos.fidelidade || modulos.assinatura ? el('div', { class: 'grade g2', style: { gap: '10px', marginBottom: '14px' } },
+      ben.fidelidade ? el('div', { class: 'beneficio clicavel', style: { cursor: 'pointer' }, onclick: () => { fechar(); extrato(c, admin, aoMudar); } },
+        el('span', { class: 'bolha' }, icone('estrela')), el('div', { class: 'espaco' }, el('b', {}, `${ben.fidelidade.saldo.toLocaleString('pt-BR')} pontos`), el('div', { class: 'mudo pequeno' }, 'Ver extrato'))) : null,
+      modulos.assinatura ? (ben.assinatura
+        ? el('div', { class: 'beneficio', style: { cursor: 'pointer' }, onclick: () => { fechar(); detalheAssinatura(ben.assinatura.id, admin).then(aoMudar); } },
+          el('span', { class: 'bolha' }, icone('diamante')), el('div', { class: 'espaco' }, el('b', {}, ben.assinatura.plano.nome),
+            el('div', { class: 'mudo pequeno' }, { em_dia: 'Assinatura em dia', atrasada: 'Mensalidade em atraso', suspensa: 'Assinatura suspensa' }[ben.assinatura.situacao])))
+        : el('button', { class: 'beneficio', style: { cursor: 'pointer', font: 'inherit', color: 'inherit', textAlign: 'left' }, onclick: async () => { fechar(); if (await novaAssinatura(c)) aoMudar(); } },
+          el('span', { class: 'bolha' }, icone('diamante')), el('div', {}, el('b', {}, 'Sem plano'), el('div', { class: 'mudo pequeno' }, 'Criar assinatura')))) : null) : null,
     el('dl', { class: 'lista-info' },
       el('dt', {}, 'WhatsApp'), el('dd', {}, telefone(c.telefone) || '—'), el('dt', {}, 'E-mail'), el('dd', {}, c.email || '—'),
       el('dt', {}, 'Nascimento'), el('dd', {}, dataBr(c.nascimento)), el('dt', {}, 'Observações'), el('dd', {}, c.observacoes || '—')),

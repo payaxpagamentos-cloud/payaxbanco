@@ -13,13 +13,15 @@ const PAGINAS = {
   servicos: { titulo: 'Serviços', icone: 'tesoura', perfis: ['admin', 'recepcao'], mod: () => import('./paginas/servicos.js') },
   equipe: { titulo: 'Profissionais', icone: 'usuario', perfis: ['admin', 'recepcao'], mod: () => import('./paginas/equipe.js') },
   produtos: { titulo: 'Produtos', icone: 'produto', perfis: ['admin', 'recepcao'], mod: () => import('./paginas/produtos.js') },
+  fidelidade: { titulo: 'Fidelidade', icone: 'estrela', perfis: ['admin', 'recepcao'], modulo: 'fidelidade', mod: () => import('./paginas/fidelidade.js') },
+  assinaturas: { titulo: 'Planos de assinatura', icone: 'diamante', perfis: ['admin', 'recepcao'], modulo: 'assinatura', mod: () => import('./paginas/assinaturas.js') },
   config: { titulo: 'Configurações', icone: 'config', perfis: ['admin'], mod: () => import('./paginas/config.js') },
 };
 const MENU = [
   [null, ['painel', 'agenda', 'profissional']],
   ['Atendimento', ['clientes', 'whatsapp', 'caixa']],
   ['Gestão', ['comissoes', 'relatorios']],
-  ['Cadastros', ['equipe', 'servicos', 'produtos', 'config']],
+  ['Cadastros', ['equipe', 'servicos', 'produtos', 'fidelidade', 'assinaturas', 'config']],
 ];
 const PERFIS = { admin: 'Administrador', recepcao: 'Recepção', profissional: 'Profissional' };
 
@@ -33,7 +35,8 @@ const trocarTema = () => {
 };
 
 const raiz = document.getElementById('app');
-let ctx = { usuario: null, salao: 'Salão', parar: null };
+let ctx = { usuario: null, salao: 'Salão', parar: null, modulos: {} };
+const permitida = (k) => PAGINAS[k]?.perfis.includes(ctx.usuario.perfil) && (!PAGINAS[k].modulo || ctx.modulos[PAGINAS[k].modulo]);
 
 window.addEventListener('salao:sair', () => { if (ctx.usuario) { ctx.usuario = null; toast('Sua sessão expirou. Entre novamente.', true); telaLogin(); } });
 
@@ -63,7 +66,7 @@ async function telaLogin() {
 function shell() {
   const nav = el('nav', { class: 'nav' });
   for (const [grupo, itens] of MENU) {
-    const visiveis = itens.filter((k) => PAGINAS[k].perfis.includes(ctx.usuario.perfil));
+    const visiveis = itens.filter(permitida);
     if (!visiveis.length) continue;
     if (grupo) nav.append(el('div', { class: 'grupo' }, grupo));
     for (const k of visiveis) nav.append(el('a', { href: `#/${k}`, dataset: { pagina: k } }, icone(PAGINAS[k].icone), el('span', {}, PAGINAS[k].titulo)));
@@ -122,7 +125,7 @@ async function navegar() {
   if (!ctx.usuario) return;
   const [nome, ...resto] = location.hash.replace(/^#\/?/, '').split('/');
   const padrao = ctx.usuario.perfil === 'profissional' ? 'profissional' : 'painel';
-  const chave = PAGINAS[nome]?.perfis.includes(ctx.usuario.perfil) ? nome : padrao;
+  const chave = permitida(nome) ? nome : padrao;
   if (chave !== nome) { location.hash = `#/${chave}`; return; }
   ctx.parar?.();
   ctx.parar = null;
@@ -147,6 +150,8 @@ async function iniciar() {
   try {
     ctx.usuario = await api.get('/auth/eu');
     ctx.salao = (await api.get('/publico')).salao_nome || 'Salão';
+    const cfg = await api.get('/configuracoes');
+    ctx.modulos = { fidelidade: cfg.modulo_fidelidade === '1', assinatura: cfg.modulo_assinatura === '1' };
   } catch {
     sessao.limpar();
     return telaLogin();

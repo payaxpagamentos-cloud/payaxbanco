@@ -94,6 +94,26 @@ function semear(db, { agora = local() } = {}) {
       }
     }
   }
+  // Módulos opcionais de demonstração: fidelidade e planos de assinatura.
+  db.prepare("UPDATE configuracoes SET valor = '1' WHERE chave IN ('modulo_fidelidade', 'modulo_assinatura')").run();
+  const insRec = db.prepare('INSERT INTO recompensas (nome, pontos, tipo, valor_centavos, servico_id, criado_em) VALUES (?, ?, ?, ?, ?, ?)');
+  insRec.run('R$ 15 de desconto', 150, 'desconto', 1500, null, iso);
+  insRec.run('Barba grátis', 300, 'servico', 0, barba, iso);
+  insRec.run('Hidratação grátis', 700, 'servico', 0, hidrat, iso);
+  const clube = Number(db.prepare("INSERT INTO planos (nome, descricao, preco_centavos, desconto_servicos_pct, desconto_produtos_pct, criado_em) VALUES ('Clube da Barba', 'Corte e barba à vontade, 10% no resto', 14990, 10, 10, ?)").run(iso).lastInsertRowid);
+  db.prepare('INSERT INTO plano_servicos (plano_id, servico_id, quantidade) VALUES (?, ?, 0), (?, ?, 0)').run(clube, corte, clube, barba);
+  const unhas = Number(db.prepare("INSERT INTO planos (nome, descricao, preco_centavos, desconto_servicos_pct, criado_em) VALUES ('Mãos e Pés', '4 pé e mão por mês', 21990, 0, ?)").run(iso).lastInsertRowid);
+  db.prepare('INSERT INTO plano_servicos (plano_id, servico_id, quantidade) VALUES (?, ?, 4)').run(unhas, peMao);
+  const inicio = somarDias(agora.data, -20);
+  const insAss = db.prepare('INSERT INTO assinaturas (cliente_id, plano_id, inicio, dia_vencimento, preco_centavos, criado_em) VALUES (?, ?, ?, ?, ?, ?)');
+  insAss.run(clientes[1], clube, inicio, Math.min(28, Number(inicio.slice(8, 10))), 14990, iso);
+  insAss.run(clientes[0], unhas, inicio, Math.min(28, Number(inicio.slice(8, 10))), 21990, iso);
+  require('./lib/beneficios').gerarMensalidades(db, agora.data);
+  db.prepare("UPDATE mensalidades SET status = 'paga', forma = 'pix', pago_em = ? WHERE assinatura_id = (SELECT id FROM assinaturas WHERE cliente_id = ?)").run(iso, clientes[1]);
+  // Pontos pelos atendimentos já concluídos (1 ponto por real).
+  db.prepare(`INSERT INTO fidelidade_movimentos (cliente_id, tipo, pontos, descricao, agendamento_id, criado_em)
+    SELECT cliente_id, 'ganho', total_centavos / 100, 'Atendimento #' || id, id, ? FROM agendamentos WHERE status = 'concluido' AND total_centavos >= 100`).run(iso);
+
   db.prepare("INSERT INTO caixa (data, tipo, forma, valor_centavos, descricao, categoria, criado_em) VALUES (?, 'saida', 'dinheiro', 3500, 'Café e água para clientes', 'despesa', ?)").run(agora.data, iso);
   return true;
 }

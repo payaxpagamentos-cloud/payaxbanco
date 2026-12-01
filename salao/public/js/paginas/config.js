@@ -9,13 +9,14 @@ export async function render(raiz) {
   const abas = el('div', { class: 'abas' });
   const corpo = el('div');
   raiz.append(cabecalho('Configurações', 'Dados do salão, regras da agenda, usuários do sistema e registro de alterações.'), abas, el('div', { style: { height: '14px' } }), corpo);
-  const desenharAbas = () => limpar(abas, [['salao', 'Salão e agenda'], ['usuarios', 'Usuários'], ['auditoria', 'Registro de alterações']].map(([k, t]) =>
+  const desenharAbas = () => limpar(abas, [['salao', 'Salão e agenda'], ['modulos', 'Módulos opcionais'], ['usuarios', 'Usuários'], ['auditoria', 'Registro de alterações']].map(([k, t]) =>
     el('button', { class: aba === k ? 'ativo' : '', onclick: () => { aba = k; desenharAbas(); carregar(); } }, t)));
   desenharAbas();
 
   async function carregar() {
     if (aba === 'salao') return salao();
     if (aba === 'usuarios') return usuarios();
+    if (aba === 'modulos') return modulos();
     const lista = await api.get('/auditoria');
     limpar(corpo, el('div', { class: 'cartao vidro' }, lista.length ? el('div', { class: 'tabela-rolagem' }, el('table', {}, el('tbody', {}, lista.map((a) => el('tr', {},
       el('td', { class: 'num' }, dataHora(a.criado_em)), el('td', {}, a.usuario_nome ?? 'sistema'), el('td', {}, el('code', {}, a.acao)), el('td', { class: 'mudo pequeno' }, a.detalhes ?? '')))))) : vazio('Nada registrado ainda.')));
@@ -38,6 +39,38 @@ export async function render(raiz) {
       campo('Antecedência mínima (min)', el('input', { name: 'antecedencia_min', type: 'number', min: 0, value: c.antecedencia_min }), 'Para agendar no mesmo dia.'),
       campo('Agendar até (dias)', el('input', { name: 'dias_agendamento', type: 'number', min: 1, max: 90, value: c.dias_agendamento }), 'Pelo WhatsApp.')),
     el('div', { class: 'acoes' }, ok));
+    limpar(corpo, form);
+  }
+
+  async function modulos() {
+    const c = await api.get('/configuracoes');
+    const ok = el('button', { class: 'btn primario' }, icone('check'), 'Salvar');
+    const liga = (nome, titulo, texto, ic) => el('label', { class: 'modulo-opcao' },
+      el('span', { class: 'bolha' }, icone(ic)), el('span', { class: 'espaco' }, el('b', {}, titulo), el('span', { class: 'mudo pequeno' }, texto)),
+      el('input', { type: 'checkbox', name: nome, class: 'interruptor', checked: c[nome] === '1' }));
+    const form = el('form', { class: 'grade g2', onsubmit: (e) => {
+      e.preventDefault();
+      acao(ok, async () => {
+        const d = Object.fromEntries(new FormData(form));
+        for (const k of ['modulo_fidelidade', 'fidelidade_avisar', 'modulo_assinatura']) d[k] = form.elements[k].checked;
+        await api.put('/configuracoes', d);
+        toast('Módulos salvos.');
+        setTimeout(() => location.reload(), 600);
+      });
+    } },
+    el('div', { class: 'cartao vidro form' },
+      liga('modulo_fidelidade', 'Programa de fidelidade', 'O cliente acumula pontos a cada atendimento pago e troca por descontos ou serviços grátis.', 'estrela'),
+      el('div', { class: 'duas' },
+        campo('Pontos por R$ 1,00 pago', el('input', { name: 'fidelidade_pontos_por_real', type: 'number', min: 0, max: 100, value: c.fidelidade_pontos_por_real })),
+        el('label', { class: 'check', style: { alignSelf: 'end', paddingBottom: '10px' } }, el('input', { type: 'checkbox', name: 'fidelidade_avisar', checked: c.fidelidade_avisar === '1' }), 'Avisar no WhatsApp quando ganhar pontos')),
+      el('p', { class: 'mudo pequeno', style: { margin: 0 } }, 'As recompensas são cadastradas em Cadastros › Fidelidade. O resgate é feito na baixa do atendimento e o cliente consulta o saldo pelo robô do WhatsApp.')),
+    el('div', { class: 'cartao vidro form' },
+      liga('modulo_assinatura', 'Planos de assinatura', 'Clube mensal: serviços inclusos por mês (ou ilimitados) e desconto no resto, com controle das mensalidades.', 'diamante'),
+      el('div', { class: 'duas' },
+        campo('Tolerância de atraso (dias)', el('input', { name: 'assinatura_tolerancia_dias', type: 'number', min: 0, max: 60, value: c.assinatura_tolerancia_dias }), 'Depois disso, os benefícios ficam suspensos até pagar.'),
+        campo('Comissão em serviço coberto pelo plano', selecao('assinatura_comissao', [['tabela', 'Sobre o preço de tabela'], ['nenhuma', 'Sem comissão']], c.assinatura_comissao))),
+      el('p', { class: 'mudo pequeno', style: { margin: 0 } }, 'Os planos e os assinantes ficam em Cadastros › Planos de assinatura. O pagamento da mensalidade entra no caixa.')),
+    el('div', { class: 'acoes', style: { gridColumn: '1 / -1' } }, ok));
     limpar(corpo, form);
   }
 

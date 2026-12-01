@@ -8,8 +8,10 @@ const { ErroNegocio } = require('../lib/erros');
 // Chaves que a tela de configurações pode alterar (a chave da Evolution e o token do webhook ficam de fora).
 const EDITAVEIS = ['salao_nome', 'salao_endereco', 'salao_telefone', 'intervalo_agenda_min', 'antecedencia_min', 'dias_agendamento', 'formas_pagamento',
   'robo_ativo', 'confirmar_automatico', 'avisar_agendamento', 'lembrete_ativo', 'lembrete_horas', 'pos_atendimento_ativo',
-  'msg_boas_vindas', 'msg_confirmacao', 'msg_lembrete', 'msg_cancelamento', 'msg_pos_atendimento'];
-const NUMERICAS = { intervalo_agenda_min: [5, 120], antecedencia_min: [0, 2880], dias_agendamento: [1, 90], lembrete_horas: [1, 72] };
+  'msg_boas_vindas', 'msg_confirmacao', 'msg_lembrete', 'msg_cancelamento', 'msg_pos_atendimento', 'msg_pontos',
+  'modulo_fidelidade', 'fidelidade_pontos_por_real', 'fidelidade_avisar', 'modulo_assinatura', 'assinatura_tolerancia_dias', 'assinatura_comissao'];
+const NUMERICAS = { intervalo_agenda_min: [5, 120], antecedencia_min: [0, 2880], dias_agendamento: [1, 90], lembrete_horas: [1, 72], fidelidade_pontos_por_real: [0, 100], assinatura_tolerancia_dias: [0, 60] };
+const BOOLEANAS = ['robo_ativo', 'confirmar_automatico', 'avisar_agendamento', 'lembrete_ativo', 'pos_atendimento_ativo', 'modulo_fidelidade', 'fidelidade_avisar', 'modulo_assinatura'];
 
 module.exports = (db) => {
   const r = express.Router();
@@ -31,7 +33,8 @@ module.exports = (db) => {
       }
       if (k === 'salao_nome' && !valor) throw new ErroNegocio('Informe o nome do salão.');
       if (valor.length > 2000) throw new ErroNegocio('Texto longo demais.');
-      if (['robo_ativo', 'confirmar_automatico', 'avisar_agendamento', 'lembrete_ativo', 'pos_atendimento_ativo'].includes(k)) valor = b[k] === true || valor === '1' || valor === 'true' ? '1' : '0';
+      if (k === 'assinatura_comissao' && !['tabela', 'nenhuma'].includes(valor)) throw new ErroNegocio('Comissão da assinatura inválida.');
+      if (BOOLEANAS.includes(k)) valor = b[k] === true || valor === '1' || valor === 'true' ? '1' : '0';
       salvarConfig(db, k, valor);
     }
     auditar(db, req.usuario.id, 'configuracoes.salvar', Object.keys(b).filter((k) => EDITAVEIS.includes(k)));

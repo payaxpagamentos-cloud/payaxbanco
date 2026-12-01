@@ -228,19 +228,42 @@ function removerItem(db, id, itemId) {
 }
 
 /**
- * Baixa do atendimento: fecha a comanda com desconto/acréscimo e as formas de pagamento (a soma deve dar o total),
- * calcula a comissão de cada item (proporcional ao desconto ou acréscimo), baixa o estoque dos produtos e lança no caixa.
+ * Baixa do atendimento: fecha a comanda e lança no caixa.
+ * Ordem dos abatimentos: plano de assinatura (por item) → recompensa de fidelidade → desconto manual; depois o acréscimo.
+ * Os pagamentos devem somar o total (total zero dispensa pagamento). A comissão de cada item sai sobre o valor cobrado dele;
+ * serviço coberto pelo plano paga comissão sobre o preço de tabela ou nenhuma (configuração assinatura_comissao).
+ * Com a fidelidade ligada, o cliente ganha pontos sobre o total pago.
  */
-function darBaixa(db, id, { desconto_centavos: desconto = 0, acrescimo_centavos: acrescimo = 0, pagamentos = [], usuarioId = null, data = local().data }) {
+function darBaixa(db, id, { desconto_centavos: desconto = 0, acrescimo_centavos: acrescimo = 0, pagamentos = [], recompensa_id: recompensaId = null,
+  usar_assinatura: usarAssinatura = true, usuarioId = null, data = local().data }) {
+  const beneficios = require('./beneficios');
   return transacao(db, () => {
     const ag = db.prepare('SELECT a.*, c.nome AS cliente_nome FROM agendamentos a JOIN clientes c ON c.id = a.cliente_id WHERE a.id = ?').get(id);
     if (!ag) throw naoEncontrado('Agendamento');
     if (ag.status === 'concluido') throw new ErroNegocio('Este atendimento já teve baixa.');
     if (['cancelado', 'faltou'].includes(ag.status)) throw new ErroNegocio('Reabra o agendamento antes de dar baixa.');
+    const m = beneficios.modulos(db);
     const itens = db.prepare('SELECT * FROM agendamento_itens WHERE agendamento_id = ?').all(id);
     const subtotal = itens.reduce((t, i) => t + i.preco_centavos * i.quantidade, 0);
-    if (desconto > subtotal + acrescimo) throw new ErroNegocio('O desconto é maior que o valor da comanda.');
-    const total = subtotal - desconto + acrescimo;
+
+    const assinatura = usarAssinatura ? beneficios.calcularAssinatura(db, ag, itens) : null;
+    const descAss = new Map((assinatura?.itens ?? []).map((x) => [x.item_id, x]));
+    const totalAss = assinatura?.total ?? 0;
+    let restante = subtotal - totalAss;
+
+    let recompensa = null;
+    let descFid = 0;
+    if (recompensaId) {
+      if (!m.fidelidade) throw new ErroNegocio('O módulo de fidelidade está desligado.');
+      recompensa = beneficios.validarRecompensa(db, recompensaId, ag.cliente_id);
+      const v = beneficios.valorRecompensa(recompensa, itens, new Map([...descAss].map(([k, x]) => [k, x.desconto])), restante);
+      if (!v.valor) throw new ErroNegocio(v.motivo || 'Esta recompensa não se aplica a esta comanda.');
+      descFid = v.valor;
+      restante -= descFid;
+    }
+    if (desconto > restante + acrescimo) throw new ErroNegocio('O desconto é maior que o valor da comanda.');
+    const total = restante - desconto + acrescimo;
+
     const pags = (pagamentos ?? []).filter((p) => p && Number(p.valor_centavos) > 0);
     for (const p of pags) {
       if (!FORMAS.includes(p.forma)) throw new ErroNegocio('Forma de pagamento inválida.');
@@ -248,26 +271,48 @@ function darBaixa(db, id, { desconto_centavos: desconto = 0, acrescimo_centavos:
     }
     const pago = pags.reduce((t, p) => t + p.valor_centavos, 0);
     if (pago !== total) throw new ErroNegocio(`Os pagamentos somam ${(pago / 100).toFixed(2)} e o total é ${(total / 100).toFixed(2)}.`);
-    // Comissão sobre o valor efetivamente cobrado de cada item.
-    const fator = subtotal > 0 ? total / subtotal : 0;
-    const upd = db.prepare('UPDATE agendamento_itens SET comissao_centavos = ? WHERE id = ?');
-    for (const i of itens) upd.run(Math.round(i.preco_centavos * i.quantidade * fator * i.comissao_pct / 100), i.id);
+
+    // Comissão: o que não é coberto pelo plano recebe, proporcionalmente, a recompensa, o desconto e o acréscimo.
+    const baseCobravel = subtotal - totalAss;
+    const fator = baseCobravel > 0 ? total / baseCobravel : 0;
+    const comissaoTabela = m.cfg.assinatura_comissao !== 'nenhuma';
+    const upd = db.prepare('UPDATE agendamento_itens SET comissao_centavos = ?, desconto_assinatura_centavos = ?, coberto_assinatura = ? WHERE id = ?');
+    for (const i of itens) {
+      const da = descAss.get(i.id);
+      const valor = i.preco_centavos * i.quantidade;
+      const base = da?.coberto ? (comissaoTabela ? valor : 0) : (valor - (da?.desconto ?? 0)) * fator;
+      upd.run(Math.round(base * i.comissao_pct / 100), da?.desconto ?? 0, da?.coberto ? 1 : 0, i.id);
+    }
     for (const i of itens.filter((x) => x.tipo === 'produto')) {
       db.prepare('UPDATE produtos SET estoque = estoque - ? WHERE id = ?').run(i.quantidade, i.produto_id);
     }
     const agora = new Date().toISOString();
+    if (assinatura && totalAss) {
+      const insUso = db.prepare('INSERT INTO assinatura_usos (assinatura_id, agendamento_id, item_id, servico_id, competencia, criado_em) VALUES (?, ?, ?, ?, ?, ?)');
+      for (const x of assinatura.itens.filter((y) => y.coberto)) insUso.run(assinatura.assinatura_id, id, x.item_id, x.servico_id, assinatura.competencia, agora);
+    }
+    const insPontos = db.prepare(`INSERT INTO fidelidade_movimentos (cliente_id, tipo, pontos, descricao, agendamento_id, recompensa_id, usuario_id, criado_em)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+    if (recompensa) insPontos.run(ag.cliente_id, 'resgate', -recompensa.pontos, `Resgate: ${recompensa.nome}`, id, recompensa.id, usuarioId, agora);
+    let pontosGanhos = 0;
+    if (m.fidelidade && total > 0) {
+      pontosGanhos = beneficios.pontosPorValor(db, total);
+      if (pontosGanhos) insPontos.run(ag.cliente_id, 'ganho', pontosGanhos, `Atendimento #${id}`, id, null, usuarioId, agora);
+    }
     const insCaixa = db.prepare(`INSERT INTO caixa (data, tipo, forma, valor_centavos, descricao, categoria, agendamento_id, criado_por, criado_em)
       VALUES (?, 'entrada', ?, ?, ?, 'atendimento', ?, ?, ?)`);
     for (const p of pags) insCaixa.run(data, p.forma, p.valor_centavos, `Atendimento #${id} — ${ag.cliente_nome}`, id, usuarioId, agora);
     db.prepare(`UPDATE agendamentos SET status = 'concluido', subtotal_centavos = ?, desconto_centavos = ?, acrescimo_centavos = ?, total_centavos = ?,
+      desconto_assinatura_centavos = ?, desconto_fidelidade_centavos = ?, assinatura_id = ?, recompensa_id = ?,
       concluido_em = ?, concluido_por = ?, iniciado_em = COALESCE(iniciado_em, ?) WHERE id = ?`)
-      .run(subtotal, desconto, acrescimo, total, agora, usuarioId, agora, id);
-    return { total };
+      .run(subtotal, desconto, acrescimo, total, totalAss, descFid, totalAss ? assinatura.assinatura_id : null, recompensa?.id ?? null, agora, usuarioId, agora, id);
+    return { total, pontos_ganhos: pontosGanhos };
   });
 }
 
-/** Desfaz a baixa: estorna o caixa, devolve o estoque e zera as comissões. O atendimento volta para "em atendimento". */
-function estornarBaixa(db, id) {
+/** Desfaz a baixa: estorna caixa, estoque, comissões, usos do plano e pontos. O atendimento volta para "em atendimento". */
+function estornarBaixa(db, id, usuarioId = null) {
+  const beneficios = require('./beneficios');
   return transacao(db, () => {
     const ag = db.prepare('SELECT * FROM agendamentos WHERE id = ?').get(id);
     if (!ag) throw naoEncontrado('Agendamento');
@@ -276,8 +321,12 @@ function estornarBaixa(db, id) {
     for (const i of db.prepare("SELECT * FROM agendamento_itens WHERE agendamento_id = ? AND tipo = 'produto'").all(id)) {
       db.prepare('UPDATE produtos SET estoque = estoque + ? WHERE id = ?').run(i.quantidade, i.produto_id);
     }
-    db.prepare('UPDATE agendamento_itens SET comissao_centavos = 0 WHERE agendamento_id = ?').run(id);
-    db.prepare("UPDATE agendamentos SET status = 'em_atendimento', concluido_em = NULL, concluido_por = NULL WHERE id = ?").run(id);
+    db.prepare('DELETE FROM assinatura_usos WHERE agendamento_id = ?').run(id);
+    beneficios.estornarPontos(db, id, usuarioId);
+    db.prepare('UPDATE agendamento_itens SET comissao_centavos = 0, desconto_assinatura_centavos = 0, coberto_assinatura = 0 WHERE agendamento_id = ?').run(id);
+    db.prepare(`UPDATE agendamentos SET status = 'em_atendimento', concluido_em = NULL, concluido_por = NULL, desconto_assinatura_centavos = 0,
+      desconto_fidelidade_centavos = 0, assinatura_id = NULL, recompensa_id = NULL, desconto_centavos = 0, acrescimo_centavos = 0 WHERE id = ?`).run(id);
+    recalcularTotais(db, id);
   });
 }
 
@@ -291,6 +340,9 @@ function detalhe(db, id) {
   ag.itens = db.prepare(`SELECT i.*, p.nome AS profissional_nome FROM agendamento_itens i JOIN profissionais p ON p.id = i.profissional_id
     WHERE agendamento_id = ? ORDER BY i.id`).all(id);
   ag.pagamentos = db.prepare('SELECT forma, valor_centavos, estornado, criado_em FROM caixa WHERE agendamento_id = ? ORDER BY id').all(id);
+  ag.pontos_ganhos = db.prepare("SELECT COALESCE(SUM(pontos), 0) AS p FROM fidelidade_movimentos WHERE agendamento_id = ? AND tipo = 'ganho'").get(id).p;
+  ag.recompensa_nome = ag.recompensa_id ? db.prepare('SELECT nome FROM recompensas WHERE id = ?').get(ag.recompensa_id)?.nome : null;
+  ag.plano_nome = ag.assinatura_id ? db.prepare('SELECT p.nome FROM assinaturas a JOIN planos p ON p.id = a.plano_id WHERE a.id = ?').get(ag.assinatura_id)?.nome : null;
   return ag;
 }
 

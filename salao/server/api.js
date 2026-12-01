@@ -24,6 +24,7 @@ function criarApi(db) {
   api.use('/', require('./routes/cadastros')(db));
   api.use('/', require('./routes/agenda')(db));
   api.use('/', require('./routes/financeiro')(db));
+  api.use('/', require('./routes/beneficios')(db));
   api.use('/whatsapp', require('./routes/whatsapp')(db));
   api.use('/', require('./routes/sistema')(db));
   api.use((_req, _res, next) => next(new ErroNegocio('Rota não encontrada.', 404)));

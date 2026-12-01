@@ -4,6 +4,7 @@ const config = require('./config');
 const { abrir } = require('./db');
 const { criarApp } = require('./app');
 const { enviarLembretes } = require('./lib/lembretes');
+const { gerarMensalidades } = require('./lib/beneficios');
 
 const db = abrir();
 criarApp(db).listen(config.port, () => {
@@ -15,5 +16,5 @@ let rodando = false;
 setInterval(async () => {
   if (rodando) return;
   rodando = true;
-  try { await enviarLembretes(db); } catch (err) { console.error('[Salão] Falha nos lembretes:', err.message); } finally { rodando = false; }
+  try { gerarMensalidades(db); await enviarLembretes(db); } catch (err) { console.error('[Salão] Falha nos lembretes:', err.message); } finally { rodando = false; }
 }, 60_000).unref();

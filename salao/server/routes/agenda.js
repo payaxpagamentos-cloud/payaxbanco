@@ -9,6 +9,7 @@ const { ErroNegocio, naoEncontrado } = require('../lib/erros');
 const v = require('../lib/validacao');
 const { local, hoje, somarDias, diaSemana } = require('../lib/datas');
 const { normalizar } = require('../lib/telefone');
+const { beneficios } = require('../lib/beneficios');
 
 const equipe = permitir('admin', 'recepcao');
 
@@ -181,16 +182,22 @@ module.exports = (db) => {
       desconto_centavos: v.centavos(b.desconto_centavos ?? 0, 'o desconto'),
       acrescimo_centavos: v.centavos(b.acrescimo_centavos ?? 0, 'o acréscimo'),
       pagamentos: (b.pagamentos ?? []).map((p) => ({ forma: p.forma, valor_centavos: Number(p.valor_centavos) })),
+      recompensa_id: b.recompensa_id ? Number(b.recompensa_id) : null,
+      usar_assinatura: b.usar_assinatura !== false,
       usuarioId: req.usuario.id,
     });
-    auditar(db, req.usuario.id, 'agendamento.baixa', { id });
+    auditar(db, req.usuario.id, 'agendamento.baixa', { id, recompensa: b.recompensa_id ?? null });
     whatsapp.avisar(db, 'pos', id);
+    whatsapp.avisar(db, 'pontos', id);
     res.json(agenda.detalhe(db, id));
   });
 
+  /** Plano de assinatura e pontos que podem ser usados na baixa. */
+  r.get('/agendamentos/:id/beneficios', equipe, (req, res) => res.json(beneficios(db, Number(req.params.id))));
+
   r.post('/agendamentos/:id/estorno', permitir('admin'), (req, res) => {
     const id = Number(req.params.id);
-    agenda.estornarBaixa(db, id);
+    agenda.estornarBaixa(db, id, req.usuario.id);
     auditar(db, req.usuario.id, 'agendamento.estorno', { id, motivo: req.body?.motivo ?? null });
     res.json(agenda.detalhe(db, id));
   });

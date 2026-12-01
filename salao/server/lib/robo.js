@@ -5,6 +5,7 @@ const agenda = require('./agenda');
 const { local, hhmm, dataCurta, dataBr } = require('./datas');
 const { variantes } = require('./telefone');
 const { ErroNegocio } = require('./erros');
+const beneficios = require('./beneficios');
 
 /**
  * Robô de agendamento pelo WhatsApp: menu numerado (agendar, ver, cancelar, falar com atendente).
@@ -31,8 +32,16 @@ function buscarCliente(db, telefone) {
   return null;
 }
 
+/** Opções do menu: as quatro fixas e, com os módulos ligados, pontos e plano. */
+function opcoes(cfg) {
+  const lista = [['agendar', '📅 Agendar horário'], ['meus', '🗓️ Meus agendamentos'], ['cancelar', '❌ Cancelar agendamento'], ['atendente', '💬 Falar com atendente']];
+  if (cfg.modulo_fidelidade === '1') lista.push(['pontos', '⭐ Meus pontos']);
+  if (cfg.modulo_assinatura === '1') lista.push(['plano', '💎 Meu plano de assinatura']);
+  return lista;
+}
+
 function menu(cfg) {
-  return 'Como posso ajudar? Responda com o número:\n\n*1* - 📅 Agendar horário\n*2* - 🗓️ Meus agendamentos\n*3* - ❌ Cancelar agendamento\n*4* - 💬 Falar com atendente'
+  return `Como posso ajudar? Responda com o número:\n\n${opcoes(cfg).map(([, t], i) => `*${i + 1}* - ${t}`).join('\n')}`
     + (cfg.salao_endereco ? `\n\n📍 ${cfg.salao_endereco}` : '');
 }
 
@@ -116,7 +125,28 @@ function responder(db, { telefone, nome = null, texto, agora = local(), instante
     return respostas;
   }
 
-  const opcaoMenu = (op) => {
+  const opcaoMenu = (num) => {
+    const op = { agendar: 1, meus: 2, cancelar: 3, atendente: 4, pontos: 5, plano: 6 }[opcoes(cfg)[num - 1]?.[0]];
+    if (op === 5) {
+      const saldo = cliente ? beneficios.saldoPontos(db, cliente.id) : 0;
+      const recs = db.prepare('SELECT * FROM recompensas WHERE ativo = 1 ORDER BY pontos').all();
+      const ppr = Number(cfg.fidelidade_pontos_por_real) || 0;
+      return irMenu(`⭐ Você tem *${saldo} pontos*.${ppr ? ` A cada R$ 1,00 em atendimentos você ganha ${ppr} ponto(s).` : ''}`
+        + (recs.length ? `\n\n*Recompensas:*\n${recs.map((r) => `${saldo >= r.pontos ? '✅' : '•'} ${r.nome} — ${r.pontos} pontos`).join('\n')}\n\nO resgate é feito na recepção, na hora do pagamento.` : ''));
+    }
+    if (op === 6) {
+      const a = cliente ? beneficios.assinaturaDoCliente(db, cliente.id, agora.data) : null;
+      if (!a) {
+        const planos = db.prepare('SELECT * FROM planos WHERE ativo = 1 ORDER BY preco_centavos').all();
+        return irMenu(planos.length ? `Você ainda não é assinante. 💎 Nossos planos:\n\n${planos.map((p) => `*${p.nome}* — ${real(p.preco_centavos)}/mês${p.descricao ? `\n${p.descricao}` : ''}`).join('\n\n')}\n\nPara assinar, escolha *4* e fale com a gente!`
+          : 'Você ainda não tem um plano de assinatura.');
+      }
+      const usados = beneficios.usosNoMes(db, a.id, agora.data.slice(0, 7));
+      const linhas = a.plano.servicos.map((s) => `• ${s.nome}: ${s.quantidade === 0 ? 'ilimitado' : `${Math.max(0, s.quantidade - (usados.get(s.servico_id) ?? 0))} de ${s.quantidade} restante(s) este mês`}`);
+      const pend = db.prepare("SELECT * FROM mensalidades WHERE assinatura_id = ? AND status = 'pendente' ORDER BY vencimento LIMIT 1").get(a.id);
+      return irMenu(`💎 Plano *${a.plano.nome}* — ${a.situacao === 'em_dia' ? 'em dia ✅' : a.situacao === 'atrasada' ? 'mensalidade em atraso ⚠️' : 'suspenso'}\n\n${linhas.join('\n')}`
+        + (pend ? `\n\nPróxima mensalidade: ${real(pend.valor_centavos)}, vence em ${dataBr(pend.vencimento)}.` : ''));
+    }
     if (op === 1) {
       const servicos = servicosOnline(db);
       if (!servicos.length) return irMenu('No momento não há serviços disponíveis para agendar pelo WhatsApp. 😕');
@@ -145,7 +175,7 @@ function responder(db, { telefone, nome = null, texto, agora = local(), instante
         salvar('nome', {});
         break;
       }
-      if (n >= 1 && n <= 4) { opcaoMenu(n); break; }
+      if (n >= 1 && n <= opcoes(cfg).length) { opcaoMenu(n); break; }
       respostas.push(preencher(cfg.msg_boas_vindas, { cliente: primeiroNome, salao: cfg.salao_nome }));
       irMenu();
       break;

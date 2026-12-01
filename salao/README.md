@@ -20,7 +20,31 @@ e funciona no celular. Tem banco, usuários e login próprios (não depende dos 
 | **Comissões** | Por profissional no período: serviços, produtos, comissão, pago e a pagar; detalhe por atendimento; registro do pagamento (lança a saída no caixa). |
 | **Relatórios** | Faturamento, ticket médio, comissões, despesas e resultado; faturamento por dia, formas de pagamento, mais vendidos, melhores clientes, faltas e cancelamentos. |
 | **Profissionais / Serviços / Produtos** | Expediente semanal com intervalo, serviços que cada um faz, cor na agenda, comissão (do profissional ou própria do serviço), estoque e margem dos produtos. |
-| **Configurações** | Nome e endereço do salão, intervalo da agenda, antecedência mínima, até quantos dias se agenda pelo WhatsApp, usuários e registro de alterações. |
+| **Fidelidade / Planos de assinatura** | Módulos opcionais (veja abaixo). |
+| **Configurações** | Módulos opcionais, nome e endereço do salão, intervalo da agenda, antecedência mínima, até quantos dias se agenda pelo WhatsApp, usuários e registro de alterações. |
+
+## Módulos opcionais
+
+Ficam **desligados** até o administrador ligar em **Configurações → Módulos opcionais**. Ligados, aparecem em Cadastros,
+na baixa do atendimento, na ficha do cliente e no menu do robô do WhatsApp.
+
+### Fidelidade (pontos)
+- O cliente ganha **pontos sobre o valor pago** em cada baixa (regra configurável, ex.: 1 ponto por R$ 1,00) e recebe um aviso no WhatsApp.
+- **Recompensas** cadastradas pelo salão: desconto em R$ ou **serviço grátis** (o serviço precisa estar na comanda).
+- O **resgate** é feito na tela de baixa: a recepção toca na recompensa, os pontos saem do saldo e o valor é abatido.
+- Extrato por cliente, ajuste manual (administrador), ranking de saldos e resumo de pontos emitidos e resgatados.
+- Estornar a baixa devolve os pontos resgatados e retira os ganhos. A comissão é calculada sobre o valor efetivamente cobrado.
+- No WhatsApp, a opção **Meus pontos** mostra o saldo e quais recompensas o cliente já pode trocar.
+
+### Planos de assinatura (clube mensal)
+- **Planos** com mensalidade, **serviços inclusos por mês** (quantidade ou ilimitado) e **% de desconto** nos outros serviços e em produtos.
+- **Assinantes** com dia de vencimento e valor próprio (opcional). As **mensalidades** são geradas todo mês; o recebimento entra no caixa
+  (estorno pela assinatura).
+- Na baixa, os serviços inclusos saem de graça até o limite do mês e os demais têm o desconto do plano. Tudo automático e
+  com a opção de não usar o plano naquele atendimento.
+- **Mensalidade atrasada** além da tolerância (padrão 5 dias) suspende os benefícios até o pagamento. Dá para suspender, reativar e cancelar.
+- Comissão de serviço coberto pelo plano: sobre o preço de tabela (padrão) ou nenhuma.
+- No WhatsApp, a opção **Meu plano** mostra o plano, quanto resta no mês e a próxima mensalidade. Para quem não assina, mostra os planos disponíveis.
 
 ## Agendamento pelo WhatsApp (robô)
 
@@ -69,7 +93,7 @@ Requisitos: **Node.js 22.13+**.
 ```bash
 cd salao
 npm install
-npm run seed     # opcional: equipe, serviços, produtos, clientes e alguns dias de agenda
+npm run seed     # opcional: equipe, serviços, produtos, clientes, alguns dias de agenda, planos e recompensas (módulos ligados)
 npm start        # http://localhost:3400
 ```
 

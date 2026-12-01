@@ -118,12 +118,19 @@ async function processarWebhook(db, corpo) {
 /** Avisos automáticos ao cliente sobre um agendamento: confirmacao, cancelamento, lembrete ou pos. */
 function notificar(db, tipo, agendamentoId) {
   const cfg = lerConfig(db);
-  const ativo = { confirmacao: cfg.avisar_agendamento, cancelamento: cfg.avisar_agendamento, lembrete: cfg.lembrete_ativo, pos: cfg.pos_atendimento_ativo }[tipo];
+  const ativo = { confirmacao: cfg.avisar_agendamento, cancelamento: cfg.avisar_agendamento, lembrete: cfg.lembrete_ativo, pos: cfg.pos_atendimento_ativo,
+    pontos: cfg.modulo_fidelidade === '1' ? cfg.fidelidade_avisar : '0' }[tipo];
   if (ativo !== '1') return Promise.resolve(null);
   const ag = agenda.detalhe(db, agendamentoId);
   if (!ag.cliente_telefone) return Promise.resolve(null);
-  const modelo = { confirmacao: cfg.msg_confirmacao, cancelamento: cfg.msg_cancelamento, lembrete: cfg.msg_lembrete, pos: cfg.msg_pos_atendimento }[tipo];
-  const texto = robo.preencher(modelo, robo.valoresMensagem(cfg, ag));
+  const modelo = { confirmacao: cfg.msg_confirmacao, cancelamento: cfg.msg_cancelamento, lembrete: cfg.msg_lembrete, pos: cfg.msg_pos_atendimento, pontos: cfg.msg_pontos }[tipo];
+  const valores = robo.valoresMensagem(cfg, ag);
+  if (tipo === 'pontos') {
+    valores.pontos = db.prepare("SELECT COALESCE(SUM(pontos), 0) AS p FROM fidelidade_movimentos WHERE agendamento_id = ? AND tipo = 'ganho'").get(ag.id).p;
+    if (!valores.pontos) return Promise.resolve(null);
+    valores.saldo = db.prepare('SELECT COALESCE(SUM(pontos), 0) AS p FROM fidelidade_movimentos WHERE cliente_id = ?').get(ag.cliente_id).p;
+  }
+  const texto = robo.preencher(modelo, valores);
   if (tipo === 'lembrete') {
     // A resposta "1" ou "2" ao lembrete confirma ou cancela este agendamento.
     db.prepare(`INSERT INTO whatsapp_conversas (telefone, cliente_id, estado, contexto, atualizado_em) VALUES (?, ?, 'lembrete', ?, ?)
