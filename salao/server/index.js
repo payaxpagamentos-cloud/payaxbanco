@@ -13,7 +13,15 @@ if (config.multi) {
   const { criarGerenciador } = require('./master/saloes');
   const ger = criarGerenciador(abrirMaster());
   criarApp(ger).listen(config.port, () => console.log(`[Ficou Marcado] Multi-clientes em http://localhost:${config.port}${config.basePath}/`));
-  saloes = () => ger.ativos().map((t) => t.db);
+  saloes = () => {
+    // Mensalidades dos salões e suspensão automática por atraso.
+    try {
+      const cob = require('./master/cobranca');
+      cob.gerarFaturas(ger.master);
+      cob.aplicarSuspensoes(ger.master);
+    } catch (err) { console.error('[Ficou Marcado] Falha na cobrança dos salões:', err.message); }
+    return ger.ativos().map((t) => t.db);
+  };
 } else {
   const db = abrir();
   criarApp(db).listen(config.port, () => console.log(`[Ficou Marcado] Sistema em http://localhost:${config.port}${config.basePath}/`));

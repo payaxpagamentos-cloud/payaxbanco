@@ -17,7 +17,11 @@ module.exports = (db, autenticado) => {
     res.json({ token: emitirToken(u, db.contexto ? { t: db.contexto.salao.slug } : {}), usuario: { id: u.id, nome: u.nome, email: u.email, perfil: u.perfil, profissional_id: u.profissional_id } });
   });
 
-  r.get('/eu', autenticado, (req, res) => res.json({ ...req.usuario, suporte: req.suporte, salao: db.contexto ? { id: db.contexto.salao.id, nome: db.contexto.salao.nome } : null }));
+  r.get('/eu', autenticado, (req, res) => res.json({
+    ...req.usuario, suporte: req.suporte, salao: db.contexto ? { id: db.contexto.salao.id, nome: db.contexto.salao.nome } : null,
+    // Multi-clientes: aviso da mensalidade do Ficou Marcado, só para o administrador do salão.
+    aviso_cobranca: req.usuario.perfil === 'admin' && db.contexto?.cobranca ? db.contexto.cobranca() : null,
+  }));
 
   r.post('/senha', autenticado, (req, res) => {
     const u = db.prepare('SELECT * FROM usuarios WHERE id = ?').get(req.usuario.id);

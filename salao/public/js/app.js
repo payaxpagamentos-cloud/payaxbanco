@@ -1,5 +1,5 @@
 import { api, sessao } from './api.js';
-import { el, limpar, icone, toast, acao, iniciais, modal, campo, lerForm } from './ui.js';
+import { el, limpar, icone, toast, acao, iniciais, modal, campo, lerForm, dinheiro, dataBr } from './ui.js';
 
 
 const PAGINAS = {
@@ -19,10 +19,11 @@ const PAGINAS = {
   assinaturas: { titulo: 'Planos de assinatura', icone: 'diamante', perfis: ['admin', 'recepcao'], modulo: 'assinatura', mod: () => import('./paginas/assinaturas.js') },
   config: { titulo: 'Configurações', icone: 'config', perfis: ['admin'], mod: () => import('./paginas/config.js') },
   master: { titulo: 'Salões', icone: 'balcao', perfis: ['master'], mod: () => import('./paginas/master.js') },
+  'master-mensalidades': { titulo: 'Mensalidades', icone: 'dinheiro', perfis: ['master'], mod: () => import('./paginas/master-mensalidades.js') },
   'master-config': { titulo: 'Plataforma', icone: 'config', perfis: ['master'], mod: () => import('./paginas/master-config.js') },
 };
 const MENU = [
-  [null, ['master', 'master-config', 'atendimento', 'painel', 'agenda', 'profissional']],
+  [null, ['master', 'master-mensalidades', 'master-config', 'atendimento', 'painel', 'agenda', 'profissional']],
   ['Atendimento', ['clientes', 'whatsapp', 'caixa']],
   ['Gestão', ['comissoes', 'relatorios']],
   ['Cadastros', ['equipe', 'servicos', 'produtos', 'fidelidade', 'assinaturas', 'config']],
@@ -131,8 +132,20 @@ function shell() {
   const faixa = ctx.usuario.suporte ? el('div', { class: 'faixa-suporte' }, icone('alerta'),
     el('span', {}, 'Modo suporte: você está no ', el('b', {}, ctx.salao), ` como administrador (${ctx.usuario.suporte.nome}).`),
     el('button', { class: 'btn pequeno', onclick: voltarAoMaster }, 'Voltar ao painel master')) : null;
+  // Mensalidade do Ficou Marcado vencendo ou em atraso (só o administrador do salão vê).
+  const cob = ctx.usuario.aviso_cobranca;
+  const faixaCobranca = cob ? el('div', { class: `faixa-cobranca ${cob.tipo}` }, icone('alerta'),
+    el('span', {}, cob.tipo === 'atraso'
+      ? [`Sua mensalidade do ${cob.plataforma || 'Ficou Marcado'} de `, el('b', {}, dinheiro(cob.valor_centavos)), ` está em atraso desde ${dataBr(cob.vencimento)}.`,
+        cob.suspensao_em ? ` O acesso será suspenso em ${dataBr(cob.suspensao_em)}.` : '']
+      : [`Sua mensalidade do ${cob.plataforma || 'Ficou Marcado'} de `, el('b', {}, dinheiro(cob.valor_centavos)), ` vence em ${dataBr(cob.vencimento)}.`]),
+    el('button', { class: 'btn pequeno', onclick: () => modal('Como pagar', (fechar) => [
+      el('p', {}, cob.instrucoes || 'Fale com o suporte do Ficou Marcado para receber os dados de pagamento.'),
+      el('p', { class: 'mudo pequeno' }, 'Depois do pagamento, a confirmação é feita pela equipe do Ficou Marcado.'),
+      el('div', { class: 'acoes' }, el('button', { class: 'btn primario', onclick: () => fechar() }, 'Entendi')),
+    ]) }, 'Como pagar')) : null;
   lateral.addEventListener('click', (e) => { if (e.target.closest('a')) lateral.classList.remove('aberta'); });
-  limpar(raiz, el('div', { class: 'shell' }, lateral, el('div', { class: 'coluna-principal' }, faixa, principal)));
+  limpar(raiz, el('div', { class: 'shell' }, lateral, el('div', { class: 'coluna-principal' }, faixa, faixaCobranca, principal)));
   ctx.abrirMenu = () => lateral.classList.toggle('aberta');
   atualizarContador();
 }

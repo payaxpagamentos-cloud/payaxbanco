@@ -132,11 +132,17 @@ if (require.main === module) {
     if (ger.master.prepare('SELECT 1 FROM saloes LIMIT 1').get()) {
       console.log('[Ficou Marcado] Já existem salões: nada foi alterado.');
     } else {
-      const id = ger.criar({ nome: 'Studio Glamour', responsavel: 'Patrícia Gomes', cidade: 'São Paulo/SP', plano: 'Profissional', mensalidade_centavos: 14990,
-        vencimento_dia: 10, admin_nome: 'Administrador', admin_email: config.admin.email, admin_senha: config.admin.senha });
+      const { local, somarDias } = require('./lib/datas');
+      const hoje = local().data;
+      const id = ger.criar({ nome: 'Studio Glamour', responsavel: 'Patrícia Gomes', cidade: 'São Paulo/SP', telefone: '(11) 98888-1111', plano: 'Profissional', mensalidade_centavos: 14990,
+        vencimento_dia: 10, inicio_cobranca: somarDias(hoje, -95), admin_nome: 'Administrador', admin_email: config.admin.email, admin_senha: config.admin.senha });
       semear(ger.obter(id).db);
-      ger.criar({ nome: 'Barbearia Navalha', responsavel: 'Marcos Silva', cidade: 'Campinas/SP', plano: 'Essencial', mensalidade_centavos: 8990,
-        vencimento_dia: 5, admin_nome: 'Marcos Silva', admin_email: 'admin@navalha.com.br', admin_senha: 'navalha123' });
+      const venc = somarDias(hoje, -3);
+      ger.criar({ nome: 'Barbearia Navalha', responsavel: 'Marcos Silva', cidade: 'Campinas/SP', telefone: '(19) 97777-2222', plano: 'Essencial', mensalidade_centavos: 8990,
+        vencimento_dia: Math.min(28, Number(venc.slice(8, 10))), inicio_cobranca: venc, admin_nome: 'Marcos Silva', admin_email: 'admin@navalha.com.br', admin_senha: 'navalha123' });
+      // Mensalidades do Studio Glamour pagas até o mês passado; a da Navalha está 3 dias atrasada (dentro da tolerância).
+      ger.master.prepare("UPDATE faturas SET status = 'paga', forma = 'pix', pago_em = vencimento || 'T12:00:00.000Z' WHERE salao_id = ? AND competencia < ?").run(id, hoje.slice(0, 7));
+      ger.master.prepare("UPDATE master_config SET valor = ? WHERE chave = 'cobranca_instrucoes'").run('PIX (CNPJ) 00.000.000/0001-00 — Ficou Marcado Tecnologia. Envie o comprovante para financeiro@ficoumarcado.com.br.');
       console.log(`[Ficou Marcado] Demonstração criada. Master: ${config.master.email} / ${process.env.SALAO_MASTER_SENHA ? '(senha do .env)' : config.master.senha}`
         + ` · Studio Glamour: ${config.admin.email}, recepcao@salao.com.br e rafael@salao.com.br · Barbearia Navalha: admin@navalha.com.br / navalha123.`);
     }

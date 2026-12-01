@@ -24,7 +24,7 @@ export async function render(raiz) {
     const ok = el('button', { class: 'btn primario' }, icone('check'), 'Salvar');
     const form = el('form', { class: 'grade g2', onsubmit: (e) => {
       e.preventDefault();
-      acao(ok, async () => { await api.put('/master/configuracoes', Object.fromEntries(new FormData(form))); toast('Configurações salvas.'); carregar(); });
+      acao(ok, async () => { await api.put('/master/configuracoes', { ...Object.fromEntries(new FormData(form)), cobranca_suspender: form.elements.cobranca_suspender.checked }); toast('Configurações salvas.'); carregar(); });
     } },
     el('div', { class: 'cartao vidro form' },
       el('div', { class: 'linha' }, el('span', { class: 'wpp-logo', style: { width: '44px', height: '44px', borderRadius: '13px' } }, icone('whatsapp')),
@@ -32,6 +32,14 @@ export async function render(raiz) {
       campo('Endereço da Evolution API', el('input', { name: 'evolution_url', value: c.evolution_url, placeholder: 'https://evolution.seudominio.com.br' })),
       campo('API key global', el('input', { name: 'evolution_apikey', type: 'password', autocomplete: 'off', placeholder: c.evolution_apikey_definida ? '•••••••• (definida — vazio mantém)' : 'AUTHENTICATION_API_KEY' })),
       campo('Endereço público do sistema', el('input', { name: 'publico_url', value: c.publico_url, placeholder: location.origin }), 'A Evolution entrega as mensagens recebidas neste endereço (webhook).')),
+    el('div', { class: 'cartao vidro form' },
+      el('h3', {}, icone('dinheiro'), ' Cobrança dos salões'),
+      el('div', { class: 'duas' },
+        campo('Tolerância de atraso (dias)', el('input', { name: 'cobranca_tolerancia_dias', type: 'number', min: 0, max: 90, value: c.cobranca_tolerancia_dias })),
+        campo('Avisar o salão antes (dias)', el('input', { name: 'cobranca_aviso_dias', type: 'number', min: 0, max: 30, value: c.cobranca_aviso_dias }))),
+      el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'cobranca_suspender', checked: c.cobranca_suspender === '1' }),
+        el('span', {}, 'Suspender automaticamente quem passar da tolerância', el('div', { class: 'mudo pequeno', style: { fontWeight: 500 } }, 'Volta a funcionar sozinho quando o pagamento for registrado.'))),
+      campo('Instruções de pagamento (mostradas ao salão)', el('textarea', { name: 'cobranca_instrucoes', maxlength: 500, style: { minHeight: '70px' }, placeholder: 'Ex.: PIX CNPJ 00.000.000/0001-00 — envie o comprovante para financeiro@ficoumarcado.com.br' }, c.cobranca_instrucoes ?? ''))),
     el('div', { class: 'cartao vidro form' },
       el('h3', {}, icone('balcao'), ' Plataforma'),
       campo('Nome da plataforma', el('input', { name: 'plataforma_nome', value: c.plataforma_nome, maxlength: 60 })),

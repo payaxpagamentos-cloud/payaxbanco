@@ -1,7 +1,8 @@
 /** Painel master: todos os salões da plataforma, números de uso, planos e acesso de suporte. */
 import { api } from '../api.js';
 import { cabecalho, entrarComoSuporte } from '../app.js';
-import { el, limpar, icone, modal, campo, acao, toast, dinheiro, paraCentavos, reais, vazio, dataHora, iniciais, perguntar, confirmar, selecao } from '../ui.js';
+import { el, limpar, icone, modal, campo, acao, toast, dinheiro, paraCentavos, reais, vazio, dataHora, dataBr, iniciais, perguntar, confirmar, selecao, hojeLocal } from '../ui.js';
+import { etiquetaFatura, acoesFatura } from './master-mensalidades.js';
 
 const SITUACAO = { ativo: ['Ativo', 'ok'], suspenso: ['Suspenso', 'aviso'], cancelado: ['Cancelado', 'erro'] };
 const WPP = { open: ['Conectado', 'ok'], connecting: ['Aguardando QR', 'aviso'], close: ['Desconectado', 'erro'] };
@@ -32,7 +33,7 @@ export async function render(raiz) {
     const lista = dados.saloes.filter((s) => (filtro === 'todos' || s.status === filtro)
       && (!busca || `${s.nome} ${s.cidade ?? ''} ${s.responsavel ?? ''}`.toLowerCase().includes(busca)));
     limpar(tabela, lista.length ? el('div', { class: 'tabela-rolagem' }, el('table', {},
-      el('thead', {}, el('tr', {}, ['Salão', 'Plano', 'Situação', 'WhatsApp', 'Uso', 'Faturado no mês', 'Último acesso', ''].map((t, i) => el('th', { class: i === 5 ? 'direita' : '' }, t)))),
+      el('thead', {}, el('tr', {}, ['Salão', 'Plano', 'Situação', 'Mensalidade', 'WhatsApp', 'Uso', 'Faturado no mês', ''].map((t, i) => el('th', { class: i === 6 ? 'direita' : '' }, t)))),
       el('tbody', {}, lista.map((s) => {
         const n = s.numeros;
         const w = wpp[`fm-${s.slug}`];
@@ -42,10 +43,13 @@ export async function render(raiz) {
             el('div', {}, el('b', {}, s.nome), el('div', { class: 'mudo pequeno' }, [s.cidade, s.responsavel].filter(Boolean).join(' · ') || '—')))),
           el('td', {}, el('div', {}, s.plano), el('div', { class: 'mudo pequeno num' }, `${dinheiro(s.mensalidade_centavos)}/mês · dia ${s.vencimento_dia}`)),
           el('td', {}, el('span', { class: `etiqueta ${SITUACAO[s.status][1]}` }, SITUACAO[s.status][0]), s.motivo_status ? el('div', { class: 'mudo pequeno' }, s.motivo_status) : null),
+          el('td', {}, s.mensalidade_centavos === 0 ? el('span', { class: 'mudo pequeno' }, 'sem cobrança')
+            : s.financeiro.em_dia ? el('span', { class: 'etiqueta ok' }, 'Em dia')
+              : [el('span', { class: 'etiqueta erro' }, `${s.financeiro.dias_atraso} dia(s) em atraso`), el('div', { class: 'pequeno num', style: { color: 'var(--vermelho)' } }, dinheiro(s.financeiro.em_atraso_centavos))],
+            s.financeiro.proxima && s.financeiro.em_dia ? el('div', { class: 'mudo pequeno' }, `próx. ${dataBr(s.financeiro.proxima.vencimento)}`) : null),
           el('td', {}, el('span', { class: `etiqueta ${wc}` }, wr), w?.numero ? el('div', { class: 'mudo pequeno num' }, w.numero) : null),
           el('td', { class: 'pequeno' }, n ? [el('div', {}, `${n.profissionais} prof. · ${n.clientes} clientes`), el('div', { class: 'mudo' }, `${n.agendamentos_hoje} hoje · ${n.whatsapp_mes} pelo WhatsApp no mês`)] : '—'),
           el('td', { class: 'direita num' }, n ? dinheiro(n.faturado_mes) : '—'),
-          el('td', { class: 'pequeno mudo' }, dataHora(n?.ultimo_acesso ?? s.ultimo_acesso)),
           el('td', { class: 'direita' }, s.status !== 'cancelado' ? el('button', { class: 'btn pequeno', title: 'Entrar no salão como administrador (suporte)', onclick: (e) => { e.stopPropagation(); acessar(s); } }, icone('seta'), 'Acessar') : null));
       })))) : vazio('Nenhum salão aqui.', 'balcao'));
   }
@@ -55,7 +59,7 @@ export async function render(raiz) {
     const r = dados.resumo;
     limpar(kpis,
       k('Receita mensal', dinheiro(r.receita_mensal), `${r.ativos} salões ativos`, 'destaque'),
-      k('Salões', r.ativos, `${r.suspensos} suspenso(s) · ${r.cancelados} cancelado(s)`),
+      k('Salões', r.ativos, `${r.suspensos} suspenso(s) · ${r.em_atraso} com mensalidade em atraso (${dinheiro(r.em_atraso_centavos)})`),
       k('Agendamentos hoje', r.agendamentos_hoje, `${r.whatsapp_mes} pelo WhatsApp no mês`),
       k('Faturamento dos salões', dinheiro(r.faturado_mes), `${r.atendimentos_mes} atendimentos no mês · ${r.clientes} clientes`));
     desenharTabela();
@@ -86,6 +90,7 @@ function camposSalao(s = {}) {
       campo('Plano', el('input', { name: 'plano', list: 'planos-fm', value: s.plano ?? 'Essencial' }), null),
       campo('Mensalidade (R$)', el('input', { name: 'mensalidade', inputmode: 'decimal', value: s.mensalidade_centavos != null ? reais(s.mensalidade_centavos) : '' })),
       campo('Vencimento (dia)', el('input', { name: 'vencimento_dia', type: 'number', min: 1, max: 28, value: s.vencimento_dia ?? 10 }))),
+    campo('Início da cobrança', el('input', { name: 'inicio_cobranca', type: 'date', value: s.inicio_cobranca ?? hojeLocal() }), 'Para dar período grátis, coloque uma data futura. A primeira mensalidade vence no primeiro dia de vencimento a partir dessa data.'),
     el('datalist', { id: 'planos-fm' }, PLANOS.map((p) => el('option', { value: p }))),
     campo('Observações', el('textarea', { name: 'observacoes', maxlength: 500, style: { minHeight: '60px' } }, s.observacoes ?? '')),
   ];
@@ -151,6 +156,14 @@ async function detalhe(id) {
           s.status !== 'cancelado' ? el('button', { class: 'btn primario', onclick: () => { fechar(); acessar(s); } }, icone('seta'), 'Acessar como suporte') : null,
           s.status === 'ativo' ? el('button', { class: 'btn', onclick: () => mudarStatus('suspenso') }, 'Suspender') : el('button', { class: 'btn', onclick: () => mudarStatus('ativo') }, 'Reativar'),
           s.status !== 'cancelado' ? el('button', { class: 'btn perigo', onclick: async () => { if (await confirmar('Cancelar salão', 'O salão perde o acesso. Os dados ficam guardados e podem ser reativados.', 'Cancelar salão', true)) mudarStatus('cancelado'); } }, 'Cancelar') : null),
+        el('div', { class: 'cartao vidro', style: { padding: '12px 14px' } },
+          el('div', { class: 'linha entre', style: { marginBottom: '6px' } }, el('h3', {}, 'Mensalidades'),
+            s.mensalidade_centavos ? (s.financeiro.em_dia ? el('span', { class: 'etiqueta ok' }, 'Em dia') : el('span', { class: 'etiqueta erro' }, `${dinheiro(s.financeiro.em_atraso_centavos)} em atraso`)) : el('span', { class: 'mudo pequeno' }, 'Sem mensalidade')),
+          s.faturas.length ? el('table', {}, el('tbody', {}, s.faturas.map((f) => el('tr', {},
+            el('td', {}, f.descricao), el('td', { class: 'num mudo' }, dataBr(f.vencimento)), el('td', { class: 'direita num' }, dinheiro(f.valor_centavos)),
+            el('td', {}, etiquetaFatura({ ...f, dias_atraso: f.status === 'pendente' && f.vencimento < hojeLocal() ? Math.round((Date.parse(hojeLocal()) - Date.parse(f.vencimento)) / 86_400_000) : 0 })),
+            el('td', { class: 'direita' }, acoesFatura({ ...f, salao_nome: s.nome, salao_telefone: s.telefone }, async () => { mudou = true; s = await api.get(`/master/saloes/${id}`); desenhar(); }))))))
+            : el('p', { class: 'mudo pequeno', style: { margin: 0 } }, s.inicio_cobranca > hojeLocal() ? `Período grátis até ${dataBr(s.inicio_cobranca)}.` : 'Nenhuma cobrança ainda.')),
         el('div', { class: 'cartao vidro', style: { padding: '12px 14px' } }, el('h3', { style: { marginBottom: '6px' } }, 'Usuários do salão'),
           el('table', {}, el('tbody', {}, s.usuarios.map((u) => el('tr', { style: { opacity: u.ativo ? 1 : 0.5 } },
             el('td', {}, el('b', {}, u.nome), el('div', { class: 'mudo pequeno' }, u.email)), el('td', { class: 'mudo pequeno' }, u.perfil),

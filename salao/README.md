@@ -20,6 +20,16 @@ O sistema atende **vários salões** numa instalação só (padrão). Cada salã
   - **acessar como suporte**: entra no sistema do salão como administrador, com uma faixa "Modo suporte" e o botão de voltar ao master; fica no histórico;
   - **nova senha** para qualquer usuário de um salão;
   - **Plataforma**: endereço e chave da Evolution API (uma para todos), endereço público, contato do suporte (aparece no login), usuários master e histórico.
+- **Mensalidades dos salões** (menu *Mensalidades*):
+  - geradas todo mês pelo plano, valor e dia de vencimento de cada salão, a partir do **início da cobrança** (data futura = período grátis);
+  - recebido e previsto no mês, a receber, em atraso; abas *Em atraso*, *Em aberto*, *Pagas*, *Isentas* e *Todas*;
+  - **Receber** (PIX, boleto, cartão, transferência, dinheiro; com data e observação), **Isentar** (com motivo), **Estornar**,
+    **cobrar pelo WhatsApp** (abre a conversa com o salão e a mensagem pronta) e **cobrança avulsa** (ex.: implantação);
+  - **suspensão automática** de quem passar da tolerância (padrão 10 dias; pode ser desligada) e **reativação automática** quando o pagamento é registrado
+    (uma suspensão feita à mão continua até o master reativar);
+  - o **administrador do salão** vê uma faixa no sistema quando a mensalidade está vencendo (padrão: 5 dias antes) ou em atraso, com a data da suspensão
+    e as **instruções de pagamento** configuradas em *Plataforma*;
+  - o pagamento é só registrado (sem integração bancária), como no restante do sistema.
 - **WhatsApp por salão**: cada salão tem a própria instância na Evolution (`fm-<salão>`) e o próprio QR Code; o salão só clica em *Conectar*.
   O webhook leva o salão no endereço (`/api/whatsapp/webhook/<salão>~<token>`).
 - Lembretes e mensalidades rodam para todos os salões ativos.

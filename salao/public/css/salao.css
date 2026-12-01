@@ -649,3 +649,10 @@ code { background: var(--vidro-forte); padding: 2px 6px; border-radius: 6px; fon
 details > summary { list-style: none; }
 details > summary::before { content: "▸ "; color: var(--mudo); }
 details[open] > summary::before { content: "▾ "; }
+
+.faixa-cobranca { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 28px; font-size: 13.5px; }
+.faixa-cobranca.vencendo { background: rgba(232, 182, 92, .18); color: var(--texto); border-bottom: 1px solid rgba(232, 182, 92, .45); }
+.faixa-cobranca.atraso { background: rgba(220, 38, 38, .1); color: var(--texto); border-bottom: 1px solid rgba(220, 38, 38, .35); }
+.faixa-cobranca .ic { color: var(--amarelo); }
+.faixa-cobranca.atraso .ic { color: var(--vermelho); }
+.faixa-cobranca .btn { margin-left: auto; }

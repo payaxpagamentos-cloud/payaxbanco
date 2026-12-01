@@ -105,3 +105,78 @@ test('modo de um salão só (SALAO_MULTI=0) continua funcionando', () => {
   const saida = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', codigo], { cwd: require('node:path').join(__dirname, '..') }).toString().trim();
   assert.deepEqual(JSON.parse(saida), [false, 'admin', 404]);
 });
+
+test('mensalidades dos salões: geração, aviso, suspensão automática e reativação ao pagar', async (t) => {
+  const api = await iniciar();
+  t.after(api.fechar);
+  const { local, somarDias } = require('../server/lib/datas');
+  const hoje = local().data;
+  const tkM = await api.login(...MASTER);
+  const dia = Math.min(28, Number(hoje.slice(8, 10)));
+  // Salão que começou a pagar há ~2 meses, vencendo no dia de hoje.
+  const inicio = `${somarDias(`${hoje.slice(0, 7)}-01`, -45).slice(0, 7)}-${String(dia).padStart(2, '0')}`;
+  const c = await api.post('/master/saloes', { nome: 'Salão Pagador', mensalidade_centavos: 9990, vencimento_dia: dia, inicio_cobranca: inicio,
+    admin_email: 'dono@pagador.com.br', admin_senha: 'pagador123' }, tkM);
+  assert.equal(c.status, 201, JSON.stringify(c.dados));
+  // Salão em período grátis (cobrança começa no futuro) e salão sem mensalidade: nada gerado.
+  await api.post('/master/saloes', { nome: 'Salão Teste Grátis', mensalidade_centavos: 9990, inicio_cobranca: somarDias(hoje, 20), admin_email: 'gratis@x.com.br', admin_senha: 'gratis1234' }, tkM);
+
+  // Aviso para o administrador do salão (atraso), antes de o sistema suspender.
+  const tkS = await api.login('dono@pagador.com.br', 'pagador123');
+  const eu = (await api.get('/auth/eu', tkS)).dados;
+  assert.equal(eu.aviso_cobranca.tipo, 'atraso');
+  assert.equal(eu.aviso_cobranca.valor_centavos, 2 * 9990);
+
+  let f = (await api.get('/master/faturas?status=todas', tkM)).dados;
+  const doPagador = (await api.get(`/master/faturas?status=pendente&salao_id=${c.dados.id}`, tkM)).dados.faturas;
+  assert.equal(doPagador.length, 3, 'dois meses anteriores + o atual');
+  assert.ok(doPagador.every((x) => x.valor_centavos === 9990));
+  assert.equal(f.faturas.filter((x) => x.salao_nome === 'Salão Teste Grátis').length, 0);
+
+  // Atraso maior que a tolerância (10 dias): o painel suspende o salão.
+  const painel = (await api.get('/master/painel', tkM)).dados;
+  const pag = painel.saloes.find((s) => s.id === c.dados.id);
+  assert.equal(pag.status, 'suspenso');
+  assert.match(pag.motivo_status, /Mensalidade em atraso/);
+  assert.equal(painel.resumo.em_atraso >= 1, true);
+  assert.equal((await api.post('/auth/login', { email: 'dono@pagador.com.br', senha: 'pagador123' })).status, 403);
+  assert.equal((await api.get('/auth/eu', tkS)).status, 401, 'sessão aberta também cai');
+
+  // Pagar só a mais antiga ainda deixa atraso além da tolerância; pagar a segunda reativa.
+  const [f1, f2, f3] = doPagador;
+  assert.equal((await api.post(`/master/faturas/${f1.id}/pagar`, { forma: 'pix' }, tkM)).dados.reativado, false);
+  const r2 = await api.post(`/master/faturas/${f2.id}/pagar`, { forma: 'boleto', data: hoje }, tkM);
+  assert.equal(r2.dados.reativado, true);
+  assert.ok(await api.login('dono@pagador.com.br', 'pagador123'));
+  // A do mês vence hoje: aviso "vencendo".
+  assert.equal((await api.get('/auth/eu', tkS)).dados.aviso_cobranca.tipo, 'vencendo');
+
+  // Isentar exige motivo; estornar volta para em aberto.
+  assert.equal((await api.post(`/master/faturas/${f3.id}/cancelar`, {}, tkM)).status, 400);
+  assert.equal((await api.post(`/master/faturas/${f3.id}/cancelar`, { motivo: 'Cortesia' }, tkM)).status, 200);
+  assert.equal((await api.get('/auth/eu', tkS)).dados.aviso_cobranca, null);
+  assert.equal((await api.post(`/master/faturas/${f2.id}/estornar`, {}, tkM)).status, 200);
+
+  // Cobrança avulsa e resumo.
+  assert.equal((await api.post('/master/faturas', { salao_id: c.dados.id, descricao: 'Implantação', vencimento: somarDias(hoje, 5), valor_centavos: 30000 }, tkM)).status, 201);
+  f = (await api.get('/master/faturas', tkM)).dados;
+  assert.ok(f.faturas.some((x) => x.descricao === 'Implantação'));
+  assert.ok(f.resumo.em_atraso >= 9990);
+
+  // Suspensão manual não é desfeita pelo pagamento; suspensão automática pode ser desligada.
+  await api.put('/master/configuracoes', { cobranca_suspender: false, cobranca_instrucoes: 'PIX: financeiro@ficoumarcado.com.br' }, tkM);
+  assert.equal((await api.get('/master/configuracoes', tkM)).dados.cobranca_suspender, '0');
+  // O estorno deixou o salão em atraso de novo (e a listagem o suspendeu); reativado manualmente, continua ativo.
+  assert.equal((await api.get(`/master/saloes/${c.dados.id}`, tkM)).dados.status, 'suspenso');
+  await api.post(`/master/saloes/${c.dados.id}/status`, { status: 'ativo' }, tkM);
+  await api.get('/master/painel', tkM);
+  assert.equal((await api.get(`/master/saloes/${c.dados.id}`, tkM)).dados.status, 'ativo');
+  const det = (await api.get(`/master/saloes/${c.dados.id}`, tkM)).dados;
+  assert.ok(det.faturas.length >= 4);
+  assert.equal(det.financeiro.em_dia, false);
+  assert.equal((await api.get('/auth/eu', tkS)).dados.aviso_cobranca.instrucoes, 'PIX: financeiro@ficoumarcado.com.br');
+  assert.equal((await api.get('/auth/eu', tkS)).dados.aviso_cobranca.suspensao_em, null, 'sem suspensão automática, não há data');
+  // Recepção não vê o aviso de cobrança.
+  await api.post('/usuarios', { nome: 'Rec', email: 'rec@pagador.com.br', perfil: 'recepcao', senha: 'recepcao123' }, tkS);
+  assert.equal((await api.get('/auth/eu', await api.login('rec@pagador.com.br', 'recepcao123'))).dados.aviso_cobranca, null);
+});

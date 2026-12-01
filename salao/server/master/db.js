@@ -48,6 +48,24 @@ CREATE TABLE IF NOT EXISTS master_config (
   valor TEXT NOT NULL
 );
 
+-- Mensalidades (e cobranças avulsas) dos salões. O pagamento é só registrado (sem integração bancária).
+CREATE TABLE IF NOT EXISTS faturas (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  salao_id INTEGER NOT NULL REFERENCES saloes(id),
+  competencia TEXT,
+  descricao TEXT NOT NULL,
+  vencimento TEXT NOT NULL,
+  valor_centavos INTEGER NOT NULL CHECK (valor_centavos >= 0),
+  status TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente','paga','cancelada')),
+  forma TEXT,
+  pago_em TEXT,
+  pago_por INTEGER REFERENCES master_usuarios(id),
+  observacao TEXT,
+  criado_em TEXT NOT NULL,
+  UNIQUE (salao_id, competencia)
+);
+CREATE INDEX IF NOT EXISTS ix_faturas_status ON faturas(status, vencimento);
+
 CREATE TABLE IF NOT EXISTS master_auditoria (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   usuario_id INTEGER REFERENCES master_usuarios(id),
@@ -64,7 +82,15 @@ const PADROES = {
   evolution_url: config.evolution.url,
   evolution_apikey: config.evolution.apikey,
   publico_url: '',
+  // Cobrança dos salões.
+  cobranca_tolerancia_dias: '10',
+  cobranca_suspender: '1',
+  cobranca_aviso_dias: '5',
+  cobranca_instrucoes: '',
 };
+
+/** Colunas incluídas depois (bancos master já instalados recebem com ALTER TABLE). */
+const COLUNAS = { saloes: { inicio_cobranca: 'TEXT', suspenso_auto: 'INTEGER NOT NULL DEFAULT 0' } };
 
 function abrirMaster(arquivo = config.masterDb) {
   if (arquivo !== ':memory:') fs.mkdirSync(path.dirname(arquivo), { recursive: true });
@@ -72,6 +98,10 @@ function abrirMaster(arquivo = config.masterDb) {
   db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   if (arquivo !== ':memory:') db.exec('PRAGMA journal_mode = WAL;');
   db.exec(SCHEMA);
+  for (const [tabela, cols] of Object.entries(COLUNAS)) {
+    const existentes = new Set(db.prepare(`PRAGMA table_info(${tabela})`).all().map((c) => c.name));
+    for (const [col, tipo] of Object.entries(cols)) if (!existentes.has(col)) db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${col} ${tipo}`);
+  }
   const ins = db.prepare('INSERT OR IGNORE INTO master_config (chave, valor) VALUES (?, ?)');
   for (const [k, v] of Object.entries(PADROES)) ins.run(k, v ?? '');
   if (!db.prepare('SELECT 1 FROM master_usuarios LIMIT 1').get()) {

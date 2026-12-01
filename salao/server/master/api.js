@@ -10,6 +10,7 @@ const { lerConfig, salvarConfig } = require('../db');
 const { criarCliente } = require('../lib/evolution');
 const whatsapp = require('../lib/whatsapp');
 const { lerConfigMaster, salvarConfigMaster, auditarMaster } = require('./db');
+const cobranca = require('./cobranca');
 
 /**
  * API do multi-clientes. Decide para onde vai cada chamada:
@@ -111,9 +112,12 @@ function criarApiMaster(ger) {
   }
 
   r.get('/master/painel', (_req, res) => {
+    cobranca.gerarFaturas(master);
+    cobranca.aplicarSuspensoes(master);
     const saloes = master.prepare("SELECT * FROM saloes ORDER BY status = 'cancelado', status = 'suspenso', nome").all().map((s) => {
-      if (s.status === 'cancelado') return { ...s, numeros: null };
-      try { return { ...s, numeros: numeros(ger.obter(s.id)) }; } catch (err) { return { ...s, numeros: null, erro: err.message }; }
+      const financeiro = cobranca.situacao(master, s.id);
+      if (s.status === 'cancelado') return { ...s, numeros: null, financeiro };
+      try { return { ...s, numeros: numeros(ger.obter(s.id)), financeiro }; } catch (err) { return { ...s, numeros: null, financeiro, erro: err.message }; }
     });
     const ativos = saloes.filter((s) => s.status === 'ativo');
     const soma = (k) => ativos.reduce((t, s) => t + (s.numeros?.[k] ?? 0), 0);
@@ -121,6 +125,8 @@ function criarApiMaster(ger) {
       resumo: {
         ativos: ativos.length, suspensos: saloes.filter((s) => s.status === 'suspenso').length, cancelados: saloes.filter((s) => s.status === 'cancelado').length,
         receita_mensal: ativos.reduce((t, s) => t + s.mensalidade_centavos, 0),
+        em_atraso: saloes.filter((s) => s.status !== 'cancelado' && !s.financeiro.em_dia).length,
+        em_atraso_centavos: saloes.reduce((t, s) => t + (s.status !== 'cancelado' ? s.financeiro.em_atraso_centavos : 0), 0),
         agendamentos_hoje: soma('agendamentos_hoje'), atendimentos_mes: soma('atendimentos_mes'), faturado_mes: soma('faturado_mes'), whatsapp_mes: soma('whatsapp_mes'),
         profissionais: soma('profissionais'), clientes: soma('clientes'),
       },
@@ -140,6 +146,7 @@ function criarApiMaster(ger) {
       mensalidade_centavos: v.centavos(b.mensalidade_centavos ?? 0, 'a mensalidade'),
       vencimento_dia: v.inteiro(b.vencimento_dia ?? 10, 'o dia de vencimento', { min: 1, max: 28 }),
       observacoes: v.texto(b.observacoes, 'as observações', { max: 500, obrigatorio: false }),
+      inicio_cobranca: v.data(b.inicio_cobranca, 'o início da cobrança', { obrigatorio: false }),
     };
     if (!parcial) Object.assign(d, { admin_nome: b.admin_nome, admin_email: b.admin_email, admin_senha: b.admin_senha });
     return d;
@@ -153,8 +160,10 @@ function criarApiMaster(ger) {
   r.get('/master/saloes/:id', (req, res) => {
     const t = ger.obter(req.params.id);
     const s = master.prepare('SELECT * FROM saloes WHERE id = ?').get(t.salao.id);
+    cobranca.gerarFaturas(master);
     res.json({
-      ...s, numeros: numeros(t),
+      ...s, numeros: numeros(t), financeiro: cobranca.situacao(master, s.id),
+      faturas: master.prepare('SELECT * FROM faturas WHERE salao_id = ? ORDER BY vencimento DESC, id DESC LIMIT 24').all(s.id),
       usuarios: t.db.prepare('SELECT id, nome, email, perfil, ativo, ultimo_acesso FROM usuarios ORDER BY perfil, nome').all(),
       historico: master.prepare(`SELECT a.*, u.nome AS usuario_nome FROM master_auditoria a LEFT JOIN master_usuarios u ON u.id = a.usuario_id
         WHERE a.salao_id = ? ORDER BY a.id DESC LIMIT 30`).all(s.id),
@@ -165,7 +174,8 @@ function criarApiMaster(ger) {
     const t = ger.obter(req.params.id);
     const d = dadosSalao(req.body ?? {}, true);
     master.prepare(`UPDATE saloes SET nome = :nome, responsavel = :responsavel, email = :email, telefone = :telefone, documento = :documento, cidade = :cidade,
-      plano = :plano, mensalidade_centavos = :mensalidade_centavos, vencimento_dia = :vencimento_dia, observacoes = :observacoes WHERE id = :id`).run({ ...d, id: t.salao.id });
+      plano = :plano, mensalidade_centavos = :mensalidade_centavos, vencimento_dia = :vencimento_dia, observacoes = :observacoes,
+      inicio_cobranca = COALESCE(:inicio_cobranca, inicio_cobranca) WHERE id = :id`).run({ ...d, id: t.salao.id });
     salvarConfig(t.db, 'salao_nome', d.nome);
     t.salao.nome = d.nome;
     auditarMaster(master, req.master.id, 'salao.editar', null, t.salao.id);
@@ -177,7 +187,7 @@ function criarApiMaster(ger) {
     const status = String(req.body?.status ?? '');
     if (!['ativo', 'suspenso', 'cancelado'].includes(status)) throw new ErroNegocio('Situação inválida.');
     const motivo = v.texto(req.body?.motivo, 'o motivo', { max: 200, obrigatorio: status !== 'ativo' });
-    master.prepare('UPDATE saloes SET status = ?, motivo_status = ? WHERE id = ?').run(status, status === 'ativo' ? null : motivo, t.salao.id);
+    master.prepare('UPDATE saloes SET status = ?, motivo_status = ?, suspenso_auto = 0 WHERE id = ?').run(status, status === 'ativo' ? null : motivo, t.salao.id);
     t.salao.status = status;
     auditarMaster(master, req.master.id, `salao.${status}`, { motivo }, t.salao.id);
     res.json({ ok: true });
@@ -215,10 +225,93 @@ function criarApiMaster(ger) {
     }
   });
 
+  // ---------------------------------------------------------------- Mensalidades dos salões
+  const FORMAS = ['pix', 'boleto', 'cartao', 'transferencia', 'dinheiro', 'outro'];
+
+  r.get('/master/faturas', (req, res) => {
+    cobranca.gerarFaturas(master);
+    cobranca.aplicarSuspensoes(master);
+    const hoje = local().data;
+    const comp = /^\d{4}-\d{2}$/.test(String(req.query.competencia ?? '')) ? req.query.competencia : hoje.slice(0, 7);
+    const status = ['pendente', 'paga', 'cancelada', 'atrasada', 'todas'].includes(req.query.status) ? req.query.status : 'pendente';
+    const filtros = [];
+    const params = [];
+    if (status === 'atrasada') { filtros.push("f.status = 'pendente' AND f.vencimento < ?"); params.push(hoje); } else if (status !== 'todas') { filtros.push('f.status = ?'); params.push(status); }
+    if (status === 'paga' || status === 'cancelada' || status === 'todas') { filtros.push('(f.competencia = ? OR (f.competencia IS NULL AND substr(f.vencimento, 1, 7) = ?))'); params.push(comp, comp); }
+    if (req.query.salao_id) { filtros.push('f.salao_id = ?'); params.push(Number(req.query.salao_id)); }
+    const lista = master.prepare(`SELECT f.*, s.nome AS salao_nome, s.status AS salao_status, s.telefone AS salao_telefone, u.nome AS pago_por_nome
+      FROM faturas f JOIN saloes s ON s.id = f.salao_id LEFT JOIN master_usuarios u ON u.id = f.pago_por
+      ${filtros.length ? `WHERE ${filtros.join(' AND ')}` : ''} ORDER BY f.vencimento ${status === 'paga' ? 'DESC' : ''}, s.nome LIMIT 500`).all(...params)
+      .map((f) => ({ ...f, dias_atraso: f.status === 'pendente' && f.vencimento < hoje ? Math.round((Date.parse(`${hoje}T12:00:00Z`) - Date.parse(`${f.vencimento}T12:00:00Z`)) / 86_400_000) : 0 }));
+    const r2 = (sql, ...p) => master.prepare(sql).get(...p).v;
+    res.json({
+      competencia: comp,
+      resumo: {
+        previsto: r2("SELECT COALESCE(SUM(valor_centavos), 0) AS v FROM faturas WHERE status <> 'cancelada' AND substr(vencimento, 1, 7) = ?", comp),
+        recebido: r2("SELECT COALESCE(SUM(valor_centavos), 0) AS v FROM faturas WHERE status = 'paga' AND substr(vencimento, 1, 7) = ?", comp),
+        a_receber: r2("SELECT COALESCE(SUM(valor_centavos), 0) AS v FROM faturas WHERE status = 'pendente' AND substr(vencimento, 1, 7) = ? AND vencimento >= ?", comp, hoje),
+        em_atraso: r2("SELECT COALESCE(SUM(valor_centavos), 0) AS v FROM faturas WHERE status = 'pendente' AND vencimento < ?", hoje),
+        saloes_em_atraso: r2("SELECT COUNT(DISTINCT salao_id) AS v FROM faturas WHERE status = 'pendente' AND vencimento < ?", hoje),
+        recebido_hoje: r2("SELECT COALESCE(SUM(valor_centavos), 0) AS v FROM faturas WHERE status = 'paga' AND substr(pago_em, 1, 10) = ?", hoje),
+      },
+      faturas: lista,
+    });
+  });
+
+  /** Cobrança avulsa (ex.: implantação, treinamento). */
+  r.post('/master/faturas', (req, res) => {
+    const b = req.body ?? {};
+    const t = ger.obter(b.salao_id);
+    const id = Number(master.prepare(`INSERT INTO faturas (salao_id, competencia, descricao, vencimento, valor_centavos, observacao, criado_em) VALUES (?, NULL, ?, ?, ?, ?, ?)`)
+      .run(t.salao.id, v.texto(b.descricao, 'a descrição', { max: 120 }), v.data(b.vencimento, 'o vencimento'), v.centavos(b.valor_centavos, 'o valor', { min: 1 }),
+        v.texto(b.observacao, 'a observação', { max: 300, obrigatorio: false }), new Date().toISOString()).lastInsertRowid);
+    auditarMaster(master, req.master.id, 'fatura.avulsa', { id }, t.salao.id);
+    res.status(201).json({ id });
+  });
+
+  const fatura = (id) => {
+    const f = master.prepare('SELECT * FROM faturas WHERE id = ?').get(Number(id));
+    if (!f) throw naoEncontrado('Mensalidade');
+    return f;
+  };
+
+  r.post('/master/faturas/:id/pagar', (req, res) => {
+    const f = fatura(req.params.id);
+    if (f.status !== 'pendente') throw new ErroNegocio('Esta cobrança não está em aberto.');
+    const forma = req.body?.forma;
+    if (!FORMAS.includes(forma)) throw new ErroNegocio('Forma de pagamento inválida.');
+    const data = v.data(req.body?.data || local().data, 'a data do pagamento');
+    master.prepare("UPDATE faturas SET status = 'paga', forma = ?, pago_em = ?, pago_por = ?, observacao = COALESCE(?, observacao) WHERE id = ?")
+      .run(forma, `${data}T12:00:00.000Z`, req.master.id, v.texto(req.body?.observacao, 'a observação', { max: 300, obrigatorio: false }), f.id);
+    const reativado = cobranca.reativarSeQuitado(master, f.salao_id);
+    auditarMaster(master, req.master.id, 'fatura.paga', { id: f.id, forma }, f.salao_id);
+    res.json({ ok: true, reativado });
+  });
+
+  r.post('/master/faturas/:id/estornar', (req, res) => {
+    const f = fatura(req.params.id);
+    if (f.status !== 'paga') throw new ErroNegocio('Esta cobrança não está paga.');
+    master.prepare("UPDATE faturas SET status = 'pendente', forma = NULL, pago_em = NULL, pago_por = NULL WHERE id = ?").run(f.id);
+    auditarMaster(master, req.master.id, 'fatura.estorno', { id: f.id }, f.salao_id);
+    res.json({ ok: true });
+  });
+
+  /** Isentar (ex.: cortesia, acordo): a cobrança deixa de existir, com o motivo registrado. */
+  r.post('/master/faturas/:id/cancelar', (req, res) => {
+    const f = fatura(req.params.id);
+    if (f.status !== 'pendente') throw new ErroNegocio('Só cobranças em aberto podem ser isentadas.');
+    master.prepare("UPDATE faturas SET status = 'cancelada', observacao = ? WHERE id = ?").run(v.texto(req.body?.motivo, 'o motivo', { max: 300 }), f.id);
+    const reativado = cobranca.reativarSeQuitado(master, f.salao_id);
+    auditarMaster(master, req.master.id, 'fatura.isentar', { id: f.id }, f.salao_id);
+    res.json({ ok: true, reativado });
+  });
+
   r.get('/master/configuracoes', (_req, res) => {
     const c = lerConfigMaster(master);
     res.json({ plataforma_nome: c.plataforma_nome, suporte_contato: c.suporte_contato, evolution_url: c.evolution_url,
-      evolution_apikey_definida: Boolean(c.evolution_apikey), publico_url: c.publico_url });
+      evolution_apikey_definida: Boolean(c.evolution_apikey), publico_url: c.publico_url,
+      cobranca_tolerancia_dias: c.cobranca_tolerancia_dias, cobranca_suspender: c.cobranca_suspender, cobranca_aviso_dias: c.cobranca_aviso_dias,
+      cobranca_instrucoes: c.cobranca_instrucoes });
   });
   r.put('/master/configuracoes', (req, res) => {
     const b = req.body ?? {};
@@ -231,6 +324,10 @@ function criarApiMaster(ger) {
     salvarConfigMaster(master, 'evolution_url', (url ?? '').replace(/\/+$/, ''));
     salvarConfigMaster(master, 'publico_url', (publico ?? '').replace(/\/+$/, ''));
     if (b.evolution_apikey) salvarConfigMaster(master, 'evolution_apikey', String(b.evolution_apikey).trim());
+    if (b.cobranca_tolerancia_dias !== undefined) salvarConfigMaster(master, 'cobranca_tolerancia_dias', v.inteiro(b.cobranca_tolerancia_dias, 'a tolerância', { min: 0, max: 90 }));
+    if (b.cobranca_aviso_dias !== undefined) salvarConfigMaster(master, 'cobranca_aviso_dias', v.inteiro(b.cobranca_aviso_dias, 'os dias de aviso', { min: 0, max: 30 }));
+    if (b.cobranca_suspender !== undefined) salvarConfigMaster(master, 'cobranca_suspender', v.booleano(b.cobranca_suspender));
+    if (b.cobranca_instrucoes !== undefined) salvarConfigMaster(master, 'cobranca_instrucoes', v.texto(b.cobranca_instrucoes, 'as instruções de pagamento', { max: 500, obrigatorio: false }) ?? '');
     auditarMaster(master, req.master.id, 'configuracoes.salvar', { evolution_url: url });
     res.json({ ok: true });
   });
