@@ -43,7 +43,7 @@ window.addEventListener('salao:sair', () => { if (ctx.usuario) { ctx.usuario = n
 
 /** Logotipo Ficou Marcado: símbolo FM + nome. `salao` aparece embaixo, no menu. */
 function logo(salao) {
-  return el('div', { class: 'logo' }, el('img', { src: 'img/logo-fm.svg', alt: '' }),
+  return el('div', { class: 'logo' }, el('img', { src: 'img/logo-fm.png', alt: '' }),
     el('div', {}, el('div', { class: 'palavra' }, 'ficou', el('br'), 'marcado'), salao ? el('span', { class: 'salao' }, salao) : null));
 }
 
@@ -78,22 +78,14 @@ async function telaLogin() {
     el('a', { href: '#', onclick: (e) => { e.preventDefault(); ajudaLogin('senha', pub); } }, 'Esqueci minha senha')),
   entrar,
   el('a', { href: '#', class: 'ajuda', onclick: (e) => { e.preventDefault(); ajudaLogin('ajuda', pub); } }, 'Precisa de ajuda?'));
-  const marca = el('div', { class: 'login-logo' }, el('img', { src: 'img/logo-fm.svg', alt: '' }), el('div', { class: 'palavra' }, 'ficou', el('br'), 'marcado'));
   limpar(raiz, el('div', { class: 'login-tela' },
-    el('section', { class: 'login-arte', 'aria-hidden': 'true' },
-      el('div', { class: 'foto-fundo' }), el('div', { class: 'foto' }), el('div', { class: 'veu' }),
-      el('div', { class: 'login-arte-conteudo' },
-        marca,
-        el('span', { class: 'pilula' }, 'Para salões e barbearias'),
-        el('h1', {}, 'Seu próximo sucesso', el('br'), 'já tem ', el('span', { class: 'menta' }, 'horário.')),
-        el('i', { class: 'traco' }),
-        el('p', {}, 'Mais organização para você.', el('br'), 'Mais cuidado para seus clientes.'),
-        el('div', { class: 'cartao-exemplo' }, el('span', { class: 'ic-cal' }, icone('calendario')),
-          el('div', {}, el('b', {}, 'Próximo atendimento'), el('div', {}, '14:30 · Corte e finalização'),
-            el('span', { class: 'confirmado' }, icone('check'), 'Confirmado'))))),
+    // Arte do lado esquerdo exatamente como na identidade visual (foto, logo, título e card).
+    el('section', { class: 'login-arte' },
+      el('img', { class: 'arte', src: 'img/login-arte.jpg', alt: 'Ficou Marcado para salões e barbearias — Seu próximo sucesso já tem horário. Mais organização para você. Mais cuidado para seus clientes.' })),
+    el('div', { class: 'login-logo-movel' }, el('img', { src: 'img/logo-fm.png', alt: '' }), el('div', { class: 'palavra' }, 'ficou', el('br'), 'marcado')),
     el('section', { class: 'login-lado' },
       el('div', { class: 'login-cartao' },
-        el('img', { class: 'simbolo', src: 'img/logo-fm.svg', alt: 'Ficou Marcado' }),
+        el('img', { class: 'simbolo', src: 'img/logo-fm.png', alt: 'Ficou Marcado' }),
         el('h2', {}, 'Bem-vindo'),
         el('p', { class: 'sub' }, pub.salao_nome && pub.salao_nome !== 'Ficou Marcado' ? `Acesse sua conta do ${pub.salao_nome}.` : 'Acesse sua conta para continuar.'),
         form),
