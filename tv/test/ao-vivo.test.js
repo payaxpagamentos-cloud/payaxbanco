@@ -355,7 +355,7 @@ test('conversão: copia o que dá, converte só o que precisa', (t) => {
 
   // Áudio que o Android e o Chrome não tocam: vídeo intocado, áudio convertido.
   for (const ruim of ['ac3', 'eac3', 'mp2', 'opus', 'AC3']) {
-    assert.equal(modo('h264', ruim), '-c:v copy -c:a aac -b:a 128k -ac 2', `áudio ${ruim} precisa virar AAC`);
+    assert.equal(modo('h264', ruim), '-c:v copy -c:a aac -aac_coder fast -b:a 128k -ac 2', `áudio ${ruim} precisa virar AAC`);
   }
   // mp3 toca em tudo: não se mexe no que já está bom.
   assert.equal(modo('h264', 'mp3'), '-c:v copy -c:a copy');
@@ -777,4 +777,34 @@ test('teto do atraso SRT: só diminui, só em SRT, e não mexe no resto do ender
   // Voltar ao padrão desfaz.
   assert.equal((await s.put('/admin/config', { srt_atraso_ms: '' }, admin)).status, 200);
   assert.equal(aovivo.comAtrasoSrt(srt, s.db), srt);
+});
+
+test('descanso: sem ninguém usando, os sempre ligados automáticos desligam; o app abrindo, voltam', async (t) => {
+  const antes = { auto: config.aoVivo.quentesAutomaticos, manuais: config.aoVivo.quentes, descanso: config.aoVivo.descansoMin };
+  t.after(() => { Object.assign(config.aoVivo, { quentesAutomaticos: antes.auto, quentes: antes.manuais, descansoMin: antes.descanso }); });
+  const s = await iniciar();
+  t.after(async () => { await aovivo.desligarTudo(); await s.fechar(); });
+  Object.assign(config.aoVivo, { quentesAutomaticos: 'todos', quentes: [77], descansoMin: 20 });
+  const canais = [{ id: 1, numero: 76, nome: 'Automático' }, { id: 2, numero: 77, nome: 'Manual' }];
+
+  // Abriu o app agora: os dois entram na lista.
+  aovivo.registrarAtividade(null);
+  assert.deepEqual(aovivo.canaisQuentes(canais, s.db).map((c) => c.numero).sort(), [76, 77]);
+  assert.equal(aovivo.resumoDosQuentes().descanso, false);
+
+  // Ninguém usando há mais que o descanso: só o marcado à mão fica.
+  const agora = Date.now;
+  Date.now = () => agora() + 21 * 60_000;
+  t.after(() => { Date.now = agora; });
+  assert.deepEqual(aovivo.canaisQuentes(canais, s.db).map((c) => c.numero), [77]);
+  assert.equal(aovivo.resumoDosQuentes().descanso, true);
+
+  // Alguém abriu o app: sai do descanso.
+  aovivo.registrarAtividade(null);
+  assert.deepEqual(aovivo.canaisQuentes(canais, s.db).map((c) => c.numero).sort(), [76, 77]);
+
+  // Descanso em 0 desliga o recurso.
+  config.aoVivo.descansoMin = 0;
+  Date.now = () => agora() + 999 * 60_000;
+  assert.deepEqual(aovivo.canaisQuentes(canais, s.db).map((c) => c.numero).sort(), [76, 77]);
 });

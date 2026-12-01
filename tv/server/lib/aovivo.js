@@ -116,7 +116,9 @@ function modoDeConversao(canal) {
     args.push('-c:v', 'copy');
   }
   if (audio && !AUDIO_COPIAVEL.includes(audio)) {
-    args.push('-c:a', 'aac', '-b:a', '128k', '-ac', '2');
+    // Codificador rápido do AAC: medido, 3,8% de um núcleo por canal contra 4,8% do padrão, e na
+    // TV não se ouve diferença a 128 kbps. Com dezenas de canais ligados, é núcleo inteiro.
+    args.push('-c:a', 'aac', '-aac_coder', 'fast', '-b:a', '128k', '-ac', '2');
   } else {
     args.push('-c:a', 'copy');
   }
@@ -384,6 +386,7 @@ function comAtrasoSrt(url, db) {
 const aquecendoPorConta = new Map();   // usuarioId -> Map(canalId -> até quando)
 function aquecer(canal, db, usuarioId) {
   if (!config.aoVivo.ligado || !config.aoVivo.sobDemanda) return { aquecendo: false, motivo: 'desligado' };
+  registrarAtividade(db);
   if (vivos.has(canal.id)) return { aquecendo: true, motivo: 'ja_ligado' };
   const agoraMs = Date.now();
   let meus = aquecendoPorConta.get(usuarioId);
@@ -564,6 +567,25 @@ function sincronizar(db) {
 function marcarUso(id) {
   const e = vivos.get(id);
   if (e) e.ultimoUso = Date.now();
+  ultimaAtividade = Date.now();
+}
+
+// ---------------------------------------------------------------- descanso
+//
+// Sem ninguém usando a plataforma por `config.aoVivo.descansoMin`, os canais sempre ligados
+// automáticos desligam (ver `canaisQuentes`). Conta como uso: canal aberto (marcarUso), canal
+// pedido para aquecer e qualquer abertura do app (rotas da tela inicial e da lista de canais).
+// Ao reiniciar o servidor começa em descanso: os canais sobem quando o primeiro assinante chega.
+let ultimaAtividade = 0;
+let dbDaAtividade = null;
+const descansando = () => config.aoVivo.descansoMin > 0 && Date.now() - ultimaAtividade > config.aoVivo.descansoMin * 60_000;
+
+/** Alguém está usando a plataforma. Saindo do descanso, os canais sempre ligados sobem já. */
+function registrarAtividade(db) {
+  const estava = descansando();
+  ultimaAtividade = Date.now();
+  if (db) dbDaAtividade = db;
+  if (estava && dbDaAtividade) setImmediate(() => { try { sincronizar(dbDaAtividade); } catch { /* a rodada normal tenta */ } });
 }
 
 /** Desliga quem ninguém está assistindo há mais do que o tempo de folga. */
@@ -733,8 +755,11 @@ function canaisQuentes(canais, db = null) {
   // processador de todos os outros. Ele continua abrindo normalmente, sob demanda.
   const tratado = (c) => c.melhoria && c.melhoria !== 'nenhuma';
   const manuais = canais.filter((c) => numeros.has(c.numero) && !tratado(c));
-  const resto = canais.filter((c) => !numeros.has(c.numero) && !tratado(c));
-  resumoDosQuentes = { ...resumoDosQuentes, tratados: canais.filter(tratado).length };
+  // Em descanso (ninguém usando a plataforma), só os marcados à mão ficam ligados.
+  const emDescanso = descansando();
+  const resto = emDescanso ? [] : canais.filter((c) => !numeros.has(c.numero) && !tratado(c));
+  resumoDosQuentes = { ...resumoDosQuentes, tratados: canais.filter(tratado).length, descanso: emDescanso,
+    sem_uso_min: ultimaAtividade ? Math.floor((Date.now() - ultimaAtividade) / 60_000) : null, descanso_min: config.aoVivo.descansoMin };
   // "Todos": os mais vistos primeiro e depois os demais, na ordem da grade. É a ordem em que
   // sobem — se a máquina não comportar todos, ficam de fora os que menos gente abre.
   const automaticos = alvo.todos
@@ -782,6 +807,7 @@ function limparOciosos() {
  */
 async function garantir(canal, db, { esperarMs = config.aoVivo.esperaPrimeiroPedacoMs } = {}) {
   if (!config.aoVivo.ligado) return false;
+  registrarAtividade(db);
   if (daParaAssistir(canal.id)) { marcarUso(canal.id); return true; }
   // Teto de canais simultâneos: antes de subir mais um, tenta abrir espaço no que está ocioso.
   if (!vivos.has(canal.id) && vivos.size >= tetoDeConversoes()) {
@@ -980,7 +1006,7 @@ module.exports = {
   pedacosNaLista, resumoDaLista, daParaAssistir, maisVistos, canaisQuentes, partidas, recursos, cabeMaisUm, alvoDeQuentes,
   resumoDosQuentes: () => ({ ...resumoDosQuentes }),
   aquecer, comAtrasoSrt, medirProcessador, processadorEmUso,
-  garantir, marcarUso, limparOciosos,
+  garantir, marcarUso, limparOciosos, registrarAtividade,
   // Os canais com conversão de pé agora (o Monitoramento olha a lista de cada um).
   idsConvertendo: () => [...vivos.keys()].filter((id) => vivos.get(id)?.processo),
   // Quanto cada conversão está gastando agora (núcleos; null = acabou de ligar, sem medida ainda).

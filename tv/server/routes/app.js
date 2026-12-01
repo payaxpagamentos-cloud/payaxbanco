@@ -30,6 +30,10 @@ module.exports = (db) => {
     next();
   });
 
+  // Abrir o app tira os canais sempre ligados do descanso (ver aovivo.registrarAtividade).
+  r.get('/home', (req, res, next) => { aovivo.registrarAtividade(db); next(); });
+  r.get('/canais', (req, res, next) => { aovivo.registrarAtividade(db); next(); });
+
   r.get('/home', (req, res) => res.json({
     perfil: { id: req.perfilView.id, nome: req.perfilView.nome, infantil: Boolean(req.perfilView.infantil), classificacao_max: req.perfilView.classificacao_max },
     plano: { nome: req.acesso.plano?.nome ?? null, qualidade: req.acesso.qualidade, telas: req.acesso.telas, downloads: req.acesso.downloads },

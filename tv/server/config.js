@@ -181,6 +181,12 @@ module.exports = {
     // desliga os que ninguém está vendo. É o que impede "todos ligados" de derrubar o servidor
     // por falta de memória — o sistema operacional mataria um processo qualquer, e podia ser o app.
     reservaMemoriaMB: Number(process.env.TV_AO_VIVO_RESERVA_MB) || 1024,
+    // Descanso: sem ninguém usando a plataforma (nenhum canal aberto, ninguém navegando no app)
+    // por este tempo, os canais sempre ligados automáticos desligam — cada um custa processador
+    // e a banda do sinal o dia inteiro, e de madrugada não há para quem. Voltam sozinhos quando
+    // alguém abre o app. A lista manual (TV_AO_VIVO_QUENTES) não descansa. 0 desliga o descanso.
+    descansoMin: process.env.TV_AO_VIVO_DESCANSO_MIN === undefined || process.env.TV_AO_VIVO_DESCANSO_MIN === ''
+      ? 20 : Math.max(0, Number(process.env.TV_AO_VIVO_DESCANSO_MIN) || 0),
     // Quantos canais quentes sobem por rodada (uma rodada a cada 30 s). Subir cem de uma vez
     // seriam cem conexões simultâneas no fornecedor e um pico de processador; aos poucos, a
     // memória medida na rodada seguinte já conta os que acabaram de subir.
