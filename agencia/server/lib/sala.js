@@ -17,7 +17,7 @@ const { ErroNegocio } = require('./erros');
  * Aprovar ou pedir ajustes na sala grava a decisão no próprio arquivo e em entregas/<cliente>/aprovacoes.md.
  */
 const FUNCIONARIOS = [
-  { chave: 'gerente', nome: 'Gil', cargo: 'Gerente de contas', cor: '#5457E8', descricao: 'Recebe os pedidos, divide o trabalho, revisa contra a base da marca e monta as aprovações.' },
+  { chave: 'gerente', nome: 'Gil', cargo: 'Gerente de contas', cor: '#E0B000', descricao: 'Recebe os pedidos, divide o trabalho, revisa contra a base da marca e monta as aprovações.' },
   { chave: 'trafego-pago', nome: 'Tati', cargo: 'Tráfego pago', cor: '#E8590C', descricao: 'Revisa campanhas, acha desperdício de verba e propõe ajustes (nada sem aprovação).' },
   { chave: 'criativos', nome: 'Caio', cargo: 'Criativos', cor: '#D6336C', descricao: 'Escreve copies de anúncio, roteiros de Reels/TikTok e briefs de imagem.' },
   { chave: 'social-media', nome: 'Sol', cargo: 'Social media', cor: '#0CA678', descricao: 'Monta o calendário e os posts orgânicos da semana.' },

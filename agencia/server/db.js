@@ -188,7 +188,7 @@ CREATE INDEX IF NOT EXISTS idx_alocacoes_cliente ON alocacoes(cliente_id, status
 `;
 
 const CONFIG_PADRAO = {
-  nome_agencia: 'Agência',
+  nome_agencia: 'Konquiste Soluções',
   pix_chave: config.pix.chave,
   pix_recebedor: config.pix.recebedor,
   pix_cidade: config.pix.cidade,

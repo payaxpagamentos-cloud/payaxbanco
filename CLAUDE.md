@@ -1,4 +1,4 @@
-# Agência de Marketing operada por agentes de IA
+# Konquiste Soluções — Agência de Marketing operada por agentes de IA
 
 > Este repositório também guarda sistemas de software (BPO Financeiro, `taxi/`, `pabx/`, `network/`, `rastreador/`, `server/`, `public/`).
 > As regras deste arquivo valem para o **trabalho da agência** (`clientes/`, `entregas/`, `agencia/`, `.claude/agents`, `.claude/commands`).

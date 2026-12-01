@@ -5,7 +5,7 @@ import * as agencia from './agencia.js';
 import { telaSala } from './sala.js';
 
 const app = document.getElementById('app');
-let nomeAgencia = 'Portal da Agência';
+let nomeAgencia = 'Konquiste Soluções';
 
 window.addEventListener('agencia:sair', () => telaLogin('Sua sessão expirou. Entre novamente.'));
 window.addEventListener('hashchange', () => desenhar());
@@ -19,8 +19,9 @@ function alternarTema() {
 function telaLogin(aviso) {
   document.title = nomeAgencia;
   app.replaceChildren(h('main', { class: 'login' }, h('div', { class: 'login-caixa' },
-    h('img', { src: 'img/favicon.svg', alt: '', width: 44, height: 44 }),
-    h('h1', {}, nomeAgencia),
+    h('img', { src: 'img/logo.png', alt: nomeAgencia, class: 'logo-login logo-claro', width: 520, height: 212 }),
+    h('img', { src: 'img/logo-escuro.png', alt: nomeAgencia, class: 'logo-login logo-escuro', width: 520, height: 212 }),
+    h('h1', { class: 'sr-only' }, nomeAgencia),
     h('p', { class: 'sub' }, 'Acompanhe suas campanhas, faça recargas e veja o saldo de cada campanha.'),
     aviso ? h('p', { class: 'aviso-faixa' }, aviso) : null,
     formulario([
@@ -72,7 +73,7 @@ async function desenhar() {
   }
   const link = ([href, t, ativo]) => h('a', { href, class: ativo ? 'ativo' : null, 'aria-current': ativo ? 'page' : null }, t);
   const menu = h('nav', { class: 'lateral', 'aria-label': 'Menu' },
-    h('div', { class: 'marca' }, h('img', { src: 'img/favicon.svg', alt: '', width: 28, height: 28 }), h('span', {}, nomeAgencia)),
+    h('div', { class: 'marca' }, h('img', { src: 'img/logo-escuro.png', alt: nomeAgencia, width: 520, height: 212 })),
     h('div', { class: 'menu' }, itens.map(link)),
     clienteAberto ? h('div', { class: 'menu menu-cliente' }, h('span', { class: 'menu-titulo', id: 'menu-cliente-nome' }, 'Cliente'), clienteAberto.map(link)) : null,
     h('div', { class: 'menu-rodape' },

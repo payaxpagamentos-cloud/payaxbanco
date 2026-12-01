@@ -21,8 +21,7 @@ if (db.prepare("SELECT 1 FROM clientes WHERE slug = 'casaorganizacaolazer'").get
 
 const set = db.prepare('INSERT INTO configuracoes (chave, valor) VALUES (?, ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor');
 const cfg = lerConfig(db);
-if (cfg.nome_agencia === 'Agência') set.run('nome_agencia', 'Agência IA');
-if (!cfg.pix_chave) { set.run('pix_chave', 'financeiro@agencia.com.br'); set.run('pix_recebedor', 'AGENCIA IA'); set.run('pix_cidade', 'SAO PAULO'); }
+if (!cfg.pix_chave) { set.run('pix_chave', 'financeiro@agencia.com.br'); set.run('pix_recebedor', 'KONQUISTE SOLUCOES'); set.run('pix_cidade', 'SAO PAULO'); }
 
 const t = agora();
 const cid = Number(db.prepare(`INSERT INTO clientes (nome, slug, email, alerta_dias, criado_em) VALUES ('Casa Organização e Lazer', 'casaorganizacaolazer', 'contato@casaorganizacaolazer.com.br', 3, ?)`).run(t).lastInsertRowid);

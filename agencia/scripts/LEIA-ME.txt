@@ -1,5 +1,19 @@
-PORTAL DA AGÊNCIA — INSTALAÇÃO
-==============================
+KONQUISTE SOLUÇÕES — PORTAL DA AGÊNCIA — INSTALAÇÃO
+===================================================
+
+SEM DOMÍNIO, SÓ COM O IP (o caso de agora: 189.24.16.219)
+   Este pacote já vem pronto para o portal ficar na raiz do endereço (AGENCIA_BASE_PATH vazio).
+   Jeito mais simples (servidor próprio com PM2, item 4b):
+      - inicie o portal (pm2 start "npm start" --name agencia)
+      - libere a porta 3500 no firewall do servidor (ex.: ufw allow 3500/tcp)
+      - se o servidor fica atrás de um roteador, encaminhe a porta 3500 para ele
+      - abra:  http://189.24.16.219:3500/
+   Para usar sem o ":3500" no endereço, coloque o Nginx na porta 80 (item 5, trocando "/agencia/" por "/")
+   ou troque PORT=3500 por PORT=80 no .env (precisa rodar como administrador).
+
+   ATENÇÃO À SEGURANÇA: sem domínio o portal fica em "http" (sem cadeado), e a senha passa pela internet sem
+   criptografia. Use assim só para começar. Assim que tiver um domínio (ex.: konquiste.com.br), ative o HTTPS
+   (Let's Encrypt, grátis, pelo Nginx/Certbot ou Caddy) e troque as senhas.
 
 Endereço depois de instalado:
   https://SEU-DOMINIO/agencia/

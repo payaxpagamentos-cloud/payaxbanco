@@ -32,7 +32,7 @@ const senhaAdmin = process.env.AGENCIA_ADMIN_SENHA || crypto.randomBytes(12).toS
 const nomeAdmin = process.env.AGENCIA_ADMIN_NOME || 'Administração';
 if (senhaAdmin.length < 12) throw new Error('AGENCIA_ADMIN_SENHA deve ter pelo menos 12 caracteres (o servidor recusa senha menor em produção).');
 const basePath = process.env.AGENCIA_BASE_PATH ?? '/agencia';
-const env = `# Portal da Agência — configuração do servidor
+const env = `# Konquiste Soluções — Portal da Agência — configuração do servidor
 NODE_ENV=production
 PORT=3500
 # Endereço do portal: https://SEU-DOMINIO${basePath || ''}/   (vazio = raiz de um domínio ou subdomínio próprio)
@@ -63,4 +63,5 @@ fs.mkdirSync(path.join(pasta, 'data'), { recursive: true });
 const zip = path.join(saida, 'agencia.zip');
 execFileSync('zip', ['-qr', zip, 'agencia'], { cwd: saida });
 console.log(`Pacote: ${zip}`);
+console.log(`Endereço: ${process.env.AGENCIA_ENDERECO || `https://SEU-DOMINIO${basePath}`}/`);
 console.log(`Administração: ${emailAdmin}${process.env.AGENCIA_ADMIN_SENHA ? '' : ` · senha inicial: ${senhaAdmin}`}`);
