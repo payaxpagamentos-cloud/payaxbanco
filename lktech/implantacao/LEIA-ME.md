@@ -46,7 +46,7 @@ O instalador:
 - instala o site em `/opt/lktech`, com dados em `/var/lib/lktech`;
 - deixa o site ligando sozinho e reiniciando se cair;
 - agenda **backup diário** às 03h30 em `/var/backups/lktech` (guarda 30 dias);
-- no final, pede o **e-mail do administrador** e uma **senha** (mínimo de 12 caracteres, não aparece na tela).
+- no final, pede o **e-mail do administrador** e uma **senha** (mínimo de 8 caracteres, não aparece na tela).
 
 Leva poucos minutos. No fim, ele mostra o IP para o próximo passo.
 

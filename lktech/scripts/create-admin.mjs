@@ -11,8 +11,8 @@ try{
   const email=String(emailIndex>=0?process.argv[emailIndex+1]:await rl.question('E-mail do administrador: ')).trim().toLowerCase();
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>160)throw new Error('Informe um e-mail válido.');
   let password=process.env.LK_ADMIN_PASSWORD;
-  if(!password){if(!process.stdin.isTTY)throw new Error('Use um terminal interativo ou LK_ADMIN_PASSWORD para definir a senha.');const answer=rl.question('Senha (mínimo de 12 caracteres; entrada oculta): ');muted=true;password=await answer;muted=false;process.stdout.write('\n');}
-  if(password.length<12||password.length>512)throw new Error('Use uma senha entre 12 e 512 caracteres.');
+  if(!password){if(!process.stdin.isTTY)throw new Error('Use um terminal interativo ou LK_ADMIN_PASSWORD para definir a senha.');const answer=rl.question('Senha (mínimo de 8 caracteres; entrada oculta): ');muted=true;password=await answer;muted=false;process.stdout.write('\n');}
+  if(password.length<8||password.length>512)throw new Error('Use uma senha entre 8 e 512 caracteres.');
   const store=openStore();
   try{
     const existing=store.db.prepare('SELECT id FROM admins WHERE email=?').get(email);

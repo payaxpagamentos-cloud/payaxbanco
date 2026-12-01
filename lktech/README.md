@@ -12,7 +12,7 @@ npm run admin:create -- --email seu-email@empresa.com.br
 npm start
 ```
 
-O comando pede uma senha de pelo menos 12 caracteres, com entrada oculta. Não existe senha padrão. No Windows, copie `.env.example` para `.env` pelo explorador ou com `Copy-Item .env.example .env`.
+O comando pede uma senha de pelo menos 8 caracteres, com entrada oculta. Não existe senha padrão. No Windows, copie `.env.example` para `.env` pelo explorador ou com `Copy-Item .env.example .env`.
 
 - Site local: `http://localhost:3000`
 - Painel: `http://localhost:3000/admin`

@@ -207,7 +207,7 @@ export function createApp(options = {}) {
           if (path === '/api/admin/usuarios' && method === 'POST') {
             const input = await body(req), email = String(input.email || '').trim().toLowerCase(), senha = input.password;
             if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 160) throw new HttpError(400, 'Informe um e-mail válido.');
-            if (typeof senha !== 'string' || senha.length < 12 || senha.length > 512) throw new HttpError(400, 'Use uma senha entre 12 e 512 caracteres.');
+            if (typeof senha !== 'string' || senha.length < 8 || senha.length > 512) throw new HttpError(400, 'Use uma senha entre 8 e 512 caracteres.');
             if (store.db.prepare('SELECT 1 FROM admins WHERE email=?').get(email)) throw new HttpError(409, 'Já existe um usuário com esse e-mail.');
             const hash = await hashPassword(senha);
             store.db.prepare('INSERT INTO admins(email,password_hash,created_at) VALUES(?,?,?)').run(email, hash, new Date().toISOString());
@@ -216,7 +216,7 @@ export function createApp(options = {}) {
           if (/^\/api\/admin\/usuarios\/\d+\/senha$/.test(path) && method === 'POST') {
             const id = Number(path.split('/')[4]), input = await body(req);
             if (id === session.admin_id) throw new HttpError(400, 'Para trocar a sua própria senha, use "Minha senha".');
-            if (typeof input.password !== 'string' || input.password.length < 12 || input.password.length > 512) throw new HttpError(400, 'Use uma senha entre 12 e 512 caracteres.');
+            if (typeof input.password !== 'string' || input.password.length < 8 || input.password.length > 512) throw new HttpError(400, 'Use uma senha entre 8 e 512 caracteres.');
             if (!store.db.prepare('SELECT 1 FROM admins WHERE id=?').get(id)) throw new HttpError(404, 'Usuário não encontrado.');
             const hash = await hashPassword(input.password);
             store.transaction(() => { store.db.prepare('UPDATE admins SET password_hash=? WHERE id=?').run(hash, id); store.db.prepare('DELETE FROM sessions WHERE admin_id=?').run(id); });
@@ -236,7 +236,7 @@ export function createApp(options = {}) {
             if (store.tentativas(chaveSenha) >= 5) throw new HttpError(429, 'Muitas tentativas. Aguarde 15 minutos.');
             if (typeof input.current !== 'string' || input.current.length > 512 || !(await conferirSenha(input.current, admin.password_hash))) { store.registrarFalha(chaveSenha, 900); throw new HttpError(400, 'Senha atual incorreta.'); }
             store.zerar(chaveSenha);
-            if (typeof input.password !== 'string' || input.password.length < 12 || input.password.length > 512) throw new HttpError(400, 'Use uma senha entre 12 e 512 caracteres.');
+            if (typeof input.password !== 'string' || input.password.length < 8 || input.password.length > 512) throw new HttpError(400, 'Use uma senha entre 8 e 512 caracteres.');
             const hash = await hashPassword(input.password);
             store.transaction(() => { store.db.prepare('UPDATE admins SET password_hash=? WHERE id=?').run(hash, session.admin_id); store.db.prepare('DELETE FROM sessions WHERE admin_id=?').run(session.admin_id); });
             return json(res, 200, { ok: true }, { 'Set-Cookie': cookie('', 0) });
