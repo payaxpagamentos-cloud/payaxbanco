@@ -22,11 +22,11 @@ function semear(db, { agora = local() } = {}) {
   const [corte, barba, corteBarba, pezinho, corteF, escova, hidrat, color, mechas, mani, pedi, peMao, sobr, limpeza] = servicos;
 
   const equipe = [
-    { nome: 'Rafael Lima', esp: 'Barbeiro', cor: '#6b8fb5', com: 45, servs: [corte, barba, corteBarba, pezinho, sobr], dias: [2, 3, 4, 5, 6], ini: 540, fim: 1140 },
-    { nome: 'Diego Santos', esp: 'Barbeiro', cor: '#6a9c89', com: 45, servs: [corte, barba, corteBarba, pezinho], dias: [1, 2, 3, 4, 5, 6], ini: 600, fim: 1200 },
-    { nome: 'Camila Rocha', esp: 'Cabeleireira', cor: '#c08b8b', com: 40, servs: [corteF, escova, hidrat, color, mechas], dias: [2, 3, 4, 5, 6], ini: 540, fim: 1080 },
-    { nome: 'Juliana Alves', esp: 'Manicure', cor: '#c9a46c', com: 50, servs: [mani, pedi, peMao], dias: [1, 2, 3, 4, 5, 6], ini: 540, fim: 1080 },
-    { nome: 'Bianca Moura', esp: 'Esteticista', cor: '#8a8f98', com: 40, servs: [sobr, limpeza, escova], dias: [2, 4, 6], ini: 600, fim: 1140 },
+    { nome: 'Rafael Lima', esp: 'Barbeiro', cor: '#5fb3d9', com: 45, servs: [corte, barba, corteBarba, pezinho, sobr], dias: [2, 3, 4, 5, 6], ini: 540, fim: 1140 },
+    { nome: 'Diego Santos', esp: 'Barbeiro', cor: '#36d6a8', com: 45, servs: [corte, barba, corteBarba, pezinho], dias: [1, 2, 3, 4, 5, 6], ini: 600, fim: 1200 },
+    { nome: 'Camila Rocha', esp: 'Cabeleireira', cor: '#e59a8c', com: 40, servs: [corteF, escova, hidrat, color, mechas], dias: [2, 3, 4, 5, 6], ini: 540, fim: 1080 },
+    { nome: 'Juliana Alves', esp: 'Manicure', cor: '#e8b65c', com: 50, servs: [mani, pedi, peMao], dias: [1, 2, 3, 4, 5, 6], ini: 540, fim: 1080 },
+    { nome: 'Bianca Moura', esp: 'Esteticista', cor: '#8fa5a0', com: 40, servs: [sobr, limpeza, escova], dias: [2, 4, 6], ini: 600, fim: 1140 },
   ].map((p, i) => {
     const id = Number(db.prepare(`INSERT INTO profissionais (nome, especialidade, cor, comissao_pct, ordem, criado_em) VALUES (?, ?, ?, ?, ?, ?)`)
       .run(p.nome, p.esp, p.cor, p.com, i, iso).lastInsertRowid);

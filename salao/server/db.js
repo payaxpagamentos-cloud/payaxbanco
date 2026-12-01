@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS profissionais (
   nome TEXT NOT NULL,
   especialidade TEXT,
   telefone TEXT,
-  cor TEXT NOT NULL DEFAULT '#6b8fb5',
+  cor TEXT NOT NULL DEFAULT '#36d6a8',
   comissao_pct REAL NOT NULL DEFAULT 40 CHECK (comissao_pct BETWEEN 0 AND 100),
   agenda_online INTEGER NOT NULL DEFAULT 1,
   ativo INTEGER NOT NULL DEFAULT 1,

@@ -63,7 +63,7 @@ export async function render(raiz, ctx) {
       el('div', { class: 'duas' }, campo('Nome', el('input', { name: 'nome', required: true, maxlength: 80, value: p?.nome ?? '' })),
         campo('Especialidade', el('input', { name: 'especialidade', maxlength: 80, placeholder: 'Barbeiro, Cabeleireira…', value: p?.especialidade ?? '' }))),
       el('div', { class: 'tres' }, campo('Comissão (%)', el('input', { name: 'comissao_pct', inputmode: 'decimal', value: p?.comissao_pct ?? 40 })),
-        campo('Cor na agenda', el('input', { name: 'cor', type: 'color', value: p?.cor ?? '#6b8fb5' })),
+        campo('Cor na agenda', el('input', { name: 'cor', type: 'color', value: p?.cor ?? '#36d6a8' })),
         campo('Ordem', el('input', { name: 'ordem', type: 'number', min: 0, value: p?.ordem ?? 0 }))),
       campo('WhatsApp do profissional', el('input', { name: 'telefone', inputmode: 'tel', value: p?.telefone ? telefone(p.telefone) : '' })),
       el('div', { class: 'campo' }, el('span', { class: 'mudo' }, 'Serviços que faz'), chips),

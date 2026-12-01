@@ -40,8 +40,10 @@ const permitida = (k) => PAGINAS[k]?.perfis.includes(ctx.usuario.perfil) && (!PA
 
 window.addEventListener('salao:sair', () => { if (ctx.usuario) { ctx.usuario = null; toast('Sua sessão expirou. Entre novamente.', true); telaLogin(); } });
 
-function selo() {
-  return el('span', { class: 'selo' }, icone('tesoura'));
+/** Logotipo Ficou Marcado: símbolo FM + nome. `salao` aparece embaixo, no menu. */
+function logo(salao) {
+  return el('div', { class: 'logo' }, el('img', { src: 'img/logo-fm.svg', alt: '' }),
+    el('div', {}, el('div', { class: 'palavra' }, 'ficou', el('br'), 'marcado'), salao ? el('span', { class: 'salao' }, salao) : null));
 }
 
 async function telaLogin() {
@@ -59,7 +61,8 @@ async function telaLogin() {
   campo('Senha', el('input', { name: 'senha', type: 'password', autocomplete: 'current-password', required: true })),
   el('button', { class: 'btn primario bloco', style: { height: '44px', marginTop: '6px' } }, 'Entrar'));
   limpar(raiz, el('div', { class: 'login' }, el('div', { class: 'caixa vidro cartao reflexo' },
-    el('div', { class: 'marca' }, selo(), el('div', {}, el('h1', {}, pub.salao_nome || 'Salão & Barbearia'), el('small', {}, 'Agenda, atendimento e WhatsApp'))),
+    logo(), el('p', { class: 'slogan' }, 'Seu horário. Seu estilo.'),
+    pub.salao_nome ? el('p', { class: 'mudo pequeno', style: { textAlign: 'center', marginTop: '-12px' } }, pub.salao_nome) : null,
     form)));
 }
 
@@ -72,7 +75,7 @@ function shell() {
     for (const k of visiveis) nav.append(el('a', { href: `#/${k}`, dataset: { pagina: k } }, icone(PAGINAS[k].icone), el('span', {}, PAGINAS[k].titulo)));
   }
   const lateral = el('aside', { class: 'lateral vidro' },
-    el('div', { class: 'marca' }, selo(), el('div', {}, el('b', {}, ctx.salao), el('small', {}, 'Salão & Barbearia'))),
+    logo(ctx.salao),
     nav,
     el('div', { class: 'rodape' },
       el('div', { class: 'linha', style: { flexWrap: 'nowrap', width: '100%' } },
@@ -132,7 +135,7 @@ async function navegar() {
   document.querySelectorAll('.nav a').forEach((a) => a.classList.toggle('ativo', a.dataset.pagina === chave));
   const alvo = document.getElementById('conteudo');
   limpar(alvo, el('div', { class: 'carregando' }, el('span', { class: 'spinner' }), 'Carregando…'));
-  document.title = `${PAGINAS[chave].titulo} · ${ctx.salao}`;
+  document.title = `${PAGINAS[chave].titulo} · Ficou Marcado`;
   try {
     const mod = await PAGINAS[chave].mod();
     const pagina = el('div', { class: 'pagina' });
