@@ -573,7 +573,7 @@ function marcarUso(id) {
 // ---------------------------------------------------------------- descanso
 //
 // Sem ninguém usando a plataforma por `config.aoVivo.descansoMin`, os canais sempre ligados
-// automáticos desligam (ver `canaisQuentes`). Conta como uso: canal aberto (marcarUso), canal
+// (automáticos e os marcados à mão) desligam (ver `canaisQuentes`). Conta como uso: canal aberto (marcarUso), canal
 // pedido para aquecer e qualquer abertura do app (rotas da tela inicial e da lista de canais).
 // Ao reiniciar o servidor começa em descanso: os canais sobem quando o primeiro assinante chega.
 let ultimaAtividade = 0;
@@ -754,9 +754,11 @@ function canaisQuentes(canais, db = null) {
   // custa de 0,7 a 1,6 núcleo POR CANAL, e manter isso de pé sem ninguém assistindo tira o
   // processador de todos os outros. Ele continua abrindo normalmente, sob demanda.
   const tratado = (c) => c.melhoria && c.melhoria !== 'nenhuma';
-  const manuais = canais.filter((c) => numeros.has(c.numero) && !tratado(c));
-  // Em descanso (ninguém usando a plataforma), só os marcados à mão ficam ligados.
+  // Em descanso (ninguém usando a plataforma), nenhum fica ligado — nem os marcados à mão no
+  // .env (a TV aberta, no servidor do cliente). Eram justamente eles os 7 canais que seguravam
+  // o processador em 35% de madrugada.
   const emDescanso = descansando();
+  const manuais = emDescanso ? [] : canais.filter((c) => numeros.has(c.numero) && !tratado(c));
   const resto = emDescanso ? [] : canais.filter((c) => !numeros.has(c.numero) && !tratado(c));
   resumoDosQuentes = { ...resumoDosQuentes, tratados: canais.filter(tratado).length, descanso: emDescanso,
     sem_uso_min: ultimaAtividade ? Math.floor((Date.now() - ultimaAtividade) / 60_000) : null, descanso_min: config.aoVivo.descansoMin };

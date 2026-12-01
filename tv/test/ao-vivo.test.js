@@ -779,7 +779,7 @@ test('teto do atraso SRT: só diminui, só em SRT, e não mexe no resto do ender
   assert.equal(aovivo.comAtrasoSrt(srt, s.db), srt);
 });
 
-test('descanso: sem ninguém usando, os sempre ligados automáticos desligam; o app abrindo, voltam', async (t) => {
+test('descanso: sem ninguém usando, os sempre ligados desligam (até os marcados à mão); o app abrindo, voltam', async (t) => {
   const antes = { auto: config.aoVivo.quentesAutomaticos, manuais: config.aoVivo.quentes, descanso: config.aoVivo.descansoMin };
   t.after(() => { Object.assign(config.aoVivo, { quentesAutomaticos: antes.auto, quentes: antes.manuais, descansoMin: antes.descanso }); });
   const s = await iniciar();
@@ -792,11 +792,11 @@ test('descanso: sem ninguém usando, os sempre ligados automáticos desligam; o 
   assert.deepEqual(aovivo.canaisQuentes(canais, s.db).map((c) => c.numero).sort(), [76, 77]);
   assert.equal(aovivo.resumoDosQuentes().descanso, false);
 
-  // Ninguém usando há mais que o descanso: só o marcado à mão fica.
+  // Ninguém usando há mais que o descanso: todos desligam, inclusive o marcado à mão.
   const agora = Date.now;
   Date.now = () => agora() + 21 * 60_000;
   t.after(() => { Date.now = agora; });
-  assert.deepEqual(aovivo.canaisQuentes(canais, s.db).map((c) => c.numero), [77]);
+  assert.deepEqual(aovivo.canaisQuentes(canais, s.db).map((c) => c.numero), []);
   assert.equal(aovivo.resumoDosQuentes().descanso, true);
 
   // Alguém abriu o app: sai do descanso.

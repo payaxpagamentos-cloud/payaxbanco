@@ -184,7 +184,7 @@ module.exports = {
     // Descanso: sem ninguém usando a plataforma (nenhum canal aberto, ninguém navegando no app)
     // por este tempo, os canais sempre ligados automáticos desligam — cada um custa processador
     // e a banda do sinal o dia inteiro, e de madrugada não há para quem. Voltam sozinhos quando
-    // alguém abre o app. A lista manual (TV_AO_VIVO_QUENTES) não descansa. 0 desliga o descanso.
+    // alguém abre o app. Vale também para a lista manual (TV_AO_VIVO_QUENTES). 0 desliga o descanso.
     descansoMin: process.env.TV_AO_VIVO_DESCANSO_MIN === undefined || process.env.TV_AO_VIVO_DESCANSO_MIN === ''
       ? 20 : Math.max(0, Number(process.env.TV_AO_VIVO_DESCANSO_MIN) || 0),
     // Quantos canais quentes sobem por rodada (uma rodada a cada 30 s). Subir cem de uma vez
