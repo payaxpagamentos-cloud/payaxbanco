@@ -86,13 +86,14 @@ p { margin: 0; }
 .hero-cartao span { display: block; font-size: 14px; color: rgba(246, 247, 242, .85); }
 .hero-cartao em { display: inline-block; margin-top: 6px; font-style: normal; font-size: 12.5px; font-weight: 700; padding: 2px 10px; border-radius: 99px; background: var(--menta); color: var(--grafite); }
 
-/* Cena da barbearia: fundo grafite com listras discretas e ilustração própria */
-.barbearia-fundo { position: absolute; inset: 0; background:
-  radial-gradient(50% 70% at 78% 45%, rgba(54, 214, 168, .16), transparent 70%),
-  repeating-linear-gradient(-35deg, rgba(255, 255, 255, .025) 0 18px, transparent 18px 46px), #0a1f1d; }
-.barbearia-visual { width: min(520px, 100%); }
-.barbearia-visual .ilustracao { transform: translateX(-70px); }
-.ilustracao { width: 100%; height: auto; display: block; }
+/* Cena da barbearia: foto de barbearia ao fundo e foto de corte em destaque */
+.barbearia-foto { background-image: url("img/barbearia.webp"); }
+.barbearia-visual { width: min(440px, 100%); }
+.barbeiro-foto { display: block; width: 78%; height: auto; border-radius: 28px; box-shadow: 0 34px 80px -28px rgba(0, 0, 0, .85); border: 1px solid rgba(255, 255, 255, .12); }
+/* Cena da criação */
+.criacao-foto { background-image: url("img/salao-criacao.webp"); }
+.criacao-visual { width: min(470px, 100%); }
+.criacao-arte { display: block; width: 100%; height: auto; border-radius: 28px; box-shadow: 0 34px 80px -28px rgba(0, 0, 0, .85); border: 1px solid rgba(255, 255, 255, .12); }
 .zap { position: absolute; right: -40px; top: 34%; width: 240px; border-radius: 26px; border: 8px solid #0b1615; background: #efeae2;
   box-shadow: 0 34px 80px -28px rgba(0, 0, 0, .85); overflow: hidden; color: var(--grafite); }
 .zap-cab { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #f6f7f2; border-bottom: 1px solid #dde7e1; font-size: 13px; }
@@ -112,6 +113,20 @@ p { margin: 0; }
 .pontos { display: flex; gap: 8px; }
 .pontos button { width: 10px; height: 10px; padding: 0; border-radius: 99px; border: 0; background: rgba(255, 255, 255, .35); cursor: pointer; transition: width .3s, background .3s; }
 .pontos button[aria-selected="true"] { width: 32px; background: var(--menta); }
+
+/* ---------- Os dois serviços (logo abaixo do topo) ---------- */
+.servicos-fm { background: var(--escuro); padding: 0 0 72px; }
+.servicos-fm-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.servico-fm { display: grid; grid-template-columns: 44% 1fr; align-items: center; gap: 20px; padding: 16px; border-radius: var(--raio); text-decoration: none; color: #fff;
+  background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .12); transition: background .2s, transform .2s; }
+.servico-fm:hover { background: rgba(255, 255, 255, .09); transform: translateY(-2px); }
+.servico-fm img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 14px; display: block; }
+.servico-fm .sobretitulo { color: var(--menta); margin-bottom: 6px; font-size: 12px; }
+.servico-fm h3 { margin: 0 0 6px; font-size: 20px; line-height: 1.2; }
+.servico-fm p { margin: 0; color: var(--mudo-escuro); font-size: 14.5px; }
+.servico-fm-preco { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: 12px; font-size: 22px; font-weight: 800; color: var(--menta); }
+.servico-fm-preco small { font-size: 13px; color: var(--mudo-escuro); font-weight: 600; }
+.servico-fm-preco em { flex-basis: 100%; font-style: normal; font-size: 14px; color: #fff; }
 
 /* ---------- Seções ---------- */
 .secao { padding: 96px 0; }
@@ -215,7 +230,6 @@ p { margin: 0; }
   .menu { display: none; }
   .slide { padding: 48px 0 96px; }
   .zap { right: 0; width: 220px; }
-  .barbearia-visual .ilustracao { transform: none; }
   .hero-cartao.clube { left: 0; }
   .hero-grade, .duas-colunas, .recurso { grid-template-columns: minmax(0, 1fr); gap: 40px; }
   .recurso.invertido .recurso-texto { order: 0; }
@@ -224,6 +238,8 @@ p { margin: 0; }
   .pilares { grid-template-columns: minmax(0, 1fr); }
   .etapas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .vitrine { max-width: 560px; width: 100%; justify-self: center; }
+  .servicos-fm-grade { grid-template-columns: minmax(0, 1fr); }
+  .criacao-visual { width: min(420px, 100%); }
   .grade-telas { grid-template-columns: minmax(0, 1fr); }
   .secao { padding: 72px 0; }
 }
@@ -241,6 +257,8 @@ p { margin: 0; }
   .servicos { grid-template-columns: minmax(0, 1fr); }
   .botao.grande { white-space: normal; text-align: center; height: auto; min-height: 56px; padding: 12px 20px; }
   .identidade .botao { width: 100%; }
+  .servico-fm { grid-template-columns: minmax(0, 1fr); }
+  .servico-fm img { aspect-ratio: 16 / 9; }
   .cartao-preco { padding: 28px 22px; }
   .celulares img:last-child { margin-top: 32px; }
   .rodape .copy { margin-left: 0; }

@@ -25,8 +25,7 @@
       <a href="#recursos">Recursos</a>
       <a href="#implantacao">Implantação</a>
       <a href="#preco">Preço</a>
-      <a href="#identidade">Identidade visual</a>
-      <a href="#ideias">Ideias de site</a>
+      <a href="#identidade">Identidade visual e site</a>
       <a href="#duvidas">Dúvidas</a>
     </nav>
     <div class="acoes-topo">
@@ -44,7 +43,7 @@
     <div class="slides">
 
       <!-- Cena 1: salão de beleza -->
-      <div class="slide ativo" role="group" aria-roledescription="slide" aria-label="1 de 2: salões de beleza">
+      <div class="slide ativo" role="group" aria-roledescription="slide" aria-label="1 de 3: salões de beleza">
         <div class="hero-foto" aria-hidden="true"></div>
         <div class="faixa hero-grade">
           <div class="hero-texto">
@@ -77,9 +76,9 @@
         </div>
       </div>
 
-      <!-- Cena 2: barbearia (ilustração própria) -->
-      <div class="slide barbearia" role="group" aria-roledescription="slide" aria-label="2 de 2: barbearias" aria-hidden="true">
-        <div class="barbearia-fundo" aria-hidden="true"></div>
+      <!-- Cena 2: barbearia -->
+      <div class="slide barbearia" role="group" aria-roledescription="slide" aria-label="2 de 3: barbearias" aria-hidden="true">
+        <div class="hero-foto barbearia-foto" aria-hidden="true"></div>
         <div class="faixa hero-grade">
           <div class="hero-texto">
             <p class="pilula">Para barbearias</p>
@@ -96,52 +95,7 @@
             </ul>
           </div>
           <div class="hero-visual barbearia-visual">
-            <svg class="ilustracao" viewBox="0 0 520 560" aria-hidden="true">
-              <defs>
-                <linearGradient id="cromado" x1="0" x2="1"><stop offset="0" stop-color="#8fa5a0"/><stop offset=".45" stop-color="#eef3f1"/><stop offset="1" stop-color="#7d938e"/></linearGradient>
-                <linearGradient id="couro" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f5a53"/><stop offset="1" stop-color="#1b3834"/></linearGradient>
-                <pattern id="listras" width="34" height="34" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)"><rect width="34" height="34" fill="#f6f7f2"/><rect width="12" height="34" fill="#36d6a8"/><rect x="17" width="7" height="34" fill="#172b29"/></pattern>
-                <radialGradient id="brilho" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#36d6a8" stop-opacity=".35"/><stop offset="1" stop-color="#36d6a8" stop-opacity="0"/></radialGradient>
-              </defs>
-              <circle cx="260" cy="300" r="250" fill="url(#brilho)"/>
-              <!-- Poste de barbearia -->
-              <g transform="translate(36 40)">
-                <rect x="6" y="0" width="56" height="26" rx="13" fill="url(#cromado)"/>
-                <rect x="12" y="26" width="44" height="250" rx="22" fill="url(#listras)"/>
-                <rect x="12" y="26" width="44" height="250" rx="22" fill="none" stroke="#0c2826" stroke-opacity=".25" stroke-width="2"/>
-                <rect x="17" y="34" width="8" height="234" rx="4" fill="#fff" opacity=".35"/>
-                <rect x="6" y="276" width="56" height="26" rx="13" fill="url(#cromado)"/>
-                <circle cx="34" cy="-8" r="14" fill="url(#cromado)"/>
-              </g>
-              <!-- Cadeira de barbeiro -->
-              <g transform="translate(150 70)">
-                <rect x="104" y="0" width="92" height="40" rx="18" fill="url(#couro)"/>
-                <rect x="143" y="40" width="14" height="30" rx="4" fill="url(#cromado)"/>
-                <rect x="70" y="66" width="160" height="176" rx="38" fill="url(#couro)"/>
-                <path d="M100 100v110M150 92v126M200 100v110" stroke="#36d6a8" stroke-opacity=".28" stroke-width="3" stroke-linecap="round"/>
-                <circle cx="125" cy="130" r="4" fill="#36d6a8" opacity=".45"/><circle cx="175" cy="130" r="4" fill="#36d6a8" opacity=".45"/>
-                <circle cx="125" cy="180" r="4" fill="#36d6a8" opacity=".45"/><circle cx="175" cy="180" r="4" fill="#36d6a8" opacity=".45"/>
-                <rect x="20" y="190" width="56" height="26" rx="13" fill="url(#couro)"/>
-                <rect x="224" y="190" width="56" height="26" rx="13" fill="url(#couro)"/>
-                <rect x="34" y="214" width="10" height="44" rx="4" fill="url(#cromado)"/>
-                <rect x="256" y="214" width="10" height="44" rx="4" fill="url(#cromado)"/>
-                <rect x="40" y="236" width="220" height="62" rx="28" fill="url(#couro)"/>
-                <rect x="58" y="244" width="184" height="10" rx="5" fill="#fff" opacity=".12"/>
-                <rect x="138" y="298" width="24" height="96" rx="6" fill="url(#cromado)"/>
-                <rect x="96" y="338" width="108" height="14" rx="7" fill="url(#cromado)"/>
-                <ellipse cx="150" cy="410" rx="118" ry="24" fill="url(#cromado)"/>
-                <ellipse cx="150" cy="404" rx="96" ry="14" fill="#fff" opacity=".35"/>
-              </g>
-              <!-- Tesoura -->
-              <g transform="translate(400 70) rotate(18)" fill="none" stroke="#36d6a8" stroke-width="7" stroke-linecap="round">
-                <circle cx="12" cy="12" r="12"/><circle cx="12" cy="56" r="12"/><path d="M62 0 22 40M40 44l22 24M22 28l10 10"/>
-              </g>
-              <!-- Navalha -->
-              <g transform="translate(372 470) rotate(-20)">
-                <path d="M0 0h70a14 14 0 0 1 0 28H8z" fill="#eef3f1"/>
-                <path d="M70 14h70" stroke="#36d6a8" stroke-width="12" stroke-linecap="round"/>
-              </g>
-            </svg>
+            <img class="barbeiro-foto" src="img/barbeiro.webp" alt="Barbeiro fazendo um corte com máquina" width="720" height="900">
             <!-- Celular com a conversa real do robô -->
             <div class="zap" aria-hidden="true">
               <div class="zap-cab"><span class="zap-logo">✂</span><b>Barbearia Navalha</b><small>online</small></div>
@@ -164,6 +118,30 @@
           </div>
         </div>
       </div>
+
+      <!-- Cena 3: criação de identidade visual e site -->
+      <div class="slide criacao" role="group" aria-roledescription="slide" aria-label="3 de 3: identidade visual e site" aria-hidden="true">
+        <div class="hero-foto criacao-foto" aria-hidden="true"></div>
+        <div class="faixa hero-grade">
+          <div class="hero-texto">
+            <p class="pilula">Identidade visual e site</p>
+            <h1>Seu salão bonito <span class="menta">também na internet.</span></h1>
+            <i class="traco" aria-hidden="true"></i>
+            <p class="hero-sub">Criamos o logo, o site, o cartão de visita e as artes do Instagram com a cara do seu salão ou da sua barbearia.</p>
+            <div class="hero-acoes">
+              <a class="botao menta grande" href="#ideias" tabindex="-1">Ver ideias de site <span aria-hidden="true">→</span></a>
+              <a class="botao fantasma grande" href="#precos-criacao" tabindex="-1">Ver preços</a>
+            </div>
+            <ul class="hero-pontos">
+              <li>Identidade visual a partir de R$ 590</li>
+              <li>Site com botão de agendar pelo WhatsApp</li>
+            </ul>
+          </div>
+          <div class="hero-visual criacao-visual">
+            <img class="criacao-arte" src="img/identidade-vitrine.webp" alt="Exemplos de identidade visual: site no celular, post de Instagram, cartão de visita e cores da marca" width="1100" height="1240">
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="carrossel-controles">
@@ -171,8 +149,33 @@
       <div class="pontos" role="tablist" aria-label="Escolher cena">
         <button type="button" role="tab" aria-selected="true" aria-label="Salões de beleza" data-cena="0"></button>
         <button type="button" role="tab" aria-selected="false" aria-label="Barbearias" data-cena="1"></button>
+        <button type="button" role="tab" aria-selected="false" aria-label="Identidade visual e site" data-cena="2"></button>
       </div>
       <button class="seta" type="button" data-ir="1" aria-label="Próxima cena">›</button>
+    </div>
+  </section>
+
+  <!-- Os dois serviços -->
+  <section class="servicos-fm">
+    <div class="faixa servicos-fm-grade">
+      <a class="servico-fm" href="#recursos">
+        <img src="img/painel.webp" alt="" width="1600" height="1000" loading="lazy">
+        <div>
+          <p class="sobretitulo">Sistema</p>
+          <h3>Agenda, WhatsApp e gestão do salão</h3>
+          <p>Agendamento pelo WhatsApp, balcão, baixa, caixa e comissões.</p>
+          <span class="servico-fm-preco">R$ 299<small>/mês</small> <em>Conhecer o sistema →</em></span>
+        </div>
+      </a>
+      <a class="servico-fm" href="#identidade">
+        <img src="img/ideia-navalha.webp" alt="" width="1440" height="810" loading="lazy">
+        <div>
+          <p class="sobretitulo">Criação</p>
+          <h3>Identidade visual, site e redes sociais</h3>
+          <p>Logo, cartão de visita, site com agendamento e artes para o Instagram.</p>
+          <span class="servico-fm-preco"><small>a partir de</small> R$ 590 <em>Ver ideias e preços →</em></span>
+        </div>
+      </a>
     </div>
   </section>
 
