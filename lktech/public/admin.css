@@ -83,3 +83,16 @@ td small{font-size:.8rem}
   .login-card form{gap:10px}
 }
 .image-upload{flex-wrap:wrap;min-width:0}.image-field{min-width:0;max-width:100%}.image-preview{max-width:100%;height:auto;min-width:0}
+.usuarios-lista{display:grid;gap:10px;margin-bottom:12px}
+.usuario-item{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid #dde5ef;border-radius:12px;padding:12px 14px;background:#fff}
+.usuario-item strong{overflow-wrap:anywhere}
+.usuario-item small{display:block;color:#647992;font-size:.8rem}
+.usuario-voce{display:inline-block;font-size:.75rem;font-weight:700;color:#c46200;background:#fff3e0;border-radius:6px;padding:1px 6px;margin-left:6px}
+.usuario-acoes{display:flex;gap:8px;flex-wrap:wrap}
+.usuario-senha-form{flex-basis:100%;display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+.usuario-senha-form label{flex:1;min-width:200px;display:grid;gap:6px;font-size:.88rem}
+.usuario-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:16px;align-items:end;margin-top:16px}
+.usuario-form button{height:44px}
+@media(max-width:1000px){.usuario-form{grid-template-columns:1fr 1fr}.usuario-form label:first-child{grid-column:1/-1}.usuario-form button{grid-column:1/-1;justify-self:start}}
+@media(max-width:600px){.usuario-form{grid-template-columns:1fr}.usuario-form button{width:100%}}
+.usuario-senha-form[hidden]{display:none}

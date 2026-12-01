@@ -239,3 +239,34 @@ test('aplicativos dos planos: até 8, nome curto e logo só por endereço seguro
   const ajustado = ajustarAosLimites(com([{ nome: 'App', logo: 'javascript:alert(1)' }, null, { nome: '' }]));
   assert.deepEqual(ajustado.plans[0].apps, [{ nome: 'App', logo: '' }], 'conteúdo antigo: logo perigoso e itens inválidos são descartados');
 });
+
+test('usuários do painel: criar, trocar senha, remover e travas de segurança', async () => {
+  const { createApp } = await import('../server/index.mjs');
+  const { hashPassword } = await import('../server/auth.mjs');
+  const { mkdtemp, rm } = await import('node:fs/promises'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
+  const directory = await mkdtemp(join(tmpdir(), 'lk-usuarios-'));
+  const app = createApp({ dataDir: directory, production: false });
+  await new Promise(r => app.server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  const entrar = async (email, senha) => { const r = await fetch(base + '/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base }, body: JSON.stringify({ email, password: senha }) }); if (r.status !== 200) return { status: r.status }; const { csrf } = await r.json(); return { status: 200, cookie: r.headers.get('set-cookie').split(';')[0], csrf }; };
+  const chamar = (sessao, caminho, method = 'GET', dados) => fetch(base + '/api/admin/' + caminho, { method, headers: { Cookie: sessao.cookie, 'X-CSRF-Token': sessao.csrf, Origin: base, ...(dados ? { 'Content-Type': 'application/json' } : {}) }, ...(dados ? { body: JSON.stringify(dados) } : {}) });
+  try {
+    app.store.db.prepare('INSERT INTO admins(email,password_hash,created_at) VALUES(?,?,?)').run('dono@exemplo.com', await hashPassword('SenhaDoDono12345'), new Date().toISOString());
+    const dono = await entrar('dono@exemplo.com', 'SenhaDoDono12345');
+    assert.equal((await chamar(dono, 'usuarios', 'POST', { email: 'equipe@exemplo.com', password: 'curta' })).status, 400, 'senha curta recusada');
+    assert.equal((await chamar(dono, 'usuarios', 'POST', { email: 'Equipe@Exemplo.com', password: 'SenhaDaEquipe123' })).status, 201);
+    assert.equal((await chamar(dono, 'usuarios', 'POST', { email: 'equipe@exemplo.com', password: 'SenhaDaEquipe123' })).status, 409, 'e-mail repetido recusado');
+    const lista = await (await chamar(dono, 'usuarios')).json();
+    assert.deepEqual(lista.map(u => [u.email, u.voce]), [['dono@exemplo.com', true], ['equipe@exemplo.com', false]]);
+    const equipe = await entrar('equipe@exemplo.com', 'SenhaDaEquipe123'); assert.equal(equipe.status, 200, 'novo usuário entra no painel');
+    const idEquipe = lista.find(u => !u.voce).id, idDono = lista.find(u => u.voce).id;
+    assert.equal((await chamar(dono, `usuarios/${idEquipe}/senha`, 'POST', { password: 'NovaSenhaEquipe99' })).status, 200);
+    assert.equal((await chamar(equipe, 'me')).status, 401, 'trocar a senha encerra a sessão da pessoa');
+    assert.equal((await entrar('equipe@exemplo.com', 'NovaSenhaEquipe99')).status, 200);
+    assert.equal((await chamar(dono, `usuarios/${idDono}`, 'DELETE')).status, 400, 'ninguém remove o próprio acesso');
+    assert.equal((await chamar(dono, `usuarios/${idEquipe}`, 'DELETE')).status, 200);
+    assert.equal((await entrar('equipe@exemplo.com', 'NovaSenhaEquipe99')).status, 401, 'acesso removido não entra mais');
+    assert.equal(app.store.db.prepare('SELECT COUNT(*) n FROM admins').get().n, 1);
+    assert.equal((await fetch(base + '/api/admin/usuarios')).status, 401, 'sem login não lista usuários');
+  } finally { await new Promise(r => app.server.close(r)); await rm(directory, { recursive: true, force: true }); }
+});

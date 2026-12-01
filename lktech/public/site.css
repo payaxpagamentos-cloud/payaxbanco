@@ -185,3 +185,6 @@ dialog .consent input{width:22px;height:22px;margin-top:1px}
 @keyframes lk-piscar{0%,100%{opacity:.08;transform:scale(.5)}45%{opacity:1;transform:scale(1.15)}60%{opacity:.85;transform:scale(1)}}
 @media(max-width:600px){.hero-luzes{inset:0 0 auto 0;height:clamp(190px,29vh,250px)}.hero-luzes span{left:var(--cx);top:var(--cy)}}
 @media(prefers-reduced-motion:reduce){.hero-luzes span{animation:none;opacity:.55}}
+/* Luzes: brilho suave (sem miolo duro), lento, só na área dos prédios */
+.hero-luzes span{background:radial-gradient(circle,#ffd9a0 0,#ffb048cc 28%,#ff8a0033 60%,#ff8a0000 72%);box-shadow:none;border-radius:50%;animation-timing-function:ease-in-out}
+@keyframes lk-piscar{0%,100%{opacity:0;transform:scale(.7)}50%{opacity:.85;transform:scale(1)}}

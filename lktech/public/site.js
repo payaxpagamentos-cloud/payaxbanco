@@ -54,7 +54,7 @@ function render(preview) {
 // Luzes piscando sobre a imagem (opção do banner no painel). Posições fixas, ritmos diferentes.
 function luzesHtml() {
   let semente = 7; const r = () => (semente = (semente * 16807) % 2147483647) / 2147483647;
-  const luzes = Array.from({ length: 46 }, () => `<span data-luz="${[(40 + r() * 58).toFixed(1) + '%', (8 + r() * 52).toFixed(1) + '%', (r() * 100).toFixed(1) + '%', (10 + r() * 70).toFixed(1) + '%', (1.6 + r() * 3.4).toFixed(2) + 's', (-r() * 5).toFixed(2) + 's', (2 + r() * 3).toFixed(1) + 'px'].join(' ')}"></span>`).join('');
+  const luzes = Array.from({ length: 28 }, () => `<span data-luz="${[(55 + r() * 42).toFixed(1) + '%', (14 + r() * 40).toFixed(1) + '%', (8 + r() * 84).toFixed(1) + '%', (20 + r() * 45).toFixed(1) + '%', (3.5 + r() * 4).toFixed(2) + 's', (-r() * 7).toFixed(2) + 's', (5 + r() * 5).toFixed(1) + 'px'].join(' ')}"></span>`).join('');
   return `<div class="hero-luzes${c.banners[0]?.luzes ? ' ativo' : ''}" aria-hidden="true">${luzes}</div>`;
 }
 function heroCopy(b) { return `<p class="eyebrow">${esc(b.eyebrow)}</p><h1>${esc(b.title)} <strong>${esc(b.highlight)}</strong></h1><span class="section-rule"></span><p class="hero-subtitle">${txt(b.subtitle)}</p><div class="hero-buttons">${b.primaryLabel?`<a class="primary" href="${esc(b.primaryUrl || '#planos')}"><span>${esc(b.primaryLabel)}</span></a>`:''}${b.secondaryLabel?`<a class="glass-button" href="${esc(b.secondaryUrl || '#cobertura')}"><span>${esc(b.secondaryLabel)}</span></a>`:''}</div>`; }

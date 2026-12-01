@@ -199,6 +199,37 @@ export function createApp(options = {}) {
             const csv = '\ufeffNome;Telefone;CEP;Plano;Situação;Data\r\n' + rows.map(r => [r.name, r.phone, r.cep, r.plan, situacao[r.status] || r.status, data(r.created_at)].map(quote).join(';')).join('\r\n');
             res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="lk-tech-contatos.csv"', 'Cache-Control': 'no-store' }); return res.end(csv);
           }
+          // Usuários do painel: listar, criar, trocar senha e remover (só quem já está logado).
+          if (path === '/api/admin/usuarios' && method === 'GET') {
+            const lista = store.db.prepare('SELECT id,email,created_at FROM admins ORDER BY email').all();
+            return json(res, 200, lista.map(u => ({ ...u, voce: u.id === session.admin_id })));
+          }
+          if (path === '/api/admin/usuarios' && method === 'POST') {
+            const input = await body(req), email = String(input.email || '').trim().toLowerCase(), senha = input.password;
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 160) throw new HttpError(400, 'Informe um e-mail válido.');
+            if (typeof senha !== 'string' || senha.length < 12 || senha.length > 512) throw new HttpError(400, 'Use uma senha entre 12 e 512 caracteres.');
+            if (store.db.prepare('SELECT 1 FROM admins WHERE email=?').get(email)) throw new HttpError(409, 'Já existe um usuário com esse e-mail.');
+            const hash = await hashPassword(senha);
+            store.db.prepare('INSERT INTO admins(email,password_hash,created_at) VALUES(?,?,?)').run(email, hash, new Date().toISOString());
+            return json(res, 201, { ok: true });
+          }
+          if (/^\/api\/admin\/usuarios\/\d+\/senha$/.test(path) && method === 'POST') {
+            const id = Number(path.split('/')[4]), input = await body(req);
+            if (id === session.admin_id) throw new HttpError(400, 'Para trocar a sua própria senha, use "Minha senha".');
+            if (typeof input.password !== 'string' || input.password.length < 12 || input.password.length > 512) throw new HttpError(400, 'Use uma senha entre 12 e 512 caracteres.');
+            if (!store.db.prepare('SELECT 1 FROM admins WHERE id=?').get(id)) throw new HttpError(404, 'Usuário não encontrado.');
+            const hash = await hashPassword(input.password);
+            store.transaction(() => { store.db.prepare('UPDATE admins SET password_hash=? WHERE id=?').run(hash, id); store.db.prepare('DELETE FROM sessions WHERE admin_id=?').run(id); });
+            return json(res, 200, { ok: true });
+          }
+          if (/^\/api\/admin\/usuarios\/\d+$/.test(path) && method === 'DELETE') {
+            const id = Number(path.split('/').at(-1));
+            if (id === session.admin_id) throw new HttpError(400, 'Você não pode remover o seu próprio acesso.');
+            if (!store.db.prepare('SELECT 1 FROM admins WHERE id=?').get(id)) throw new HttpError(404, 'Usuário não encontrado.');
+            if (store.db.prepare('SELECT COUNT(*) n FROM admins').get().n <= 1) throw new HttpError(400, 'O painel precisa ter pelo menos um usuário.');
+            store.transaction(() => { store.db.prepare('DELETE FROM sessions WHERE admin_id=?').run(id); store.db.prepare('DELETE FROM admins WHERE id=?').run(id); });
+            return json(res, 200, { ok: true });
+          }
           if (path === '/api/admin/password' && method === 'POST') {
             const input = await body(req), admin = store.db.prepare('SELECT * FROM admins WHERE id=?').get(session.admin_id);
             const chaveSenha = `senha:${session.admin_id}`;
