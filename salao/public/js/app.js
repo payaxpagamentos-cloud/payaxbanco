@@ -82,7 +82,6 @@ async function telaLogin() {
     // Arte do lado esquerdo exatamente como na identidade visual (foto, logo, título e card).
     el('section', { class: 'login-arte' },
       el('img', { class: 'arte', src: 'img/login-arte.jpg', alt: 'Ficou Marcado para salões e barbearias — Seu próximo sucesso já tem horário. Mais organização para você. Mais cuidado para seus clientes.' })),
-    el('div', { class: 'login-logo-movel' }, el('img', { src: 'img/logo-fm.png', alt: '' }), el('div', { class: 'palavra' }, 'ficou', el('br'), 'marcado')),
     el('section', { class: 'login-lado' },
       el('div', { class: 'login-cartao' },
         el('img', { class: 'simbolo', src: 'img/logo-fm.png', alt: 'Ficou Marcado' }),
