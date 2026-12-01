@@ -266,8 +266,31 @@ async function telaMonitoramento(c) {
         el('ul', { style: 'margin:8px 0 0 18px' }, m.sinal_parado_agora.map((p) => el('li', {}, `${p.nome} — há ${tempo(p.segundos)}`))))
       : null;
 
+    // Quem está usando o processador, com o que dá para fazer a respeito.
+    const pr = m.processador;
+    const pctDe = (n) => (n === null || !pr.nucleos ? '—' : `${Math.round((100 * n) / pr.nucleos)}%`);
+    const pesados = pr.canais.filter((x) => x.tratamento);
+    const usoProcessador = !pr || pr.total === null ? null : el('div', { class: 'cartao', style: 'margin-top:12px' },
+      el('strong', {}, 'Quem está usando o processador'),
+      el('div', { class: 'indicadores', style: 'margin-top:12px' },
+        indicador('Conversão dos canais', pctDe(pr.conversoes), `${pr.canais.length ? `${m.servidor.conversoes} canais` : 'nenhum canal'} · ${String(pr.conversoes).replace('.', ',')} núcleo`),
+        indicador('Programa da plataforma', pctDe(pr.app), 'atender os assinantes e o painel'),
+        indicador('Outros', pctDe(pr.outros), 'sistema, proxy e o resto da máquina')),
+      pesados.length
+        ? el('div', { class: 'aviso', style: 'margin-top:12px' },
+          `${pesados.map((x) => x.nome).join(', ')} ${pesados.length > 1 ? 'estão' : 'está'} com tratamento de imagem ligado: cada canal assim gasta de 0,7 a 1,6 núcleo, contra 0,015 de um canal que só copia. `
+          + 'Para baixar o processador: Canais → Editar o canal → Tratamento de imagem → "Nenhum".')
+        : null,
+      tabela(['Canal', '>Processador', 'O que a conversão faz'],
+        pr.canais.map((x) => el('tr', {},
+          td(el('strong', {}, `${x.numero ?? ''} ${x.nome ?? ''}`.trim())),
+          td(x.nucleos === null ? 'medindo…' : pctDe(x.nucleos), true),
+          td(x.tratamento ? el('span', { style: 'color:#E5536B;font-weight:700' }, x.motivo) : x.motivo))),
+        'Nenhum canal convertendo agora.'));
+
     limpar(corpo,
       estadoServidor,
+      usoProcessador,
       paradosAgora,
       el('h2', { style: 'margin-top:22px' }, 'Travamentos nas últimas 24 horas'),
       el('p', { class: 'mini apagado', style: 'margin:0 0 10px;max-width:80ch' },

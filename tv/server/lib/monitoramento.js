@@ -43,6 +43,7 @@ const tentativasVistas = new Map();
 let ligado = false;
 let atraso = null;
 let cpuAntes = null;
+let appAntes = null;
 let redeAntes = null;
 
 // ---------------------------------------------------------------- servidor
@@ -101,6 +102,18 @@ function lerDisco() {
   } catch { return null; }
 }
 
+/** Núcleos usados pelo próprio programa da plataforma (atender assinantes, painel, banco). */
+function lerApp() {
+  const agora = process.hrtime.bigint();
+  const uso = process.cpuUsage();
+  const antes = appAntes;
+  appAntes = { agora, uso };
+  if (!antes) return null;
+  const passouUs = Number(agora - antes.agora) / 1000;
+  const gastoUs = (uso.user - antes.uso.user) + (uso.system - antes.uso.system);
+  return passouUs > 0 ? Math.round((gastoUs / passouUs) * 100) / 100 : null;
+}
+
 function amostrar() {
   const { memoriaLivreMB } = aovivo.recursos();
   const amostra = {
@@ -112,6 +125,7 @@ function amostrar() {
     discoLivreGB: lerDisco(),
     saidaMbps: lerSaida(),
     conversoes: aovivo.idsConvertendo().length,
+    appNucleos: lerApp(),
   };
   atraso?.reset();
   amostras.push(amostra);
@@ -271,9 +285,33 @@ function resumo(db) {
     if (m.memoriaLivreMB !== null) h.memoriaLivreMB = Math.min(h.memoriaLivreMB ?? Infinity, m.memoriaLivreMB);
   }
 
+  // Quem está usando o processador: cada conversão (medida pelo /proc), o programa da plataforma
+  // e o resto. Com o motivo de cada canal pesado — é o que diz o que dá para desligar.
+  const dadosCanal = new Map(db.prepare('SELECT id, melhoria, sinal_video, sinal_audio FROM canais').all().map((c) => [c.id, c]));
+  const porConversao = aovivo.usoPorCanal().map((x) => {
+    const c = dadosCanal.get(x.id) ?? {};
+    const video = String(c.sinal_video ?? '').toLowerCase();
+    const audio = String(c.sinal_audio ?? '').toLowerCase();
+    const tratamento = c.melhoria && c.melhoria !== 'nenhuma';
+    const motivo = tratamento ? (c.melhoria === 'fullhd' ? 'tratamento de imagem "esticar para Full HD" (recodifica o vídeo)' : 'tratamento de imagem "limpar" (recodifica o vídeo)')
+      : video && !aovivo.VIDEO_COPIAVEL.includes(video) && config.aoVivo.recodificarVideo ? `vídeo em ${video}, que precisa ser recodificado`
+        : audio && !aovivo.AUDIO_COPIAVEL.includes(audio) ? `só converte o áudio (${audio} para AAC)` : 'só copia o sinal';
+    return { canal_id: x.id, nome: x.nome, numero: x.numero, nucleos: x.uso === null ? null : Math.round(x.uso * 1000) / 1000, motivo, tratamento: Boolean(tratamento) };
+  }).sort((a, b) => (b.nucleos ?? 0) - (a.nucleos ?? 0));
+  const nucleosConversoes = Math.round(porConversao.reduce((t, x) => t + (x.nucleos ?? 0), 0) * 100) / 100;
+  const nucleosTotal = ultima?.processador === null || !ultima ? null : Math.round((ultima.processador / 100) * aovivo.recursos().nucleos * 100) / 100;
+
   return {
     ligado,
     limites: LIMITES,
+    processador: {
+      nucleos: aovivo.recursos().nucleos,
+      total: nucleosTotal,
+      conversoes: nucleosConversoes,
+      app: ultima?.appNucleos ?? null,
+      outros: nucleosTotal === null ? null : Math.max(0, Math.round((nucleosTotal - nucleosConversoes - (ultima?.appNucleos ?? 0)) * 100) / 100),
+      canais: porConversao.slice(0, 12),
+    },
     causas: CAUSAS,
     servidor: ultima ? { ...ultima, em: new Date(ultima.em).toISOString(), nucleos: aovivo.recursos().nucleos, sobrecarga: sobrecarga(ultima) } : null,
     sinal_parado_agora: [...abertos.values()].map((e) => ({

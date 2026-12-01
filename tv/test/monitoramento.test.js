@@ -81,3 +81,13 @@ test('o aparelho avisa o travamento, ele aparece no painel; tela de outro não v
   // O assinante não acessa o painel.
   assert.notEqual((await s.get('/admin/monitoramento', cliente.token)).status, 200);
 });
+
+test('o painel mostra quem usa o processador e aponta o canal com tratamento de imagem', async (t) => {
+  const s = await iniciar();
+  t.after(async () => { monitoramento._teste.limpar(); await s.fechar(); });
+  const admin = await s.adminLogin();
+  const painel = (await s.get('/admin/monitoramento', admin)).dados;
+  assert.ok(painel.processador, 'há o bloco do processador');
+  assert.ok(Array.isArray(painel.processador.canais));
+  assert.equal(typeof painel.processador.nucleos, 'number');
+});

@@ -83,7 +83,11 @@ test('a cobrança gera a fatura do próximo ciclo uma vez só', async (t) => {
   // Olha mais para a frente do que o padrão (máximo aceito: 30 dias), para alcançar a cobrança do mês que vem.
   const recusado = await s.put('/admin/config', { antecedencia_fatura_dias: 90 }, admin);
   assert.equal(recusado.status, 422, 'a antecedência tem limite');
-  await s.put('/admin/config', { antecedencia_fatura_dias: 30 }, admin);
+  assert.equal((await s.put('/admin/config', { antecedencia_fatura_dias: 30 }, admin)).status, 200);
+  // A próxima cobrança vence daqui a um mês, que pode ter 31 dias: no dia 1º de um mês de 31
+  // dias, ela fica fora dos 30 dias de antecedência e só sai amanhã (a cobrança roda todo dia).
+  // Para o teste não depender do dia em que roda, a janela vai a 31 direto no banco.
+  s.db.prepare("UPDATE configuracoes SET valor = '31' WHERE chave = 'antecedencia_fatura_dias'").run();
   assert.equal(rodarCobranca(s.db).faturas, 1, 'emite a fatura do mês seguinte');
   assert.equal(rodarCobranca(s.db).faturas, 0, 'não duplica a fatura da mesma competência');
   const competencias = s.db.prepare('SELECT competencia FROM faturas ORDER BY competencia').all().map((f) => f.competencia);

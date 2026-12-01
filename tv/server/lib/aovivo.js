@@ -983,5 +983,7 @@ module.exports = {
   garantir, marcarUso, limparOciosos,
   // Os canais com conversão de pé agora (o Monitoramento olha a lista de cada um).
   idsConvertendo: () => [...vivos.keys()].filter((id) => vivos.get(id)?.processo),
+  // Quanto cada conversão está gastando agora (núcleos; null = acabou de ligar, sem medida ainda).
+  usoPorCanal: () => [...vivos].filter(([, e]) => e.processo).map(([id, e]) => ({ id, nome: e.nome, numero: e.numero, uso: e.cpu ?? null, melhoria: e.melhoria })),
   listaDoPlayer, caminhoDoPedaco, pastaDoCanal, listaDoCanal,
 };
