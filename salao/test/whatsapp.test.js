@@ -61,7 +61,7 @@ test('robô: agenda, lista e cancela pelo simulador', async (t) => {
   r = await falar('5');
   assert.match(r[0], /Confira seu agendamento/);
   r = await falar('1');
-  assert.match(r[0], /Agendamento registrado/);
+  assert.match(r[0], /✅ \*Ficou marcado!\*/);
 
   const ag = api.db.prepare("SELECT a.*, c.nome, c.telefone, c.origem AS c_origem FROM agendamentos a JOIN clientes c ON c.id = a.cliente_id WHERE a.origem = 'whatsapp'").get();
   assert.ok(ag, 'agendamento criado');
@@ -193,7 +193,7 @@ test('Evolution API: QR Code, webhook, respostas do robô, confirmação e lembr
   const ag = await api.post('/agendamentos', { cliente_id: s.cliente, profissional_id: s.prof, data: '2030-01-07', inicio_min: 780, servicos: [s.servico] }, tk);
   await esperar(100);
   assert.equal(evo.enviadas().at(-1).corpo.number, '5511987654321');
-  assert.match(evo.enviadas().at(-1).corpo.text, /Agendamento registrado/);
+  assert.match(evo.enviadas().at(-1).corpo.text, /✅ \*Ficou marcado!\*/);
   assert.match(evo.enviadas().at(-1).corpo.text, /13:00/);
 
   const { enviarLembretes } = require('../server/lib/lembretes');

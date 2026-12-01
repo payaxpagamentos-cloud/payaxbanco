@@ -311,6 +311,8 @@ CREATE TABLE IF NOT EXISTS auditoria (
 );
 `;
 
+const MSG_CONFIRMACAO_ANTIGA = '✅ Agendamento registrado!\n\n*{servico}* com {profissional}\n📅 {data} às {hora}\n📍 {salao} {endereco}\n\nSe precisar, é só mandar *menu* para remarcar ou cancelar.';
+
 /** Configurações e valores iniciais. Textos das mensagens aceitam {cliente}, {servico}, {profissional}, {data}, {hora}, {salao}, {endereco}. */
 const PADROES = {
   salao_nome: 'Studio Glamour',
@@ -338,7 +340,7 @@ const PADROES = {
   assinatura_tolerancia_dias: '5',
   assinatura_comissao: 'tabela',
   msg_boas_vindas: 'Olá, {cliente}! 💇 Bem-vindo(a) ao *{salao}*.',
-  msg_confirmacao: '✅ Agendamento registrado!\n\n*{servico}* com {profissional}\n📅 {data} às {hora}\n📍 {salao} {endereco}\n\nSe precisar, é só mandar *menu* para remarcar ou cancelar.',
+  msg_confirmacao: '✅ *Ficou marcado!*\n\n*{servico}* com {profissional}\n📅 {data} às {hora}\n📍 {salao} {endereco}\n\nSe precisar, é só mandar *menu* para remarcar ou cancelar.',
   msg_lembrete: 'Oi, {cliente}! Lembrete do seu horário no *{salao}*:\n\n*{servico}* com {profissional}\n📅 {data} às {hora}\n\nResponda *1* para confirmar ou *2* para cancelar.',
   msg_cancelamento: 'Seu agendamento de *{servico}* em {data} às {hora} foi cancelado. Quando quiser remarcar, mande *menu*. 💜',
   msg_pontos: '⭐ Você ganhou *{pontos} pontos* no {salao}! Seu saldo agora é de *{saldo} pontos*. Mande *menu* e escolha *Meus pontos* para ver as recompensas.',
@@ -356,6 +358,8 @@ function abrir(arquivo = config.dbFile, { criarAdmin = true } = {}) {
   const agora = new Date().toISOString();
   const inserirConfig = db.prepare('INSERT OR IGNORE INTO configuracoes (chave, valor) VALUES (?, ?)');
   for (const [k, v] of Object.entries(PADROES)) inserirConfig.run(k, v);
+  // Salões que ainda usam o texto de confirmação antigo (sem edição) passam a usar o novo, com a marca.
+  db.prepare("UPDATE configuracoes SET valor = ? WHERE chave = 'msg_confirmacao' AND valor = ?").run(PADROES.msg_confirmacao, MSG_CONFIRMACAO_ANTIGA);
   // Token secreto que autentica as chamadas da Evolution ao webhook.
   inserirConfig.run('webhook_token', crypto.randomBytes(18).toString('base64url'));
   if (criarAdmin && !db.prepare('SELECT 1 FROM usuarios LIMIT 1').get()) {
