@@ -9,6 +9,7 @@ e funciona no celular. Tem banco, usuários e login próprios (não depende dos 
 
 | Menu | O que tem |
 |---|---|
+| **Atendimento (balcão)** | Tela para deixar aberta na recepção, atualizada a cada 15 s: relógio e números do dia; **cada profissional agora** (atendendo com barra de progresso, livre até que horas, intervalo, aguardando cliente) com o próximo cliente e as **vagas de hoje** (um toque abre o agendamento já preenchido); **fila do dia** com origem (WhatsApp, recepção ou encaixe), atrasos e botões *Chegou* e *Confirmar*; **em atendimento / dar baixa**; e **agendamentos recentes**, com aviso na tela quando alguém marca pelo WhatsApp. Busca de cliente, *Novo agendamento* e *Atender agora*. É a tela inicial da recepção. |
 | **Painel** | Faturado hoje e no mês, agendamentos do dia, próximos atendimentos, gráfico dos últimos 7 dias, ocupação de cada profissional, aniversariantes da semana e estoque baixo. |
 | **Agenda do dia** | Uma coluna por profissional com expediente, intervalo, bloqueios e a **linha do "agora"**. Clique num horário vago para agendar; clique num agendamento para abrir a comanda. Encaixes sobrepostos dividem a coluna. Modo **lista** para o celular. Atualiza sozinha a cada 30 s. |
 | **Agenda por profissional** | A semana inteira de uma pessoa da equipe, com totais (agendamentos, concluídos, faturado, horas). O perfil *profissional* vê só a própria. |

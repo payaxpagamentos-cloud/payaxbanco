@@ -53,6 +53,64 @@ module.exports = (db) => {
     });
   });
 
+  /**
+   * Tela de Atendimento (balcão): o que cada profissional está fazendo agora, vagas de hoje,
+   * fila do dia, atendimentos para dar baixa e os agendamentos mais recentes (inclusive pelo WhatsApp).
+   */
+  r.get('/recepcao', equipe, (_req, res) => {
+    const agora = local();
+    const hoje = agora.data;
+    const min = agora.minutos;
+    const doDia = listar('a.data = ?', hoje);
+    const ativos = doDia.filter((a) => !['cancelado', 'faltou'].includes(a.status));
+    const profs = db.prepare('SELECT id, nome, especialidade, cor FROM profissionais WHERE ativo = 1 ORDER BY ordem, nome').all();
+    const passo = Number(db.prepare("SELECT valor FROM configuracoes WHERE chave = 'intervalo_agenda_min'").get()?.valor) || 30;
+    const profissionais = profs.map((p) => {
+      const exp = agenda.expediente(db, p.id, hoje);
+      const meus = ativos.filter((a) => a.profissional_id === p.id);
+      const atual = meus.find((a) => a.status === 'em_atendimento') ?? null;
+      const proximo = meus.find((a) => ['agendado', 'confirmado'].includes(a.status) && a.fim_min > min && a !== atual) ?? null;
+      const ocup = agenda.ocupados(db, p.id, hoje);
+      const bloqueioAgora = ocup.find((o) => o.tipo === 'bloqueio' && o.ini <= min && min < o.fim);
+      let status;
+      if (atual) status = 'atendendo';
+      else if (!exp) status = 'folga';
+      else if (min < exp.inicio) status = 'chega';
+      else if (min >= exp.fim) status = 'encerrou';
+      else if (exp.pausa && min >= exp.pausa[0] && min < exp.pausa[1]) status = 'intervalo';
+      else if (bloqueioAgora) status = 'bloqueado';
+      else if (proximo && proximo.inicio_min <= min) status = 'aguardando';
+      else status = 'livre';
+      // Livre até: o próximo compromisso (agendamento, pausa ou bloqueio) ou o fim do expediente.
+      const proximosOcupados = ocup.filter((o) => o.ini > min).map((o) => o.ini);
+      const livreAte = status === 'livre' ? Math.min(exp.fim, ...proximosOcupados) : null;
+      const vagas = agenda.horariosLivres(db, p.id, hoje, passo, { agora, antecedencia: 0 }).slice(0, 10);
+      return { ...p, status, expediente: exp, atual, proximo, livre_ate: livreAte, vagas, atendimentos_hoje: meus.length,
+        concluidos: meus.filter((a) => a.status === 'concluido').length };
+    });
+    const fila = ativos.filter((a) => ['agendado', 'confirmado'].includes(a.status))
+      .map((a) => ({ ...a, atraso_min: a.inicio_min < min ? min - a.inicio_min : 0 }));
+    const emAtendimento = ativos.filter((a) => a.status === 'em_atendimento')
+      .map((a) => ({ ...a, passou_do_horario: a.fim_min <= min }));
+    const recentes = db.prepare(`${agenda.SQL_DETALHE.replace('FROM agendamentos a', ', u.nome AS criado_por_nome FROM agendamentos a')}
+      LEFT JOIN usuarios u ON u.id = a.criado_por WHERE a.criado_em >= ? ORDER BY a.criado_em DESC, a.id DESC LIMIT 15`)
+      .all(new Date(Date.now() - 7 * 86_400_000).toISOString());
+    res.json({
+      agora,
+      resumo: {
+        agendamentos: ativos.length,
+        em_atendimento: emAtendimento.length,
+        concluidos: ativos.filter((a) => a.status === 'concluido').length,
+        na_fila: fila.length,
+        faturado_centavos: ativos.filter((a) => a.status === 'concluido').reduce((t, a) => t + a.total_centavos, 0),
+        // Marcados pelo robô desde a meia-noite (no fuso do salão), para qualquer data.
+        whatsapp_hoje: db.prepare("SELECT COUNT(*) AS n FROM agendamentos WHERE origem = 'whatsapp' AND criado_em >= ?").get(new Date(Date.now() - (min + 1) * 60_000).toISOString()).n,
+        conversas_pendentes: db.prepare('SELECT COUNT(*) AS n FROM whatsapp_conversas WHERE nao_lidas > 0 OR humano = 1').get().n,
+      },
+      profissionais, fila, em_atendimento: emAtendimento, recentes,
+    });
+  });
+
   /** Agenda de um profissional na semana (7 dias a partir de `inicio`). */
   r.get('/agenda/profissional/:id', (req, res) => {
     const pid = Number(req.params.id);

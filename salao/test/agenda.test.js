@@ -135,3 +135,38 @@ test('seed de demonstração', async (t) => {
   assert.equal(painel.status, 200);
   assert.ok(painel.dados.semana.some((d) => d.faturado > 0));
 });
+
+test('tela de atendimento (balcão): situação dos profissionais, fila, baixa e recentes', async (t) => {
+  const api = await iniciar();
+  t.after(api.fechar);
+  const tk = await api.login();
+  const s = await montarSalao(api, tk);
+  const outra = await api.post('/profissionais', { nome: 'Bia', servicos: [s.servico], expedientes: [0, 1, 2, 3, 4, 5, 6].map((d) => ({ dia_semana: d, inicio_min: 0, fim_min: 1440 })) }, tk);
+  const { local } = require('../server/lib/datas');
+  const agora = local();
+  // Encaixe agora com o Rafa; um agendamento futuro (ou já atrasado, perto da meia-noite) com a Bia pelo "WhatsApp".
+  await api.post('/agendamentos', { encaixe: true, cliente_id: s.cliente, profissional_id: s.prof, servicos: [s.servico] }, tk);
+  const inicio = Math.min(1380, agora.minutos + 90);
+  const futuro = await api.post('/agendamentos', { cliente: { nome: 'Caio' }, profissional_id: outra.dados.id, data: agora.data, inicio_min: inicio, servicos: [s.servico], avisar: false, forcar: true }, tk);
+  api.db.prepare("UPDATE agendamentos SET origem = 'whatsapp' WHERE id = ?").run(futuro.dados.id);
+
+  const r = await api.get('/recepcao', tk);
+  assert.equal(r.status, 200, JSON.stringify(r.dados));
+  const rafa = r.dados.profissionais.find((p) => p.id === s.prof);
+  const bia = r.dados.profissionais.find((p) => p.id === outra.dados.id);
+  assert.equal(rafa.status, 'atendendo');
+  assert.equal(rafa.atual.cliente_nome, 'Ana Souza');
+  assert.equal(bia.proximo.id, futuro.dados.id);
+  assert.equal(r.dados.em_atendimento.length, 1);
+  assert.equal(r.dados.fila.length, 1);
+  assert.equal(r.dados.resumo.whatsapp_hoje, 1);
+  assert.equal(r.dados.recentes[0].id, futuro.dados.id);
+  assert.equal(r.dados.recentes[1].criado_por_nome, 'Administrador');
+  if (agora.minutos + 90 < 1380) {
+    assert.ok(['livre', 'aguardando'].includes(bia.status));
+    assert.ok(bia.vagas.length > 0 && bia.vagas[0] >= agora.minutos);
+  }
+  // Profissional não acessa a tela do balcão.
+  await api.post('/usuarios', { nome: 'Rafa', email: 'rafa2@salao.com.br', perfil: 'profissional', profissional_id: s.prof, senha: 'profissional1' }, tk);
+  assert.equal((await api.get('/recepcao', await api.login('rafa2@salao.com.br', 'profissional1'))).status, 403);
+});

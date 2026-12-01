@@ -4,6 +4,7 @@ import { el, limpar, icone, toast, acao, iniciais, modal, campo, lerForm } from 
 
 const PAGINAS = {
   painel: { titulo: 'Painel', icone: 'painel', perfis: ['admin', 'recepcao'], mod: () => import('./paginas/painel.js') },
+  atendimento: { titulo: 'Atendimento', icone: 'balcao', perfis: ['admin', 'recepcao'], mod: () => import('./paginas/atendimento-balcao.js') },
   agenda: { titulo: 'Agenda do dia', icone: 'calendario', perfis: ['admin', 'recepcao', 'profissional'], mod: () => import('./paginas/agenda.js') },
   profissional: { titulo: 'Agenda por profissional', icone: 'agenda', perfis: ['admin', 'recepcao', 'profissional'], mod: () => import('./paginas/semana.js') },
   clientes: { titulo: 'Clientes', icone: 'usuarios', perfis: ['admin', 'recepcao'], mod: () => import('./paginas/clientes.js') },
@@ -19,7 +20,7 @@ const PAGINAS = {
   config: { titulo: 'Configurações', icone: 'config', perfis: ['admin'], mod: () => import('./paginas/config.js') },
 };
 const MENU = [
-  [null, ['painel', 'agenda', 'profissional']],
+  [null, ['atendimento', 'painel', 'agenda', 'profissional']],
   ['Atendimento', ['clientes', 'whatsapp', 'caixa']],
   ['Gestão', ['comissoes', 'relatorios']],
   ['Cadastros', ['equipe', 'servicos', 'produtos', 'fidelidade', 'assinaturas', 'config']],
@@ -165,7 +166,7 @@ export function cabecalho(titulo, subtitulo, ...ferramentas) {
 async function navegar() {
   if (!ctx.usuario) return;
   const [nome, ...resto] = location.hash.replace(/^#\/?/, '').split('/');
-  const padrao = ctx.usuario.perfil === 'profissional' ? 'profissional' : 'painel';
+  const padrao = { profissional: 'profissional', recepcao: 'atendimento' }[ctx.usuario.perfil] ?? 'painel';
   const chave = permitida(nome) ? nome : padrao;
   if (chave !== nome) { location.hash = `#/${chave}`; return; }
   ctx.parar?.();
