@@ -309,3 +309,19 @@ details summary { cursor: pointer; font-weight: 700; color: var(--text-2); }
 .texto-entrega hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
 .texto-entrega .tabela { margin-bottom: 8px; }
 .bloco-codigo { white-space: pre-wrap; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: .8rem; margin: 0 0 8px; }
+
+/* Submenu da Sala de Operação (setores) */
+.menu a.submenu { padding: 5px 10px 5px 26px; font-size: .86rem; font-weight: 500; position: relative; }
+.menu a.submenu::before { content: ""; position: absolute; left: 12px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--cor); }
+.menu a.submenu.ativo { box-shadow: inset 3px 0 0 var(--cor); background: rgba(255, 255, 255, .08); color: #fff; }
+/* Página do setor */
+.setor-topo { display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: center; border-top: 4px solid var(--cor); }
+.setor-robo .robo { width: 72px; height: 72px; }
+.setor-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.setor-nome { font-size: 1.2rem; }
+.setor-agora { display: flex; flex-direction: column; gap: 4px; max-width: 460px; font-size: .88rem; }
+.setor-numeros { display: grid; grid-template-columns: repeat(4, auto); gap: 6px 18px; }
+.setor-numero { display: flex; flex-direction: column; align-items: center; }
+.setor-numero b { font-size: 1.35rem; }
+.setor-numero span { font-size: .72rem; color: var(--text-2); white-space: nowrap; }
+@media (max-width: 900px) { .setor-topo { grid-template-columns: auto 1fr; } .setor-numeros { grid-column: 1 / -1; grid-template-columns: repeat(4, 1fr); } }

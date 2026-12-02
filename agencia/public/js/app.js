@@ -2,7 +2,7 @@ import { api, sessao } from './api.js';
 import { h, modal, formulario, toast, carregando, erroTela } from './ui.js';
 import * as cliente from './cliente.js';
 import * as agencia from './agencia.js';
-import { telaSala } from './sala.js';
+import { telaSala, SETORES } from './sala.js';
 
 const app = document.getElementById('app');
 let nomeAgencia = 'Konquiste Soluções';
@@ -71,7 +71,15 @@ async function desenhar() {
       ...(admin ? [['#/config', 'Configurações'], ['#/auditoria', 'Atividades']] : [])].map(([k, t]) => [k, t, r.tipo === 'agencia' && `#/${r.partes[0] ?? 'visao'}` === k]);
     if (r.tipo === 'cliente') clienteAberto = MENU_CLIENTE.map(([k, t]) => [`${r.rota}${k}`, t, (r.partes[0] ?? 'painel') === k]);
   }
-  const link = ([href, t, ativo]) => h('a', { href, class: ativo ? 'ativo' : null, 'aria-current': ativo ? 'page' : null }, t);
+  const link = ([href, t, ativo, cor]) => h('a', { href, class: [ativo ? 'ativo' : null, cor ? 'submenu' : null].filter(Boolean).join(' ') || null, style: cor ? `--cor:${cor}` : null, 'aria-current': ativo ? 'page' : null }, t);
+  // Submenu da Sala de Operação: um item por setor, logo abaixo da Sala.
+  if (u.perfil !== 'cliente') {
+    const i = itens.findIndex(([k]) => k === '#/sala');
+    if (i >= 0) {
+      itens[i][2] = r.tipo === 'agencia' && r.partes[0] === 'sala' && !r.partes[1];
+      itens.splice(i + 1, 0, ...SETORES.map(([k, nome, cor]) => [`#/sala/${k}`, nome, r.tipo === 'agencia' && r.partes[0] === 'sala' && r.partes[1] === k, cor]));
+    }
+  }
   const menu = h('nav', { class: 'lateral', 'aria-label': 'Menu' },
     h('div', { class: 'marca' }, h('img', { src: 'img/logo-escuro.png', alt: nomeAgencia, width: 520, height: 212 })),
     h('div', { class: 'menu' }, itens.map(link)),
@@ -103,7 +111,7 @@ async function desenhar() {
                 : await cliente.telaPainel(ctx);
     } else {
       const t = r.partes[0];
-      tela = t === 'sala' ? await telaSala(ctx)
+      tela = t === 'sala' ? await telaSala(ctx, r.partes[1] ?? null)
         : t === 'aprovacoes' ? await agencia.telaAprovacoes(ctx)
         : t === 'clientes' ? await agencia.telaClientes(ctx)
           : t === 'usuarios' ? await agencia.telaUsuarios(ctx)
