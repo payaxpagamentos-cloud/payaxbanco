@@ -13,6 +13,8 @@ const paths = {
   check: '<path d="m5 12 4 4L20 5"/>',
   image: '<rect x="2" y="3" width="20" height="18" rx="3"/><circle cx="8" cy="8" r="2"/><path d="m2 17 6-5 4 3 4-5 6 7"/>',
   settings: '<circle cx="12" cy="12" r="4"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3M4 4l2 2M18 18l2 2M4 20l2-2M18 6l2-2"/>',
+  eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12Z"/><circle cx="12" cy="12" r="3"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
   people: '<circle cx="8" cy="8" r="4"/><path d="M1 23v-3a7 7 0 0 1 14 0v3M17 4a4 4 0 0 1 0 8M18 16a6 6 0 0 1 5 6"/>',
   shield: '<path d="m12 2 9 4v6c0 6-9 11-9 11S3 18 3 12V6Z"/><path d="m8 12 3 3 5-6"/>'
 };

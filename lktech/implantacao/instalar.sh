@@ -182,6 +182,7 @@ EOF
 
 cat > "$TEMP/Caddyfile" <<EOF
 # Site LK TECH. O certificado HTTPS é emitido e renovado automaticamente.
+import /etc/caddy/conf.d/*.caddy
 $DOMINIO, www.$DOMINIO {
 	encode zstd gzip
 	request_body {
@@ -195,6 +196,7 @@ $DOMINIO, www.$DOMINIO {
 	}
 }
 EOF
+install -d /etc/caddy/conf.d
 caddy validate --config "$TEMP/Caddyfile" --adapter caddyfile >/dev/null || erro "Configuração do HTTPS inválida. Nada foi alterado."
 
 passo "Backup antes de atualizar"

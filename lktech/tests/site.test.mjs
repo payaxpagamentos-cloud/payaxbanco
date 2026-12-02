@@ -270,3 +270,41 @@ test('usuários do painel: criar, trocar senha, remover e travas de segurança',
     assert.equal((await fetch(base + '/api/admin/usuarios')).status, 401, 'sem login não lista usuários');
   } finally { await new Promise(r => app.server.close(r)); await rm(directory, { recursive: true, force: true }); }
 });
+
+test('e-mails pelo painel: senha no formato do servidor, arquivos exportados, regras e permissões', async () => {
+  const { createApp } = await import('../server/index.mjs');
+  const { hashPassword } = await import('../server/auth.mjs');
+  const { sha512crypt } = await import('../server/email.mjs');
+  const { mkdtemp, rm, readFile } = await import('node:fs/promises'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
+  // formato $6$ idêntico ao crypt(3) do Linux (valor de referência gerado pelo glibc)
+  assert.equal(sha512crypt('senha123', 'abcdefgh', 5000), '$6$abcdefgh$.8KK0VIa8Y1pYzj8zjjDgwJjGUnaeddDMDM2JBB0eiVxHt.18CmokxU63XgCMtbd4qWca4sTEcKYrs0R39sre/');
+  assert.equal(sha512crypt('Lk@2026net', 'saltsaltsaltsalt', 20000), '$6$rounds=20000$saltsaltsaltsalt$NWg01NZUPTyf03RhcERA9NrxP222y87jgCG08gi7IuhMy51CAg9E47b.REqqwIz7VZH7Y3A7owFABKrUY6crn.');
+  const directory = await mkdtemp(join(tmpdir(), 'lk-email-')), pasta = join(directory, 'email');
+  const app = createApp({ dataDir: directory, production: false, email: { ativo: true, dominio: 'lktechprovedor.com.br', pasta, webmail: 'https://mail.lktechprovedor.com.br' } });
+  await new Promise(r => app.server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  try {
+    assert.equal((await fetch(base + '/api/admin/emails')).status, 401, 'sem login não vê os e-mails');
+    app.store.db.prepare('INSERT INTO admins(email,password_hash,created_at) VALUES(?,?,?)').run('dono@exemplo.com', await hashPassword('SenhaDoDono1'), new Date().toISOString());
+    const login = await fetch(base + '/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base }, body: JSON.stringify({ email: 'dono@exemplo.com', password: 'SenhaDoDono1' }) });
+    const cookie = login.headers.get('set-cookie').split(';')[0], { csrf } = await login.json();
+    const api = (c, m = 'GET', d) => fetch(base + '/api/admin/' + c, { method: m, headers: { Cookie: cookie, 'X-CSRF-Token': csrf, Origin: base, ...(d ? { 'Content-Type': 'application/json' } : {}) }, ...(d ? { body: JSON.stringify(d) } : {}) });
+    assert.equal((await api('emails', 'POST', { nome: 'Contato', password: 'curta' })).status, 400);
+    assert.equal((await api('emails', 'POST', { nome: 'nome com espaço', password: 'SenhaBoa123' })).status, 400);
+    assert.equal((await api('emails', 'POST', { nome: 'Contato@lktechprovedor.com.br', password: 'SenhaBoa123' })).status, 201);
+    assert.equal((await api('emails', 'POST', { nome: 'contato', password: 'SenhaBoa123' })).status, 409, 'repetido');
+    assert.equal((await api('emails', 'POST', { nome: 'financeiro', password: 'OutraSenha9' })).status, 201);
+    const lista = await (await api('emails')).json();
+    assert.deepEqual(lista.contas.map(c => c.email), ['contato@lktechprovedor.com.br', 'financeiro@lktechprovedor.com.br']);
+    const users = await readFile(join(pasta, 'dovecot-users'), 'utf8');
+    assert.match(users, /^contato@lktechprovedor\.com\.br:\{SHA512-CRYPT\}\$6\$rounds=20000\$/m);
+    assert.equal(await readFile(join(pasta, 'vmailbox'), 'utf8'), 'contato@lktechprovedor.com.br OK\nfinanceiro@lktechprovedor.com.br OK\n');
+    assert.match(await readFile(join(pasta, 'virtual'), 'utf8'), /^postmaster@lktechprovedor\.com\.br contato@lktechprovedor\.com\.br$/m);
+    const antes = users;
+    assert.equal((await api('emails/' + encodeURIComponent('financeiro@lktechprovedor.com.br') + '/senha', 'POST', { password: 'NovaSenha77' })).status, 200);
+    assert.notEqual(await readFile(join(pasta, 'dovecot-users'), 'utf8'), antes, 'senha trocada no arquivo');
+    assert.equal((await api('emails/' + encodeURIComponent('financeiro@lktechprovedor.com.br'), 'DELETE')).status, 200);
+    assert.equal(await readFile(join(pasta, 'vmailbox'), 'utf8'), 'contato@lktechprovedor.com.br OK\n');
+    assert.equal((await api('emails/' + encodeURIComponent('naoexiste@lktechprovedor.com.br'), 'DELETE')).status, 404);
+  } finally { await new Promise(r => app.server.close(r)); await rm(directory, { recursive: true, force: true }); }
+});

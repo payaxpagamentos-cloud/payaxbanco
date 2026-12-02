@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { openStore } from './store.mjs';
 import { sessionFor, createSession, hashPassword, verifyPassword } from './auth.mjs';
 import { HttpError, validateConfig, validateLead, ajustarAosLimites } from './validation.mjs';
+import { configEmail, criarEmail, senhaEmail, removerEmail, listarEmails, definirSenhaAuditoria, auditoriaConfigurada, abrirCaixa, listarAuditoria } from './email.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = resolve(ROOT, 'public');
@@ -200,6 +201,18 @@ export function createApp(options = {}) {
             res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="lk-tech-contatos.csv"', 'Cache-Control': 'no-store' }); return res.end(csv);
           }
           // Usuários do painel: listar, criar, trocar senha e remover (só quem já está logado).
+          // Contas de e-mail @dominio (servidor de e-mail no mesmo VPS).
+          const emailCfg = options.email ?? configEmail();
+          if (path === '/api/admin/emails' && method === 'GET') return json(res, 200, { ativo: emailCfg.ativo, dominio: emailCfg.dominio, webmail: emailCfg.webmail, contas: emailCfg.ativo ? listarEmails(store) : [], auditoria: { configurada: emailCfg.ativo && auditoriaConfigurada(store), registros: emailCfg.ativo ? listarAuditoria(store) : [] } });
+          if (path === '/api/admin/emails' && method === 'POST') {
+            if (!store.limit(`email:${session.admin_id}`, 60, 3600)) throw new HttpError(429, 'Aguarde para criar novas contas.');
+            const input = await body(req); return json(res, 201, { email: criarEmail(store, emailCfg, input.nome, input.password) });
+          }
+          if (path === '/api/admin/emails/auditoria/senha' && method === 'POST') { const input = await body(req); definirSenhaAuditoria(store, emailCfg, input.password); return json(res, 200, { ok: true }); }
+          const rotaEmail = /^\/api\/admin\/emails\/([^/]+@[^/]+)(\/senha|\/ver)?$/.exec(path);
+          if (rotaEmail && rotaEmail[2] === '/ver' && method === 'POST') return json(res, 200, { url: abrirCaixa(store, emailCfg, session.email, rotaEmail[1]) });
+          if (rotaEmail && rotaEmail[2] === '/senha' && method === 'POST') { const input = await body(req); senhaEmail(store, emailCfg, rotaEmail[1], input.password); return json(res, 200, { ok: true }); }
+          if (rotaEmail && !rotaEmail[2] && method === 'DELETE') { removerEmail(store, emailCfg, rotaEmail[1]); return json(res, 200, { ok: true }); }
           if (path === '/api/admin/usuarios' && method === 'GET') {
             const lista = store.db.prepare('SELECT id,email,created_at FROM admins ORDER BY email').all();
             return json(res, 200, lista.map(u => ({ ...u, voce: u.id === session.admin_id })));

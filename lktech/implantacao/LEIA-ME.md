@@ -148,3 +148,24 @@ sudo lktech-conteudo black-friday
 O conteúdo vai para o **rascunho**. Nada vai ao ar sozinho: entre no painel, confira em **Ver prévia** e clique em **Publicar**. Depois, tudo continua editável pelo painel, como sempre.
 
 Para ver as campanhas disponíveis, rode `sudo lktech-conteudo` sem nome.
+
+## Servidor de e-mail (@lktechprovedor.com.br) e webmail
+
+Depois do site instalado, no servidor:
+
+```bash
+cd ~/lktech
+sudo bash implantacao/instalar-email.sh
+```
+
+Instala Postfix (envio e recebimento), Dovecot (caixas), OpenDKIM (assinatura contra spam), Roundcube (webmail em `https://mail.lktechprovedor.com.br`) e Fail2ban. No final, ele mostra os registros de DNS a cadastrar no registro.br (MX, SPF, DKIM e DMARC) e o resultado do teste da porta 25.
+
+Peça também à HostGator:
+- o **DNS reverso (PTR)** do IP do VPS para `mail.lktechprovedor.com.br`;
+- a **liberação da saída pela porta 25**, se o instalador mostrar "BLOQUEADA".
+
+**Contas de e-mail:** no painel do site, menu **E-mails** (criar, trocar senha, remover). Pelo terminal: `sudo lktech-email criar contato`.
+
+**Auditoria (botão Ver):** defina a senha de auditoria no menu E-mails. O botão **Ver** abre a caixa no webmail só para leitura (não envia e-mails), e cada abertura fica registrada. Informe a equipe, por escrito, que os e-mails da empresa podem ser verificados.
+
+**Configurar no celular ou no Outlook:** usuário = e-mail completo; IMAP `mail.lktechprovedor.com.br`, porta 993 (SSL); SMTP `mail.lktechprovedor.com.br`, porta 465 (SSL) ou 587 (STARTTLS).

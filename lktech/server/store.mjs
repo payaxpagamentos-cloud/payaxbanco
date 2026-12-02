@@ -14,6 +14,9 @@ export function openStore(directory = resolve(process.env.DATA_DIR || 'data')) {
     CREATE TABLE IF NOT EXISTS documents(kind TEXT PRIMARY KEY, body TEXT NOT NULL, revision INTEGER NOT NULL, updated_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY, body TEXT NOT NULL, created_at TEXT NOT NULL, admin_id INTEGER);
     CREATE TABLE IF NOT EXISTS leads(id INTEGER PRIMARY KEY, name TEXT NOT NULL, phone TEXT NOT NULL, cep TEXT NOT NULL, plan TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'novo', created_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS email_config(chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS email_auditoria(id INTEGER PRIMARY KEY, admin TEXT NOT NULL, caixa TEXT NOT NULL, created_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS email_contas(email TEXT PRIMARY KEY, hash TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS limits(key TEXT PRIMARY KEY, count INTEGER NOT NULL, expires_at INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS limits_expira ON limits(expires_at);
   `);
