@@ -61,7 +61,8 @@ export function modal(titulo, conteudo, { largura = 520 } = {}) {
     h('div', { class: 'modal-topo' }, h('h2', {}, titulo), h('button', { class: 'btn-icone', 'aria-label': 'Fechar', onclick: fechar }, '✕')),
     h('div', { class: 'modal-corpo' }, typeof conteudo === 'function' ? conteudo(fechar) : conteudo));
   fundo.append(caixa);
-  fundo.addEventListener('mousedown', (e) => { if (e.target === fundo) fechar(); });
+  // Clique fora NÃO fecha (a barra de rolagem conta como "fora" em alguns navegadores e o texto digitado se perderia).
+  // Fecha pelo X, pela tecla Esc ou por Cancelar.
   document.addEventListener('keydown', esc);
   document.body.append(fundo);
   caixa.querySelector('input, select, textarea, button:not(.btn-icone)')?.focus();
