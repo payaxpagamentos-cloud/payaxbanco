@@ -43,7 +43,7 @@ echo "postfix postfix/mailname string $HOST" | debconf-set-selections
 APT=(-y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --no-install-recommends)
 apt-get update -y
 apt-get install "${APT[@]}" postfix postfix-pcre dovecot-core dovecot-imapd dovecot-lmtpd opendkim opendkim-tools \
-  fail2ban php-fpm php-sqlite3 php-mbstring php-intl php-xml php-zip php-gd php-curl ca-certificates curl
+  fail2ban python3-systemd php-fpm php-sqlite3 php-mbstring php-intl php-xml php-zip php-gd php-curl ca-certificates curl
 command -v apache2 >/dev/null && erro "O Apache foi instalado junto e conflita com o site. Avise o suporte."
 PHPV="$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')"
 echo "PHP $PHPV"
@@ -54,7 +54,7 @@ id vmail >/dev/null 2>&1 || useradd --system --uid 5000 --gid vmail --home /var/
 install -d -o vmail -g vmail -m 770 /var/mail/vhosts
 install -d -o lktech -g lktech -m 750 "$PASTA_EMAIL"
 install -d -m 755 "$CERTS"
-if [ ! -s "$CERTS/cert.pem" ]; then
+if [ ! -s "$CERTS/cert.pem" ] || ! openssl x509 -checkend 432000 -noout -in "$CERTS/cert.pem" >/dev/null 2>&1; then
   # certificado provisório até o Caddy emitir o oficial (troca automática)
   openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=$HOST" -keyout "$CERTS/key.pem" -out "$CERTS/cert.pem" 2>/dev/null
   chmod 600 "$CERTS/key.pem"
@@ -66,8 +66,7 @@ for par in "EMAIL_DOMAIN=$DOMINIO" "EMAIL_DIR=$PASTA_EMAIL"; do
   if grep -q "^$chave=" "$CONFIG"; then sed -i "s#^$chave=.*#$par#" "$CONFIG"; else echo "$par" >> "$CONFIG"; fi
 done
 runuser -u lktech -- /usr/bin/node --env-file="$CONFIG" "$APP/scripts/email.mjs" exportar
-for f in dovecot-users dovecot-master vmailbox virtual; do [ -f "$PASTA_EMAIL/$f" ] || : > "$PASTA_EMAIL/$f"; done
-chown lktech:lktech "$PASTA_EMAIL"/*
+for f in dovecot-users dovecot-master vmailbox virtual; do runuser -u lktech -- touch "$PASTA_EMAIL/$f"; done
 systemctl restart lktech
 
 cat > /usr/local/bin/lktech-email <<EOF
@@ -78,13 +77,27 @@ EOF
 chmod 755 /usr/local/bin/lktech-email
 
 # Copia as contas do painel para o Postfix/Dovecot sempre que mudam
+DOM_RE="${DOMINIO//./\\.}"
 cat > /usr/local/sbin/lktech-email-sync <<EOF
 #!/usr/bin/env bash
-set -e
-install -m 640 -o root -g dovecot $PASTA_EMAIL/dovecot-users /etc/dovecot/users
-install -m 640 -o root -g dovecot $PASTA_EMAIL/dovecot-master /etc/dovecot/master-users
-install -m 644 -o root -g root $PASTA_EMAIL/vmailbox /etc/postfix/vmailbox
-install -m 644 -o root -g root $PASTA_EMAIL/virtual /etc/postfix/virtual
+# Copia as contas exportadas pelo site, lendo como o usuário do site e aceitando só linhas válidas.
+set -euo pipefail
+ler() { runuser -u lktech -- cat "$PASTA_EMAIL/\$1" 2>/dev/null || true; }
+gravar() { local destino="\$1" modo="\$2" grupo="\$3" tmp; tmp="\$(mktemp)"; cat > "\$tmp"; install -m "\$modo" -o root -g "\$grupo" "\$tmp" "\$destino"; rm -f "\$tmp"; }
+ler dovecot-users  | { grep -E '^[a-z0-9._-]+@$DOM_RE:\{SHA512-CRYPT\}\\\$6\\\$[./0-9A-Za-z=\$]+\$' || true; } | gravar /etc/dovecot/users 640 dovecot
+ler dovecot-master | { grep -E '^auditoria:\{SHA512-CRYPT\}\\\$6\\\$[./0-9A-Za-z=\$]+::::::allow_nets=127\.0\.0\.1/32\$' || true; } | gravar /etc/dovecot/master-users.imap 640 dovecot
+ler vmailbox       | { grep -E '^[a-z0-9._-]+@$DOM_RE OK\$' || true; } | gravar /etc/postfix/vmailbox 644 root
+ler virtual        | { grep -E '^(postmaster|abuse|dmarc|root)@$DOM_RE [a-z0-9._-]+@$DOM_RE\$' || true; } | gravar /etc/postfix/virtual 644 root
+# Caixas removidas no painel: as mensagens vão para /var/mail/removidos (ninguém herda e-mails antigos)
+if [ -d /var/mail/vhosts/$DOMINIO ]; then
+  for d in /var/mail/vhosts/$DOMINIO/*/; do
+    [ -d "\$d" ] || continue; nome="\$(basename "\$d")"
+    if ! grep -qx "\$nome@$DOMINIO OK" /etc/postfix/vmailbox; then
+      install -d -m 700 -o vmail -g vmail /var/mail/removidos
+      mv "\$d" "/var/mail/removidos/\$nome-\$(date +%Y%m%d-%H%M%S)"
+    fi
+  done
+fi
 systemctl reload postfix 2>/dev/null || true
 EOF
 chmod 755 /usr/local/sbin/lktech-email-sync
@@ -168,7 +181,7 @@ for s in submission/inet smtps/inet 127.0.0.1:10587/inet; do for o in "${SUB_OPC
 
 passo "Dovecot (caixas de e-mail)"
 [ -f /etc/dovecot/dovecot.conf.original ] || cp -p /etc/dovecot/dovecot.conf /etc/dovecot/dovecot.conf.original
-for f in users master-users; do [ -f /etc/dovecot/$f ] || install -m 640 -o root -g dovecot /dev/null /etc/dovecot/$f; done
+for f in users master-users.imap; do [ -f /etc/dovecot/$f ] || install -m 640 -o root -g dovecot /dev/null /etc/dovecot/$f; done
 cat > /etc/dovecot/dovecot.conf <<EOF
 # Dovecot da LK TECH (contas criadas no painel do site). Original guardado em dovecot.conf.original.
 protocols = imap lmtp
@@ -186,6 +199,7 @@ ssl_min_protocol = TLSv1.2
 ssl_prefer_server_ciphers = yes
 disable_plaintext_auth = yes
 auth_mechanisms = plain login
+auth_verbose = yes
 auth_username_format = %Lu
 # Auditoria ("olho" no painel): login "caixa@dominio*auditoria" com a senha de auditoria
 auth_master_user_separator = *
@@ -193,7 +207,8 @@ passdb {
   driver = passwd-file
   master = yes
   pass = yes
-  args = scheme=SHA512-CRYPT /etc/dovecot/master-users
+  # só IMAP (webmail) e só do próprio servidor: arquivo master-users.imap e linha com allow_nets=127.0.0.1
+  args = scheme=SHA512-CRYPT /etc/dovecot/master-users.%{service}
 }
 passdb {
   driver = passwd-file
@@ -289,6 +304,7 @@ ExecStart=/usr/sbin/opendkim -x /etc/opendkim.conf -p inet:8891@127.0.0.1 -P /ru
 EOF
 
 passo "Webmail Roundcube $ROUNDCUBE_VERSAO"
+install -d -m 755 /var/www
 if [ ! -f "$RC-$ROUNDCUBE_VERSAO/index.php" ]; then
   TMP="$(mktemp -d)"
   curl -fsSL -o "$TMP/rc.tgz" "https://github.com/roundcube/roundcubemail/releases/download/$ROUNDCUBE_VERSAO/roundcubemail-$ROUNDCUBE_VERSAO-complete.tar.gz"
@@ -306,8 +322,8 @@ cat > "$RC-$ROUNDCUBE_VERSAO/config/config.inc.php" <<EOF
 <?php
 \$config = [];
 \$config['db_dsnw'] = 'sqlite:///$RC_DADOS/roundcube.db?mode=0640';
-\$config['imap_host'] = 'localhost:143';
-\$config['smtp_host'] = 'localhost:10587';
+\$config['imap_host'] = '127.0.0.1:143';
+\$config['smtp_host'] = '127.0.0.1:10587';
 \$config['smtp_user'] = '%u';
 \$config['smtp_pass'] = '%p';
 \$config['username_domain'] = '$DOMINIO';
@@ -329,11 +345,8 @@ cat > "$RC-$ROUNDCUBE_VERSAO/config/config.inc.php" <<EOF
 EOF
 chown root:www-data "$RC-$ROUNDCUBE_VERSAO/config/config.inc.php"; chmod 640 "$RC-$ROUNDCUBE_VERSAO/config/config.inc.php"
 ln -sfn "$RC-$ROUNDCUBE_VERSAO" "$RC"
-if [ -f "$RC_DADOS/roundcube.db" ]; then
-  runuser -u www-data -- php "$RC/bin/updatedb.sh" --package=roundcube --dir="$RC/SQL" >/dev/null
-else
-  runuser -u www-data -- php "$RC/bin/initdb.sh" --dir="$RC/SQL"
-fi
+# o Roundcube cria as tabelas do SQLite sozinho na primeira conexão; o updatedb completa o que faltar
+runuser -u www-data -- php "$RC/bin/updatedb.sh" --package=roundcube --dir="$RC/SQL" >/dev/null
 # PHP só sob demanda (economiza memória)
 POOL="/etc/php/$PHPV/fpm/pool.d/www.conf"
 sed -i 's/^pm = .*/pm = ondemand/; s/^pm.max_children = .*/pm.max_children = 6/' "$POOL"
@@ -348,7 +361,7 @@ $HOST {
 	request_body {
 		max_size 30MB
 	}
-	@negado path_regexp negado ^/(plugins|skins|program|vendor|config|temp|logs|SQL|bin)/.*\.(php|inc|sh|sql|log|md|json|lock|dist)$
+	@negado path_regexp negado (^|/)\.|^/(plugins|skins|program|vendor|config|temp|logs|SQL|bin)/.*(\.(php|inc|sh|sql|log|md|json|lock|dist|py|pl|txt)$|/README[^/]*$|/LICENSE[^/]*$|/[^/.]+$)
 	respond @negado 404
 	header {
 		Strict-Transport-Security "max-age=31536000"
@@ -365,6 +378,24 @@ grep -q '^import /etc/caddy/conf.d/\*.caddy' /etc/caddy/Caddyfile || sed -i '1i 
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null || erro "Configuração do webmail inválida no Caddy."
 usermod -aG www-data caddy
 
+cat > /etc/systemd/system/lktech-webmail-limpeza.service <<EOF
+[Unit]
+Description=Limpeza diária do webmail (sessões e temporários)
+[Service]
+Type=oneshot
+User=www-data
+ExecStart=/usr/bin/php $RC/bin/gc.sh
+EOF
+cat > /etc/systemd/system/lktech-webmail-limpeza.timer <<EOF
+[Unit]
+Description=Limpeza diária do webmail
+[Timer]
+OnCalendar=*-*-* 04:10:00
+Persistent=true
+[Install]
+WantedBy=timers.target
+EOF
+
 passo "Proteção contra tentativas de senha (Fail2ban)"
 cat > /etc/fail2ban/jail.d/lktech-email.conf <<EOF
 [DEFAULT]
@@ -376,6 +407,7 @@ maxretry = 6
 enabled = true
 mode = aggressive
 backend = systemd
+journalmatch = _SYSTEMD_UNIT=postfix@-.service
 
 [dovecot]
 enabled = true
@@ -394,14 +426,14 @@ if command -v netfilter-persistent >/dev/null; then
     iptables -C INPUT -p tcp --dport "$porta" -j ACCEPT 2>/dev/null || iptables -I INPUT 1 -p tcp --dport "$porta" -j ACCEPT
   done
   netfilter-persistent save >/dev/null 2>&1 || true
-else
+elif command -v ufw >/dev/null; then
   for porta in 25 465 587 993; do ufw allow "$porta/tcp" >/dev/null; done
 fi
 
 passo "Ligando tudo"
 systemctl daemon-reload
 /usr/local/sbin/lktech-email-sync
-systemctl enable --now lktech-email-sync.path lktech-email-certs.timer >/dev/null
+systemctl enable --now lktech-email-sync.path lktech-email-certs.timer lktech-webmail-limpeza.timer >/dev/null
 systemctl enable "php$PHPV-fpm" opendkim dovecot postfix fail2ban >/dev/null
 systemctl restart "php$PHPV-fpm" opendkim dovecot postfix
 systemctl restart caddy
@@ -431,7 +463,7 @@ Servidor de e-mail instalado.
 Webmail:   https://$HOST
 Contas:    painel do site, menu "E-mails"  (ou: lktech-email criar contato)
 
-=== Cadastre no DNS (registro.br > lktechprovedor.com.br > DNS > Editar zona) ===
+=== Cadastre no DNS (registro.br > $DOMINIO > DNS > Editar zona) ===
   Tipo MX   Nome: (vazio)            Valor: $HOST   Prioridade: 10
   Tipo TXT  Nome: (vazio)            Valor: v=spf1 mx a:$HOST ~all
   Tipo TXT  Nome: _dmarc             Valor: v=DMARC1; p=none; rua=mailto:postmaster@$DOMINIO
@@ -447,3 +479,7 @@ if [ "$PORTA25" = BLOQUEADA ]; then
   echo "  -> Peça também à HostGator para LIBERAR A SAÍDA PELA PORTA 25 deste VPS."
   echo "     Sem isso, vocês recebem e-mails, mas não conseguem enviar para fora."
 fi
+echo
+echo "Se o celular/Outlook não conectar, confira no painel da HostGator se as portas 25, 465, 587 e 993 estão liberadas no firewall do VPS."
+echo "Se o registro.br recusar a chave DKIM por ser longa, gere uma menor:"
+echo "  sudo rm -r /etc/opendkim/keys/$DOMINIO && sudo DKIM_BITS=1024 bash implantacao/instalar-email.sh"

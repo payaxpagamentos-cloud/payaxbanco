@@ -113,3 +113,7 @@ td small{font-size:.8rem}
 .email-aviso{color:#a35300!important;font-weight:600;margin-top:10px}
 #auditoria-form{margin-top:12px;max-width:640px}
 .auditoria-titulo{font-size:1rem;margin:22px 0 0}
+.usuario-item>div:first-child{min-width:0;flex:1 1 220px}.usuario-acoes{max-width:100%;justify-content:flex-end}@media(max-width:1150px){.usuario-acoes{flex:1 1 100%;justify-content:flex-start}}
+.save-imediato{display:block;font-size:.8rem;color:#1d6b3a;margin-top:3px;font-weight:600}
+.email-ajuda>div{min-width:0}.email-ajuda a.secondary{white-space:normal;text-align:center;max-width:100%}
+@media(max-width:1100px){.email-ajuda{grid-template-columns:1fr}}

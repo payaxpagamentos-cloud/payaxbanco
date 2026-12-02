@@ -108,10 +108,11 @@ export function exportarEmail(store, cfg) {
   gravar('dovecot-users', contas.map(c => `${c.email}:{SHA512-CRYPT}${c.hash}`).join('\n') + (contas.length ? '\n' : ''));
   gravar('vmailbox', contas.map(c => `${c.email} OK`).join('\n') + (contas.length ? '\n' : ''));
   const existentes = new Set(contas.map(c => c.email)), destino = contas[0]?.email;
-  const apelidos = destino ? ['postmaster', 'abuse', 'dmarc'].map(n => `${n}@${cfg.dominio}`).filter(e => !existentes.has(e)).map(e => `${e} ${destino}`) : [];
+  const apelidos = destino ? ['postmaster', 'abuse', 'dmarc', 'root'].map(n => `${n}@${cfg.dominio}`).filter(e => !existentes.has(e)).map(e => `${e} ${destino}`) : [];
   gravar('virtual', apelidos.join('\n') + (apelidos.length ? '\n' : ''));
   const mestre = store.db.prepare("SELECT valor FROM email_config WHERE chave='auditoria'").get();
-  gravar('dovecot-master', mestre ? `${USUARIO_AUDITORIA}:{SHA512-CRYPT}${mestre.valor}\n` : '');
+  // só IMAP (arquivo master-users.imap no servidor) e só a partir do próprio servidor (webmail)
+  gravar('dovecot-master', mestre ? `${USUARIO_AUDITORIA}:{SHA512-CRYPT}${mestre.valor}::::::allow_nets=127.0.0.1/32\n` : '');
   gravar('sync', new Date().toISOString() + '\n');
 }
 
