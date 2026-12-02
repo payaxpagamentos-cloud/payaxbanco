@@ -36,24 +36,12 @@ function ha(iso, agoraIso) {
   return horas < 48 ? `há ${horas} h` : `há ${Math.round(horas / 24)} dias`;
 }
 
-/** Setores da sala (submenu): rota → funcionário. */
-export const SETORES = [
-  ['gerente', 'Gerente de Contas', '#E0B000'],
-  ['trafego-pago', 'Tráfego Pago', '#E8590C'],
-  ['criativos', 'Criativos', '#D6336C'],
-  ['social-media', 'Social Mídia', '#0CA678'],
-  ['relatorios', 'Relatórios', '#1C7ED6'],
-];
-
-export async function telaSala(ctx, setor = null) {
+export async function telaSala(ctx) {
   const raiz = h('div', { class: 'pilha sala' });
   let dados = await api.get('/agencia/sala');
   const funcionario = (chave) => dados.funcionarios.find((f) => f.chave === chave);
-  if (setor && !SETORES.some(([k]) => k === setor)) setor = null;
-  const nomeSetor = setor ? SETORES.find(([k]) => k === setor)[1] : null;
 
   const desenhar = () => {
-    if (setor) return desenharSetor();
     const esperando = dados.tarefas.filter((t) => t.status === 'aguardando_aprovacao');
     raiz.replaceChildren(...[
       h('div', { class: 'cabecalho-tela' },
@@ -64,37 +52,8 @@ export async function telaSala(ctx, setor = null) {
       h('div', { class: 'sala-grade' },
         h('div', { class: 'pilha' },
           cartao(`Esperando você (${esperando.length})`, esperando.length ? aprovacoes(ctx, esperando, funcionario, atualizar) : h('p', { class: 'vazio' }, 'Nada esperando aprovação. 🎉')),
-          cartao('Quadro', quadro(dados.tarefas))),
-        cartao('Mural', mural(dados.atividades)))].filter(Boolean));
-  };
-
-  /** Página de um setor: o robô em destaque e só o trabalho daquele setor. */
-  const desenharSetor = () => {
-    const f = funcionario(setor);
-    const tarefas = dados.tarefas.filter((t) => t.funcionario === setor);
-    const atividades = dados.atividades.filter((a) => a.funcionario === setor);
-    const esperando = tarefas.filter((t) => t.status === 'aguardando_aprovacao');
-    const [rotulo, tipo] = ESTADOS[f.estado];
-    const t = f.tarefa_atual;
-    const numero = (n, txt) => h('div', { class: 'setor-numero' }, h('b', {}, n), h('span', {}, txt));
-    raiz.replaceChildren(
-      h('div', { class: 'cabecalho-tela' },
-        h('div', {}, h('h1', {}, `Sala de Operação · ${nomeSetor}`), h('p', { class: 'sub' }, h('span', { class: 'ao-vivo' }, 'ao vivo'), ` O setor de ${nomeSetor.toLowerCase()} e o que ${f.nome} está fazendo.`)),
-        h('button', { class: 'btn btn-primario', onclick: () => novoPedido(ctx, dados, atualizar, setor) }, `Novo pedido para ${f.nome}`)),
-      h('section', { class: `cartao setor-topo estado-${f.estado}`, style: `--cor:${f.cor}` },
-        h('div', { class: 'setor-robo' }, robo(f.cor, f.estado === 'trabalhando')),
-        h('div', { class: 'setor-info' },
-          h('div', { class: 'mesa-nome' }, h('strong', { class: 'setor-nome' }, f.nome), selo(rotulo, tipo)),
-          h('span', { class: 'sub' }, `${f.cargo} — ${f.descricao}`),
-          t ? h('div', { class: 'setor-agora' }, h('span', {}, `Agora: ${t.titulo}`), h('div', { class: 'barra-saldo' }, h('i', { style: `width:${t.progresso}%;background:${f.cor}` })))
-            : h('span', { class: 'sub' }, f.mensagem ? `Último recado: ${f.mensagem}` : 'Sem trabalho agora.'),
-          h('small', { class: 'sub' }, `Último sinal: ${ha(f.ultimo_sinal, dados.agora)}`)),
-        h('div', { class: 'setor-numeros' }, numero(f.fila, 'na fila'), numero(f.aguardando, 'p/ aprovar'), numero(f.ajustes, 'em ajustes'), numero(f.feitas_7d, 'feitas (7 dias)'))),
-      h('div', { class: 'sala-grade' },
-        h('div', { class: 'pilha' },
-          cartao(`Esperando você (${esperando.length})`, esperando.length ? aprovacoes(ctx, esperando, funcionario, atualizar) : h('p', { class: 'vazio' }, `Nada de ${f.nome} esperando aprovação.`)),
-          cartao('Quadro', quadro(tarefas))),
-        cartao('Mural', mural(atividades))));
+          cartao('Quadro', quadro(ctx))),
+        cartao('Mural', mural()))].filter(Boolean));
   };
 
   const mesa = (f) => {
@@ -122,13 +81,13 @@ export async function telaSala(ctx, setor = null) {
       t.status === 'ajustes' && t.comentario ? h('small', { class: 'nota-ajuste' }, `✏️ ${t.comentario}`) : null);
   };
 
-  const quadro = (lista) => h('div', { class: 'quadro' }, COLUNAS.map(([k, titulo]) => {
-    const itens = lista.filter((t) => (k === 'feito' ? ['aprovada', 'concluida'].includes(t.status) : t.status === k));
+  const quadro = () => h('div', { class: 'quadro' }, COLUNAS.map(([k, titulo]) => {
+    const itens = dados.tarefas.filter((t) => (k === 'feito' ? ['aprovada', 'concluida'].includes(t.status) : t.status === k));
     return h('div', { class: 'coluna' }, h('h4', {}, titulo, h('span', { class: 'contador' }, itens.length)),
       itens.length ? itens.slice(-30).reverse().map(cartaoTarefa) : h('p', { class: 'vazio' }, '—'));
   }));
 
-  const mural = (lista) => h('ol', { class: 'mural' }, lista.length ? lista.map((a) => h('li', { style: `--cor:${a.cor ?? '#8592A6'}` },
+  const mural = () => h('ol', { class: 'mural' }, dados.atividades.length ? dados.atividades.map((a) => h('li', { style: `--cor:${a.cor ?? '#8592A6'}` },
     h('span', { class: 'mural-icone' }, TIPOS_ATIV[a.tipo] ?? '•'),
     h('div', {}, h('span', {}, a.mensagem), h('small', { class: 'sub' }, `${ha(a.criado_em, dados.agora)}${a.cliente_slug ? ` · ${nomeCliente(a.cliente_slug)}` : ''}`)))) : h('li', { class: 'vazio' }, 'Nenhuma atividade ainda.'));
 
@@ -327,11 +286,11 @@ async function verTarefa(ctx, id, atualizar) {
     d.atividades.length ? h('details', {}, h('summary', {}, 'Histórico'), h('ul', { class: 'lista-simples' }, d.atividades.map((a) => h('li', {}, `${fmt.dataHora(a.criado_em)} — ${a.mensagem}`)))) : null), { largura: 820 });
 }
 
-async function novoPedido(ctx, dados, atualizar, paraQuem = 'gerente') {
+async function novoPedido(ctx, dados, atualizar) {
   let clientes = [];
   try { clientes = (await api.get('/agencia/clientes')).clientes.filter((c) => c.ativo); } catch { /* sem lista */ }
   modal('Novo pedido', (fechar) => formulario([
-    { nome: 'funcionario', rotulo: 'Para quem', tipo: 'select', meia: true, opcoes: Object.fromEntries(dados.funcionarios.map((f) => [f.chave, `${f.nome} — ${f.cargo}`])), valor: paraQuem },
+    { nome: 'funcionario', rotulo: 'Para quem', tipo: 'select', meia: true, opcoes: Object.fromEntries(dados.funcionarios.map((f) => [f.chave, `${f.nome} — ${f.cargo}`])), valor: 'gerente' },
     { nome: 'cliente_slug', rotulo: 'Cliente', tipo: 'select', meia: true, opcoes: { interno: 'Interno (Konquiste)', ...Object.fromEntries(clientes.map((c) => [c.slug, c.nome])) }, valor: 'interno' },
     { nome: 'titulo', rotulo: 'Pedido', obrigatorio: true, placeholder: 'Ex.: Relatório da semana passada' },
     { nome: 'descricao', rotulo: 'Detalhes (opcional)', tipo: 'textarea', linhas: 2, placeholder: 'O que precisa, referências, o que evitar' },
