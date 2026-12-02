@@ -23,17 +23,25 @@ esac
 
 echo "===== $(date '+%F %T') expediente =====" >> "$LOG"
 # A fila já vai no pedido: o robô não precisa ler arquivos de configuração (a chave fica só no ambiente).
-PEDIDO="Rode o expediente seguindo .claude/commands/expediente.md, para todos os clientes.
-A fila da Sala de Operação já foi lida do portal agora (JSON):
-$FILA
+# Texto entre aspas simples no heredoc: aspas e $ aqui dentro não são interpretados pelo bash.
+INSTRUCOES="$(cat <<'TXT'
+Rode o expediente seguindo .claude/commands/expediente.md, para todos os clientes.
 
 Para avisar a sala use SOMENTE o comando ./sala.sh (ele já tem o endereço e a chave; não use curl com a chave):
-  ./sala.sh tarefa <id> trabalhando 10 "começando"      (ao pegar um pedido)
+  ./sala.sh tarefa <id> trabalhando 10 "começando"        (ao pegar um pedido)
   ./sala.sh tarefa <id> trabalhando 60 "o que está fazendo"
-  ./sala.sh tarefa <id> concluida                       (quando a entrega estiver salva em entregas/)
+  ./sala.sh tarefa <id> concluida                         (quando a entrega estiver salva em entregas/)
   ./sala.sh sinal <funcionario> "mensagem curta"
 Se a entrega de um pedido já existir em entregas/, não refaça: só marque o pedido como concluida.
-Salve as entregas em entregas/<cliente>/<AAAA-MM-DD>-<tipo>/ (cliente interno = entregas/interno/), com o cabeçalho do CLAUDE.md e status aguardando-aprovacao.
-Quando a entrega estiver salva, marque o pedido como concluida. Nada de publicar, enviar ou gastar."
+Salve as entregas em entregas/<cliente>/<AAAA-MM-DD>-<tipo>/ (cliente interno = entregas/interno/), com o cabeçalho
+do CLAUDE.md (inclusive titulo e agente) e status aguardando-aprovacao.
+Nada de publicar, enviar ou gastar.
+TXT
+)"
+PEDIDO="$INSTRUCOES
+
+A fila da Sala de Operação, lida do portal agora (JSON):
+$FILA"
+[ -n "$FILA" ] || { echo "$(date '+%F %T') fila vazia ao montar o pedido" >> "$LOG"; exit 1; }
 claude -p "$PEDIDO" --permission-mode acceptEdits --add-dir "$AGENCIA_ENTREGAS" >> "$LOG" 2>&1
 echo "===== $(date '+%F %T') fim (código $?) =====" >> "$LOG"
