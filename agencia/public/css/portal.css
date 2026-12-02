@@ -325,3 +325,13 @@ details summary { cursor: pointer; font-weight: 700; color: var(--text-2); }
 .setor-numero b { font-size: 1.35rem; }
 .setor-numero span { font-size: .72rem; color: var(--text-2); white-space: nowrap; }
 @media (max-width: 900px) { .setor-topo { grid-template-columns: auto 1fr; } .setor-numeros { grid-column: 1 / -1; grid-template-columns: repeat(4, 1fr); } }
+
+/* Sala de Operação: grupo do menu que abre e fecha */
+.menu-grupo { display: flex; align-items: center; justify-content: space-between; width: 100%; background: none; border: 0; font: inherit; font-weight: 600;
+  color: var(--lateral-texto); padding: 7px 10px; border-radius: var(--radius-sm); cursor: pointer; text-align: left; }
+.menu-grupo:hover { background: var(--lateral-hover); }
+.menu-grupo.ativo { color: #F5C400; }
+.menu-grupo .seta { font-size: 1.1rem; line-height: 1; transition: transform .15s; }
+.menu-grupo[aria-expanded="true"] .seta { transform: rotate(90deg); }
+.submenu-lista { display: flex; flex-direction: column; gap: 1px; margin: 1px 0 4px; }
+.submenu-lista[hidden] { display: none; }
