@@ -179,6 +179,23 @@ CREATE TABLE IF NOT EXISTS atividades (
 );
 
 CREATE INDEX IF NOT EXISTS idx_tarefas_status ON tarefas(status, funcionario);
+
+-- Perguntas que a equipe precisa que o CLIENTE responda (por um link, sem login). As respostas voltam para o robô.
+CREATE TABLE IF NOT EXISTS questionarios (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tarefa_id INTEGER NOT NULL REFERENCES tarefas(id),
+  token TEXT NOT NULL UNIQUE,
+  titulo TEXT NOT NULL,
+  perguntas TEXT NOT NULL,          -- JSON: ["pergunta 1", ...]
+  respostas TEXT,                   -- JSON: ["resposta 1", ...]
+  respondente TEXT,
+  status TEXT NOT NULL DEFAULT 'aberto' CHECK (status IN ('aberto','respondido','cancelado')),
+  criado_por INTEGER REFERENCES usuarios(id),
+  criado_em TEXT NOT NULL,
+  respondido_em TEXT,
+  expira_em TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_questionarios_tarefa ON questionarios(tarefa_id);
 CREATE INDEX IF NOT EXISTS idx_atividades_data ON atividades(id DESC);
 CREATE INDEX IF NOT EXISTS idx_metricas_data ON metricas(data);
 CREATE INDEX IF NOT EXISTS idx_lanc_cliente ON lancamentos(cliente_id, criado_em);

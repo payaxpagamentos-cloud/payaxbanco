@@ -33,6 +33,9 @@ Para avisar a sala use SOMENTE o comando ./sala.sh (ele já tem o endereço e a 
   ./sala.sh tarefa <id> concluida                         (quando a entrega estiver salva em entregas/)
   ./sala.sh sinal <funcionario> "mensagem curta"
 Se a entrega de um pedido já existir em entregas/, não refaça: só marque o pedido como concluida.
+Se a descrição do pedido trouxer "Entrega anterior: entregas/...", leia esse arquivo antes e continue a partir dele.
+Se faltar informação do cliente, termine a entrega com a seção "## Perguntas para o cliente" (lista numerada, perguntas curtas).
+Ajuste que começa com "Respostas do cliente" traz as respostas: use-as e tire os [PREENCHER] que elas resolvem.
 Salve as entregas em entregas/<cliente>/<AAAA-MM-DD>-<tipo>/ (cliente interno = entregas/interno/), com o cabeçalho
 do CLAUDE.md (inclusive titulo e agente) e status aguardando-aprovacao.
 Nada de publicar, enviar ou gastar.

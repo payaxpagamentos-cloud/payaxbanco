@@ -129,7 +129,10 @@ function aprovacoes(ctx, itens, funcionario, atualizar) {
         ctx.admin ? h('div', { class: 'linha-botoes' },
           h('button', { class: 'btn btn-pequeno btn-primario', onclick: () => decidir(t, 'aprovar', null, atualizar) }, 'Aprovar'),
           h('button', { class: 'btn btn-pequeno', onclick: () => pedirAjustes(t, atualizar) }, 'Pedir ajustes'),
-          h('button', { class: 'btn btn-pequeno btn-perigo', onclick: () => reprovar(t, atualizar) }, 'Reprovar')) : null))));
+          h('button', { class: 'btn btn-pequeno btn-perigo', onclick: () => reprovar(t, atualizar) }, 'Reprovar')) : null,
+        h('div', { class: 'acoes-extras' },
+          h('button', { class: 'link-botao pequeno', onclick: () => perguntarCliente(t, atualizar) }, '❓ Perguntar ao cliente'),
+          h('button', { class: 'link-botao pequeno', onclick: () => continuarComSetor(ctx, t, atualizar) }, '➜ Continuar com outro setor'))))));
   }));
 }
 
@@ -151,6 +154,84 @@ function pedirAjustes(t, atualizar, depois) {
     toast('Ajustes enviados ao funcionário.');
     await atualizar();
   }, { cancelar: fechar, botao: 'Enviar ajustes' }));
+}
+
+// Próximo setor sugerido para continuar o trabalho de cada um.
+const PROXIMO = { gerente: 'trafego-pago', 'trafego-pago': 'criativos', criativos: 'social-media', 'social-media': 'relatorios', relatorios: 'gerente' };
+const SETORES_NOMES = { gerente: 'Gil — Gerente de contas', 'trafego-pago': 'Tati — Tráfego pago', criativos: 'Caio — Criativos', 'social-media': 'Sol — Social media', relatorios: 'Rui — Relatórios' };
+
+/**
+ * Continuar com outro setor: abre um pedido para o próximo robô, já com a entrega anterior (o arquivo) e as respostas do
+ * cliente, e pode aprovar o item atual no mesmo clique.
+ */
+async function continuarComSetor(ctx, t, atualizar, depois, detalhe) {
+  let d = detalhe;
+  if (!d) { try { d = await api.get(`/agencia/sala/tarefas/${t.id}`); } catch (e) { return toast(e.message, 'erro'); } }
+  const q = d.questionario?.status === 'respondido' ? d.questionario : null;
+  const respostas = q ? JSON.parse(q.perguntas).map((p, i) => `- ${p} → ${JSON.parse(q.respostas ?? '[]')[i] || '(sem resposta)'}`).join('\n') : '';
+  const contexto = [
+    t.arquivo ? `Entrega anterior (leia antes de começar): entregas/${t.arquivo}` : `Pedido anterior: "${t.titulo}"${t.descricao ? ` — ${t.descricao}` : ''}`,
+    q ? `Respostas do cliente:\n${respostas}` : null,
+    t.comentario && !q ? `Observação: ${t.comentario}` : null,
+  ].filter(Boolean).join('\n\n');
+  const podeAprovar = ctx.admin && t.status === 'aguardando_aprovacao';
+  depois?.();
+  modal('Continuar com outro setor', (fechar) => formulario([
+    { nome: 'funcionario', rotulo: 'Para qual setor', tipo: 'select', meia: true, opcoes: SETORES_NOMES, valor: PROXIMO[t.funcionario] ?? 'gerente' },
+    { nome: 'prioridade', rotulo: 'Prioridade', tipo: 'select', meia: true, opcoes: { normal: 'Normal', alta: 'Urgente' }, valor: t.prioridade ?? 'normal' },
+    { nome: 'titulo', rotulo: 'O que o setor deve fazer', obrigatorio: true, valor: `Continuar: ${t.titulo}`.slice(0, 200) },
+    { nome: 'descricao', rotulo: 'Detalhes (já vai com a entrega anterior)', tipo: 'textarea', linhas: 6, valor: contexto },
+    ...(podeAprovar ? [{ nome: 'aprovar', rotulo: 'Este item', tipo: 'select', opcoes: { sim: 'Aprovar este item ao continuar', nao: 'Deixar esperando aprovação' }, valor: 'sim' }] : []),
+  ], async (dados) => {
+    if (podeAprovar && dados.aprovar === 'sim') await api.post(`/agencia/sala/tarefas/${t.id}/aprovar`);
+    const r = await api.post('/agencia/sala/tarefas', { funcionario: dados.funcionario, cliente_slug: t.cliente_slug || 'interno', titulo: dados.titulo, descricao: dados.descricao, prioridade: dados.prioridade });
+    fechar();
+    toast(r.robos_chamados ? `Enviado para ${SETORES_NOMES[dados.funcionario].split(' —')[0]}: já começou.` : 'Enviado para a fila do setor.');
+    await atualizar();
+  }, { cancelar: fechar, botao: 'Enviar para o setor' }), { largura: 640 });
+}
+
+/** Situação das perguntas enviadas ao cliente (na janela do item). */
+function situacaoPerguntas(q) {
+  if (!q) return null;
+  const perguntas = JSON.parse(q.perguntas);
+  if (q.status === 'aberto') {
+    return h('p', { class: 'aviso-faixa' }, `Perguntas enviadas ao cliente em ${fmt.dataHora(q.criado_em)}: aguardando a resposta. `,
+      h('button', { class: 'link-botao', onclick: () => copiarLink(q.token) }, 'Copiar o link de novo'));
+  }
+  const respostas = JSON.parse(q.respostas ?? '[]');
+  return h('details', { class: 'respostas-cliente', open: true }, h('summary', {}, `Respostas do cliente (${q.respondente ?? 'cliente'}, ${fmt.dataHora(q.respondido_em)})`),
+    h('ol', { class: 'lista-simples' }, perguntas.map((p, i) => h('li', {}, h('strong', {}, p), h('br'), respostas[i] || '—'))));
+}
+
+const linkPerguntas = (token) => `${location.origin}${location.pathname}#/responder/${token}`;
+async function copiarLink(token) {
+  try { await navigator.clipboard.writeText(linkPerguntas(token)); toast('Link copiado.'); } catch { toast(linkPerguntas(token)); }
+}
+
+/** Perguntar ao cliente: a dona revisa as perguntas (sugeridas a partir da entrega) e gera o link para mandar pelo WhatsApp. */
+async function perguntarCliente(t, atualizar, depois) {
+  let d;
+  try { d = await api.get(`/agencia/sala/tarefas/${t.id}/perguntas`); } catch (e) { return toast(e.message, 'erro'); }
+  const inicial = d.atual?.status === 'aberto' ? JSON.parse(d.atual.perguntas) : d.sugeridas;
+  depois?.();
+  modal('Perguntar ao cliente', (fechar) => h('div', { class: 'pilha' },
+    h('p', { class: 'sub' }, 'Uma pergunta por linha. Já trouxe o que a equipe deixou em aberto; ajuste à vontade. O cliente responde por um link, sem senha, e as respostas voltam direto para a equipe continuar.'),
+    formulario([
+      { nome: 'perguntas', rotulo: 'Perguntas', tipo: 'textarea', linhas: 10, valor: inicial.join('\n'), placeholder: 'Ex.: Qual o nome correto do produto?\nQual o preço e o que está incluso?' },
+    ], async (dados) => {
+      const r = await api.post(`/agencia/sala/tarefas/${t.id}/perguntas`, { perguntas: dados.perguntas });
+      fechar();
+      const link = linkPerguntas(r.token);
+      const msg = `Olá! Para continuarmos "${t.titulo}", precisamos de algumas informações. Responda por aqui, leva poucos minutos: ${link}`;
+      modal('Link pronto para o cliente', h('div', { class: 'pilha' },
+        h('p', { class: 'sub' }, `${r.perguntas.length} pergunta(s). O link vale por 30 dias. Quando o cliente responder, a equipe continua sozinha e você recebe para aprovar.`),
+        h('input', { value: link, readonly: true, onfocus: (e) => e.target.select() }),
+        h('div', { class: 'form-acoes' },
+          h('button', { class: 'btn', onclick: () => copiarLink(r.token) }, 'Copiar link'),
+          h('a', { class: 'btn btn-primario', href: `https://wa.me/?text=${encodeURIComponent(msg)}`, target: '_blank', rel: 'noopener' }, 'Enviar pelo WhatsApp'))), { largura: 560 });
+      await atualizar();
+    }, { cancelar: fechar, botao: 'Gerar link para o cliente' })), { largura: 640 });
 }
 
 /** Reprovar: o item sai de "Esperando você" e fica registrado como reprovado; a equipe não refaz. */
@@ -291,6 +372,10 @@ async function verTarefa(ctx, id, atualizar) {
       t.cliente_slug ? h('span', { class: 'sub' }, nomeCliente(t.cliente_slug)) : null,
       t.funcionario ? h('span', { class: 'sub' }, `· feito por ${d.funcionario_nome ?? ''}`.replace(/ $/, '')) : null),
     t.descricao ? h('p', {}, t.descricao) : null,
+    situacaoPerguntas(d.questionario),
+    h('div', { class: 'linha-botoes' },
+      h('button', { class: 'btn btn-pequeno', onclick: () => perguntarCliente(t, atualizar, fechar) }, '❓ Perguntar ao cliente'),
+      h('button', { class: 'btn btn-pequeno', onclick: () => continuarComSetor(ctx, t, atualizar, fechar, d) }, '➜ Continuar com outro setor')),
     t.comentario ? h('p', { class: 'aviso-faixa' }, `Ajustes pedidos: ${t.comentario}`) : null,
     d.imagens?.length ? galeria(d.imagens) : null,
     d.conteudo ? textoFormatado(d.conteudo.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\s*/, '')) : null,

@@ -92,6 +92,11 @@ A sala mostra quem está trabalhando, a fila, o que espera aprovação, o quadro
 - **Sem nomes de ferramentas no que a equipe e os clientes veem:** nas entregas e no portal não aparecem nomes de
   fornecedores (Claude, ChatGPT, Whisper, AdWhispr, Supermetrics etc.) nem "IA"/"robô". Fala-se em "equipe", "Caio",
   "Sol"... e em "prompt da imagem". Os nomes técnicos ficam só nos arquivos de configuração.
+- **Faltou informação do cliente?** Termine a entrega com a seção `## Perguntas para o cliente` e uma lista numerada de
+  perguntas curtas e diretas (uma informação por pergunta, em linguagem simples, sem jargão). A dona gera um link com elas e o
+  cliente responde sem login; as respostas voltam como **ajustes** ("Respostas do cliente: ...") para o mesmo robô continuar.
+- **Continuação de outro setor:** quando a descrição do pedido trouxer "Entrega anterior: entregas/...", leia esse arquivo
+  (e as respostas do cliente que vierem junto) antes de começar, e continue a partir dele em vez de refazer.
 - Pedidos com cliente **Interno** são trabalho da própria agência: usar `clientes/interno/base-da-marca.md` e salvar em `entregas/interno/`.
 
 ## Comandos

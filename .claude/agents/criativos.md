@@ -48,3 +48,9 @@ Evitar: <o que não pode: logo de terceiros, produto inventado, texto longo, mã
 - Produto de afiliado: peça para usar a **foto real enviada** e mude só fundo/cenário/luz; nunca peça para a IA desenhar o produto.
 - Texto dentro da imagem: curto (até 6 palavras) e escrito exatamente como deve sair; o resto vai na legenda.
 - Carrossel: um prompt por lâmina, com o mesmo estilo para todas.
+
+## Quando faltar informação do cliente
+Não invente: termine a entrega com a seção `## Perguntas para o cliente` e uma lista numerada de perguntas curtas e diretas
+(uma informação por pergunta, linguagem simples). A dona manda essas perguntas ao cliente por um link; as respostas voltam
+para você como ajustes ("Respostas do cliente: ..."). Ao receber, use as respostas e tire os [PREENCHER] resolvidos.
+Se o pedido trouxer "Entrega anterior: entregas/...", leia esse arquivo antes e continue a partir dele.

@@ -183,3 +183,42 @@ test('atualizar o sistema: só a administração e com a senha', async () => {
   assert.match((await r.json()).erro, /não é um .zip/);
   assert.equal((await t.get('/agencia/sistema', admin)).status, 200);
 });
+
+test('perguntas ao cliente: sugere, gera link, cliente responde sem login e a entrega volta para o robô', async () => {
+  const { sugerirPerguntas } = require('../server/lib/questionarios');
+  assert.deepEqual(sugerirPerguntas('# X\n\nTexto\n\n## Perguntas para o cliente\n1. Qual o nome correto do chip?\n2. Onde acontece a venda?\n\n## Outra'),
+    ['Qual o nome correto do chip?', 'Onde acontece a venda?']);
+  assert.deepEqual(sugerirPerguntas('| # | Item | Situação |\n|---|---|---|\n| 1 | Nome correto do produto e da marca | [CONFIRMAR] |\n- Verba por dia: [PREENCHER]'),
+    ['Nome correto do produto e da marca', 'Verba por dia']);
+
+  escrever('interno/2026-12-02-campanha/roteiro.md', { cliente: 'interno', tipo: 'revisao', titulo: 'Roteiro da campanha', data: '2026-12-02', status: 'aguardando-aprovacao', agente: 'gerente' },
+    '# Roteiro\n\n## Perguntas para o cliente\n1. Qual o nome correto do chip?\n2. Qual a verba?\n');
+  await esperar();
+  const item = (await sala()).tarefas.find((x) => x.titulo === 'Roteiro da campanha');
+  const sug = (await t.get(`/agencia/sala/tarefas/${item.id}/perguntas`, equipe)).dados;
+  assert.deepEqual(sug.sugeridas, ['Qual o nome correto do chip?', 'Qual a verba?']);
+  assert.equal((await t.get(`/agencia/sala/tarefas/${item.id}/perguntas`, cliente)).status, 403);
+  const criado = (await t.post(`/agencia/sala/tarefas/${item.id}/perguntas`, { perguntas: sug.sugeridas.join('\n') }, admin)).dados;
+  assert.equal(criado.perguntas.length, 2);
+
+  // O cliente abre o link sem login
+  const pub = await t.get(`/perguntas/${criado.token}`);
+  assert.equal(pub.status, 200);
+  assert.deepEqual(pub.dados.perguntas, ['Qual o nome correto do chip?', 'Qual a verba?']);
+  assert.equal((await t.get('/perguntas/codigo-que-nao-existe')).status, 404);
+  assert.equal((await t.post(`/perguntas/${criado.token}`, { respostas: ['', ''] })).status, 422);
+  await new Promise((r) => setTimeout(r, 3100)); // intervalo mínimo entre chamadas aos robôs
+  assert.equal((await t.post(`/perguntas/${criado.token}`, { nome: 'João', respostas: ['ConnectMóvel', 'R$ 500 em 10 dias'] })).status, 200);
+  assert.equal((await t.post(`/perguntas/${criado.token}`, { respostas: ['x'] })).status, 409, 'não responde duas vezes');
+
+  // A entrega volta para o robô com as respostas
+  const depois = (await t.get(`/agencia/sala/tarefas/${item.id}`, admin)).dados;
+  assert.equal(depois.tarefa.status, 'ajustes');
+  assert.match(depois.tarefa.comentario, /João.*ConnectMóvel.*R\$ 500 em 10 dias/);
+  assert.equal(depois.questionario.status, 'respondido');
+  assert.match(fs.readFileSync(path.join(DIR, item.arquivo), 'utf8'), /status: ajustes/);
+  const fila = (await t.req('GET', '/integracao/sala/tarefas?funcionario=gerente&status=ajustes', undefined, null, KEY)).dados.tarefas;
+  assert.ok(fila.some((x) => x.id === item.id && /ConnectMóvel/.test(x.comentario)));
+  await new Promise((ok) => setTimeout(ok, 300));
+  assert.match(fs.readFileSync(process.env.AGENCIA_ROBOS_CHAMADOS, 'utf8'), /respostas/);
+});

@@ -8,6 +8,7 @@ const { agora } = require('../db');
 const { permitir } = require('../auth');
 const { ErroNegocio, naoEncontrado } = require('../lib/erros');
 const sala = require('../lib/sala');
+const questionarios = require('../lib/questionarios');
 const v = require('../lib/validacao');
 
 const admin = permitir('admin');
@@ -30,6 +31,7 @@ module.exports = (db) => {
       tarefa: t,
       conteudo: sala.conteudo(t),
       imagens: sala.imagensDaEntrega(t),
+      questionario: questionarios.doTarefa(db, t.id),
       funcionario_nome: sala.nomeDe(db, t.funcionario),
       atividades: db.prepare('SELECT a.*, f.nome AS funcionario_nome FROM atividades a LEFT JOIN funcionarios f ON f.chave = a.funcionario WHERE a.tarefa_id = ? ORDER BY a.id DESC').all(t.id),
     });
@@ -59,6 +61,15 @@ module.exports = (db) => {
     sala.registrarAtividade(db, { funcionario, tarefa_id: id, cliente_slug: cliente, tipo: 'pedido', usuario_id: req.usuario.id,
       mensagem: `${req.usuario.nome} pediu a ${sala.nomeDe(db, funcionario)}: "${novo.titulo}"` });
     res.status(201).json({ tarefa: novo, robos_chamados: sala.chamarRobos('pedido') });
+  });
+
+  /** Perguntas para o cliente responder por um link (sem login). GET sugere as perguntas a partir da entrega. */
+  r.get('/tarefas/:id/perguntas', (req, res) => {
+    const t = tarefa(req.params.id);
+    res.json({ sugeridas: questionarios.sugerirPerguntas(sala.conteudo(t) ?? t.descricao ?? ''), atual: questionarios.doTarefa(db, t.id) });
+  });
+  r.post('/tarefas/:id/perguntas', (req, res) => {
+    res.status(201).json(questionarios.criar(db, req.usuario, Number(req.params.id), req.body?.perguntas));
   });
 
   r.post('/tarefas/:id/reprovar', admin, (req, res) => res.json({ tarefa: sala.decidir(db, req.usuario, Number(req.params.id), 'reprovar', req.body?.comentario) }));

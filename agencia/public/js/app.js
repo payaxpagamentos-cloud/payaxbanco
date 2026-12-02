@@ -3,6 +3,7 @@ import { h, modal, formulario, toast, carregando, erroTela } from './ui.js';
 import * as cliente from './cliente.js';
 import * as agencia from './agencia.js';
 import { telaSala } from './sala.js';
+import { telaResponder } from './responder.js';
 
 const app = document.getElementById('app');
 let nomeAgencia = 'Konquiste Soluções';
@@ -54,6 +55,9 @@ function resolver(usuario) {
 }
 
 async function desenhar() {
+  // Link de perguntas para o cliente: página pública, sem login.
+  const resp = location.hash.match(/^#\/responder\/([\w-]+)/);
+  if (resp) return telaResponder(app, resp[1]);
   const s = sessao.get();
   if (!s?.token) return telaLogin();
   const u = s.usuario;

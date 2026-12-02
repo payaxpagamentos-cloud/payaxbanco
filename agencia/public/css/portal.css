@@ -312,3 +312,13 @@ details summary { cursor: pointer; font-weight: 700; color: var(--text-2); }
 
 .btn-perigo { color: var(--erro); border-color: color-mix(in srgb, var(--erro) 45%, transparent); }
 .btn-perigo:hover { background: var(--erro-bg); }
+
+/* Perguntas para o cliente */
+.link-botao.pequeno { font-size: .78rem; font-weight: 600; }
+.acoes-extras { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.respostas-cliente { background: var(--ok-bg); border-radius: var(--radius-sm); padding: 8px 12px; }
+.respostas-cliente summary { color: var(--ok); }
+.respostas-cliente li { margin-bottom: 6px; }
+.login-caixa.responder { max-width: 560px; }
+.responder-titulo { font-size: 1.2rem; margin: 4px 0 0; }
+.login-caixa.responder .form { grid-template-columns: 1fr; }
