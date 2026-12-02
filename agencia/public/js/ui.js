@@ -52,12 +52,12 @@ export function toast(msg, tipo = 'ok') {
 }
 
 /** Janela modal. conteudo: elemento ou função (fechar) => elemento. */
-export function modal(titulo, conteudo, { largura = 520 } = {}) {
+export function modal(titulo, conteudo, { largura = 520, classe = '' } = {}) {
   const anterior = document.activeElement;
   const fundo = h('div', { class: 'modal-fundo' });
   const fechar = () => { fundo.remove(); document.removeEventListener('keydown', esc); anterior?.focus?.(); };
   const esc = (e) => { if (e.key === 'Escape') fechar(); };
-  const caixa = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': titulo, style: `max-width:${largura}px` },
+  const caixa = h('div', { class: `modal ${classe}`.trim(), role: 'dialog', 'aria-modal': 'true', 'aria-label': titulo, style: `max-width:${largura}px` },
     h('div', { class: 'modal-topo' }, h('h2', {}, titulo), h('button', { class: 'btn-icone', 'aria-label': 'Fechar', onclick: fechar }, '✕')),
     h('div', { class: 'modal-corpo' }, typeof conteudo === 'function' ? conteudo(fechar) : conteudo));
   fundo.append(caixa);

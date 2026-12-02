@@ -385,7 +385,7 @@ async function verTarefa(ctx, id, atualizar) {
       h('button', { class: 'btn btn-primario', onclick: async () => { fechar(); await decidir(t, 'aprovar', null, atualizar); } }, 'Aprovar')) : null,
     ['fila', 'trabalhando', 'ajustes'].includes(t.status) && t.origem !== 'arquivo' ? h('div', { class: 'form-acoes' },
       h('button', { class: 'btn', onclick: async () => { try { await api.post(`/agencia/sala/tarefas/${t.id}/cancelar`); fechar(); toast('Pedido cancelado.'); await atualizar(); } catch (e) { toast(e.message, 'erro'); } } }, 'Cancelar pedido')) : null,
-    d.atividades.length ? h('details', {}, h('summary', {}, 'Histórico'), h('ul', { class: 'lista-simples' }, d.atividades.map((a) => h('li', {}, `${fmt.dataHora(a.criado_em)} — ${a.mensagem}`)))) : null), { largura: 820 });
+    d.atividades.length ? h('details', {}, h('summary', {}, 'Histórico'), h('ul', { class: 'lista-simples' }, d.atividades.map((a) => h('li', {}, `${fmt.dataHora(a.criado_em)} — ${a.mensagem}`)))) : null), { largura: 1180, classe: 'modal-grande' });
 }
 
 async function novoPedido(ctx, dados, atualizar) {

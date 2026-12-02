@@ -39,3 +39,10 @@ Não invente: termine a entrega com a seção `## Perguntas para o cliente` e um
 (uma informação por pergunta, linguagem simples). A dona manda essas perguntas ao cliente por um link; as respostas voltam
 para você como ajustes ("Respostas do cliente: ..."). Ao receber, use as respostas e tire os [PREENCHER] resolvidos.
 Se o pedido trouxer "Entrega anterior: entregas/...", leia esse arquivo antes e continue a partir dele.
+
+## Delegar pela Sala de Operação
+Quando o trabalho precisar de outro setor, não faça a parte dele: abra um pedido na fila do setor, para ele aparecer
+trabalhando na própria mesa e a dona acompanhar quem faz o quê:
+`./sala.sh pedir <trafego-pago|criativos|social-media|relatorios> <cliente> "o que fazer" "detalhes"`
+Nos detalhes, ponha "Entrega anterior: entregas/<arquivo>" e o que já foi decidido ou respondido pelo cliente. Depois marque o
+seu pedido como concluida. Só junte as partes (e monte o pedido de aprovação) quando os setores entregarem.

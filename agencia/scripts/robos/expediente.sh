@@ -32,6 +32,10 @@ Para avisar a sala use SOMENTE o comando ./sala.sh (ele já tem o endereço e a 
   ./sala.sh tarefa <id> trabalhando 60 "o que está fazendo"
   ./sala.sh tarefa <id> concluida                         (quando a entrega estiver salva em entregas/)
   ./sala.sh sinal <funcionario> "mensagem curta"
+  ./sala.sh pedir <funcionario> <cliente> "o que fazer" "detalhes, com Entrega anterior: entregas/..."
+Quando um pedido do Gil (gerente) precisar de outro setor (Tati, Caio, Sol, Rui), o Gil NÃO faz o trabalho deles: ele salva a
+parte dele, abre um pedido na fila do setor com ./sala.sh pedir (com a "Entrega anterior" e o que já se sabe) e marca o pedido
+dele como concluida. O setor pega o pedido no próximo expediente e aparece trabalhando na própria mesa.
 Se a entrega de um pedido já existir em entregas/, não refaça: só marque o pedido como concluida.
 Se a descrição do pedido trouxer "Entrega anterior: entregas/...", leia esse arquivo antes e continue a partir dele.
 Se faltar informação do cliente, termine a entrega com a seção "## Perguntas para o cliente" (lista numerada, perguntas curtas).

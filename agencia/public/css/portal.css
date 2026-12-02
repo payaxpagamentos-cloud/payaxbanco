@@ -322,3 +322,8 @@ details summary { cursor: pointer; font-weight: 700; color: var(--text-2); }
 .login-caixa.responder { max-width: 560px; }
 .responder-titulo { font-size: 1.2rem; margin: 4px 0 0; }
 .login-caixa.responder .form { grid-template-columns: 1fr; }
+
+/* Janela do item (entrega): quase a tela toda, texto com mais altura */
+.modal.modal-grande { width: min(1180px, 96vw); }
+.modal.modal-grande .texto-entrega { max-height: 68vh; font-size: .92rem; }
+@media (max-width: 860px) { .modal-fundo { padding: 2vh 6px; } .modal.modal-grande { width: 100%; } }
