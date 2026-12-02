@@ -26,7 +26,12 @@ fs.chmodSync(path.join(pasta, 'instalar.sh'), 0o755);
 fs.chmodSync(path.join(pasta, 'expediente.sh'), 0o755);
 fs.chmodSync(path.join(pasta, 'sala.sh'), 0o755);
 
-const zip = path.join(saida, 'robos-konquiste.zip');
-fs.rmSync(zip, { force: true });
+// Nome com a versão (data + commit), para não confundir com um zip antigo baixado com o mesmo nome.
+let commit = 'sem-git';
+try { commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: raiz }).toString().trim(); } catch { /* fora do git */ }
+const versao = `${new Date().toISOString().slice(0, 10)}-${commit}`;
+fs.writeFileSync(path.join(pasta, 'VERSAO.txt'), `${versao}\n`);
+for (const f of fs.readdirSync(saida)) if (/^robos-konquiste.*\.zip$/.test(f)) fs.rmSync(path.join(saida, f));
+const zip = path.join(saida, `robos-konquiste-${versao}.zip`);
 execFileSync('zip', ['-qr', zip, 'robos'], { cwd: saida });
 console.log(`Robôs: ${zip} (${Math.round(fs.statSync(zip).size / 1024)} KB)`);

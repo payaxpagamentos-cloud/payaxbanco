@@ -7,10 +7,10 @@ neste servidor: pegam os pedidos da Sala de Operação, fazem o trabalho e entre
 Requisito: o portal já instalado em ~/agencia (pacote agencia.zip) e rodando.
 
 1) ENVIAR E INSTALAR (no seu computador):
-      scp robos-konquiste.zip root@189.24.16.219:~/
+      scp robos-konquiste-<versão>.zip root@189.24.16.219:~/
       ssh root@189.24.16.219
    no servidor:
-      cd ~ && unzip -o robos-konquiste.zip && cd robos && bash instalar.sh
+      cd ~ && unzip -o robos-konquiste-<versão>.zip && cd robos && bash instalar.sh
 
 2) ENTRAR NA CONTA DO CLAUDE (uma vez só):
       cd ~/robos && claude
@@ -34,5 +34,5 @@ SEGURANÇA
    - A chave da API fica em ~/robos/.robos.env (só o administrador do servidor lê).
 
 ATUALIZAR AS INSTRUÇÕES DOS ROBÔS
-   Envie o robos-konquiste.zip novo e rode de novo:  cd ~ && unzip -o robos-konquiste.zip && cd robos && bash instalar.sh
+   Envie o robos-konquiste.zip novo e rode de novo:  cd ~ && unzip -o robos-konquiste-<versão>.zip && cd robos && bash instalar.sh
    (as entregas ficam na pasta do portal e não são apagadas).
