@@ -80,6 +80,40 @@ function trocarCodigo(origem) {
   }
 }
 
+/**
+ * Pacote dos robôs (robos-konquiste-....zip): copia as instruções e scripts novos para a pasta dos robôs deste servidor
+ * (a do AGENCIA_EXPEDIENTE). Mantém .robos.env (chave), o log e o atalho das entregas; entregas novas do pacote só entram
+ * se ainda não existirem (nunca desfazem uma aprovação). O agendamento e o login continuam como estão.
+ */
+function aplicarRobos(base) {
+  const cmd = process.env.AGENCIA_EXPEDIENTE || '';
+  const destino = cmd ? path.dirname(cmd) : '';
+  if (!destino || !fs.existsSync(path.join(destino, 'expediente.sh'))) {
+    throw new ErroNegocio('Os robôs ainda não foram instalados neste servidor (pelo terminal, uma vez). Depois disso, dá para atualizar por aqui.', 400);
+  }
+  for (const sh of ['instalar.sh', 'expediente.sh', 'sala.sh']) {
+    try { execFileSync('bash', ['-n', path.join(base, sh)], { stdio: 'pipe' }); }
+    catch (err) { throw new ErroNegocio(`Pacote dos robôs recusado: ${sh} tem erro (${resumoErro(err)}). Nada foi alterado.`, 400); }
+  }
+  const novaVersao = fs.readFileSync(path.join(base, 'VERSAO.txt'), 'utf8').trim().slice(0, 60);
+  let anterior = null;
+  try { anterior = fs.readFileSync(path.join(destino, 'VERSAO.txt'), 'utf8').trim(); } catch { /* primeira vez */ }
+  const MANTER = new Set(['.robos.env', 'expediente.log', '.expediente.lock', 'entregas', 'entregas-novas']);
+  for (const nome of fs.readdirSync(base)) {
+    if (MANTER.has(nome)) continue;
+    const de = path.join(base, nome);
+    const para = path.join(destino, nome);
+    if (fs.statSync(de).isDirectory()) { fs.rmSync(para, { recursive: true, force: true }); fs.cpSync(de, para, { recursive: true }); }
+    else fs.copyFileSync(de, para);
+  }
+  for (const sh of ['instalar.sh', 'expediente.sh', 'sala.sh']) fs.chmodSync(path.join(destino, sh), 0o755);
+  // Entregas novas que vieram no pacote: só as que ainda não existem na pasta do portal.
+  const entregasPortal = process.env.AGENCIA_ENTREGAS_DIR ? path.resolve(RAIZ, process.env.AGENCIA_ENTREGAS_DIR) : path.join(RAIZ, 'entregas');
+  const novas = path.join(base, 'entregas-novas');
+  if (fs.existsSync(novas)) fs.cpSync(novas, entregasPortal, { recursive: true, force: false, errorOnExist: false });
+  return { tipo: 'robos', versao: novaVersao, anterior };
+}
+
 /** Aplica o pacote (zip com agencia/server e agencia/public). Faz backup antes. Devolve { versao, anterior }. */
 function aplicar(bufferZip) {
   if (!Buffer.isBuffer(bufferZip) || bufferZip.length < 500) throw new ErroNegocio('Arquivo de atualização vazio ou inválido.', 400);
@@ -93,11 +127,24 @@ function aplicar(bufferZip) {
     try { execFileSync('unzip', ['-q', '-o', zipPath, '-d', destino], { stdio: 'pipe' }); }
     catch { throw new ErroNegocio('Não consegui abrir o .zip (arquivo corrompido). Baixe de novo e tente outra vez.', 400); }
 
+    // Pacote dos robôs?
+    const robos = path.join(destino, 'robos');
+    if (fs.existsSync(path.join(robos, 'expediente.sh')) && fs.existsSync(path.join(robos, 'VERSAO.txt'))) {
+      const conferirLinks = (dir) => {
+        for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+          const p = path.join(dir, e.name);
+          if (fs.lstatSync(p).isSymbolicLink()) throw new ErroNegocio('Pacote recusado: contém atalhos (links simbólicos).', 400);
+          if (e.isDirectory()) conferirLinks(p);
+        }
+      };
+      conferirLinks(robos);
+      return aplicarRobos(robos);
+    }
     // O pacote traz uma pasta "agencia/" dentro; se vier sem ela, usa a raiz.
     const base = fs.existsSync(path.join(destino, 'agencia', 'server')) ? path.join(destino, 'agencia') : destino;
     for (const req of ['server/index.js', 'server/versao.json', 'public/index.html']) {
       if (!fs.existsSync(path.join(base, req))) {
-        throw new ErroNegocio('Este .zip não é um pacote de atualização do portal (faltam arquivos). Envie o arquivo "atualizacao-agencia-....zip".', 400);
+        throw new ErroNegocio('Este .zip não é um pacote de atualização (nem do portal nem dos robôs). Envie o "atualizacao-agencia-....zip" ou o "robos-konquiste-....zip".', 400);
       }
     }
     // Nada de atalhos (links simbólicos) nem pacote gigante: um arquivo assim não saiu do empacotador.
@@ -129,7 +176,7 @@ function aplicar(bufferZip) {
     // Se a versão nova não ficar de pé, a guarda volta sozinha para este backup.
     guarda().marcar({ backup: path.basename(bkp), de: anterior, para: novaVersao });
     limparBackupsAntigos();
-    return { versao: novaVersao, anterior };
+    return { tipo: 'portal', versao: novaVersao, anterior };
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

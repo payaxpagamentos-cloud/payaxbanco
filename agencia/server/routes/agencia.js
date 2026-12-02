@@ -156,14 +156,18 @@ module.exports = (db) => {
     WHERE a.acao IN ('sistema_atualizado', 'sistema_revertido') ORDER BY a.id DESC LIMIT 10`).all()
     .map((h) => ({ acao: h.acao, usuario: h.usuario, criado_em: h.criado_em, detalhes: h.detalhes ? JSON.parse(h.detalhes) : {} }));
 
-  r.get('/sistema', admin, (_req, res) => res.json({ ...atualizador.estado(), historico: historicoSistema() }));
+  r.get('/sistema', admin, (_req, res) => {
+    let robos = null;
+    try { robos = fs.readFileSync(path.join(path.dirname(config.expedienteCmd), 'VERSAO.txt'), 'utf8').trim(); } catch { /* robôs não instalados */ }
+    res.json({ ...atualizador.estado(), robos, historico: historicoSistema() });
+  });
   r.post('/sistema/atualizar', admin, express.raw({ type: () => true, limit: '60mb' }), (req, res) => {
     conferirSenha(req);
     copiarBancoAntes();
     const out = atualizador.aplicar(req.body);
-    registrar(db, req, 'sistema_atualizado', { de: out.anterior, para: out.versao });
-    res.json({ ok: true, versao: out.versao, anterior: out.anterior });
-    reiniciarEmBreve();
+    registrar(db, req, 'sistema_atualizado', { de: out.anterior, para: out.versao, tipo: out.tipo });
+    res.json({ ok: true, tipo: out.tipo, versao: out.versao, anterior: out.anterior });
+    if (out.tipo === 'portal') reiniciarEmBreve(); // robôs: não precisa reiniciar o portal
   });
   r.post('/sistema/reverter', admin, (req, res) => {
     conferirSenha(req);

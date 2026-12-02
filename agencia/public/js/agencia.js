@@ -200,7 +200,7 @@ async function cartaoAtualizar(ctx) {
 
   const form = h('form', { class: 'form' },
     h('label', { class: 'campo' }, h('span', {}, 'Arquivo de atualização (.zip)'), arquivo,
-      h('small', {}, 'O arquivo "atualizacao-agencia-....zip". No celular: toque e escolha em Downloads, Arquivos ou no WhatsApp.')),
+      h('small', {}, 'O "atualizacao-agencia-....zip" (portal) ou o "robos-konquiste-....zip" (robôs). No celular: toque e escolha em Downloads, Arquivos ou no WhatsApp.')),
     h('label', { class: 'campo' }, h('span', {}, 'Confirme com a sua senha'), senha),
     situacao,
     h('div', { class: 'form-acoes' }, botao));
@@ -213,6 +213,12 @@ async function cartaoAtualizar(ctx) {
     situacao.textContent = `Enviando ${f.name} (${Math.round(f.size / 1024)} KB) e testando a versão nova… não feche esta tela.`;
     try {
       const r = await api.enviarArquivo('/agencia/sistema/atualizar', f, { 'x-confirmacao': senha.value });
+      if (r.tipo === 'robos') {
+        situacao.textContent = `Robôs atualizados para a versão ${r.versao}. Já valem no próximo expediente (em até 1 minuto).`;
+        botao.disabled = false;
+        arquivo.value = '';
+        return;
+      }
       situacao.textContent = `Versão ${r.versao} instalada. Reiniciando o portal (leva alguns segundos)…`;
       await esperarVoltar(r.versao);
     } catch (err) {
@@ -232,7 +238,7 @@ async function cartaoAtualizar(ctx) {
 
   const NOMES = { sistema_atualizado: 'Atualizado', sistema_revertido: 'Voltou versão' };
   return cartao('Atualizar o sistema',
-    h('p', { class: 'sub' }, 'Versão instalada: ', h('strong', {}, s.versao ?? 'desenvolvimento'),
+    h('p', { class: 'sub' }, 'Versão do portal: ', h('strong', {}, s.versao ?? 'desenvolvimento'), s.robos ? [' · Robôs: ', h('strong', {}, s.robos)] : null,
       '. A versão nova é testada antes de instalar e, se não subir, o portal volta sozinho para a anterior. O banco, as entregas e o .env não são mexidos.'),
     s.ultima_falha ? h('p', { class: 'aviso-faixa' }, `A versão ${s.ultima_falha.versao ?? 'nova'} não iniciou e o portal voltou sozinho para a ${s.ultima_falha.voltou_para ?? 'anterior'} (${fmt.dataHora(s.ultima_falha.em)}).${s.ultima_falha.erro ? ` Motivo: ${s.ultima_falha.erro}` : ''}`) : null,
     form,
