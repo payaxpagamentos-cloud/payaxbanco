@@ -33,6 +33,9 @@ module.exports = {
   apiKey: process.env.AGENCIA_API_KEY || null,
   // Pasta das entregas dos agentes (Sala de Operação). Vazio ou inexistente = sala sem leitura de arquivos.
   entregasDir: process.env.AGENCIA_ENTREGAS_DIR ?? path.join(__dirname, '..', '..', 'entregas'),
+  // Comando que inicia um expediente dos robôs (ex.: /root/robos/expediente.sh). Com ele, o trabalho começa assim que
+  // chega um pedido ou um pedido de ajustes, sem esperar o horário do automático. Vazio = desligado.
+  expedienteCmd: process.env.AGENCIA_EXPEDIENTE || '',
   fuso: process.env.AGENCIA_FUSO || 'America/Sao_Paulo',
   admin: {
     nome: process.env.AGENCIA_ADMIN_NOME || 'Administração',

@@ -35,10 +35,22 @@ if ! command -v claude >/dev/null && [ ! -x "$HOME/.local/bin/claude" ]; then
 fi
 
 chmod +x "$DIR/expediente.sh" "$DIR/sala.sh"
+
+# 4. O portal chama os robôs assim que chega um pedido (sem esperar o automático).
+if grep -q '^AGENCIA_EXPEDIENTE=' "$PORTAL/.env"; then
+  sed -i "s#^AGENCIA_EXPEDIENTE=.*#AGENCIA_EXPEDIENTE=$DIR/expediente.sh#" "$PORTAL/.env"
+else
+  printf '\n# Robôs: começam assim que chega um pedido\nAGENCIA_EXPEDIENTE=%s\n' "$DIR/expediente.sh" >> "$PORTAL/.env"
+fi
+command -v pm2 >/dev/null && pm2 restart agencia --update-env >/dev/null 2>&1 && echo "Portal reiniciado: os robôs começam assim que chega um pedido."
+
+# 5. Automático de 2 em 2 minutos, para ajustes e pedidos que chegam enquanto a equipe trabalha
+#    (com a fila vazia, não chama ninguém e não gasta nada). Troca o agendamento antigo, se houver.
+( crontab -l 2>/dev/null | grep -v 'robos/expediente.sh'; echo "*/2 * * * * $DIR/expediente.sh" ) | crontab -
+echo "Automático: confere a fila a cada 2 minutos."
 echo
 echo "Pronto. Falta:"
 echo "  1) Entrar na sua conta do Claude (uma vez):   cd $DIR && claude"
 echo "     (siga o link que aparecer, entre com a conta da agência e depois digite /exit)"
 echo "  2) Testar um expediente:                        $DIR/expediente.sh"
-echo "  3) Deixar automático (de 2 em 2 horas, das 8h às 20h):"
-echo "     (crontab -l 2>/dev/null; echo \"0 8-20/2 * * * $DIR/expediente.sh\") | crontab -"
+echo "  3) Pronto: os robôs começam sozinhos quando chega um pedido (e conferem a fila a cada 2 minutos)."

@@ -12,6 +12,11 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 process.env.AGENCIA_ENTREGAS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'entregas-teste-'));
+// "Robôs" de teste: um script que só anota que foi chamado.
+const robos = fs.mkdtempSync(path.join(os.tmpdir(), 'robos-teste-'));
+process.env.AGENCIA_ROBOS_CHAMADOS = path.join(robos, 'chamados.txt');
+fs.writeFileSync(path.join(robos, 'expediente.sh'), `#!/bin/sh\necho "$AGENCIA_MOTIVO" >> "${process.env.AGENCIA_ROBOS_CHAMADOS}"\n`, { mode: 0o755 });
+process.env.AGENCIA_EXPEDIENTE = path.join(robos, 'expediente.sh');
 
 const { abrir } = require('../server/db');
 const { criarApp } = require('../server/app');

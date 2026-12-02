@@ -100,6 +100,14 @@ test('pedido na sala vai para a fila do robô; o robô trabalha, avisa o andamen
   assert.match(d.atividades.map((a) => a.mensagem).join('\n'), /Rui concluiu "Relatório da semana"/);
 });
 
+test('pedido novo chama os robôs na hora', async () => {
+  await new Promise((r) => setTimeout(r, 3100)); // intervalo mínimo entre chamadas
+  const r = await t.post('/agencia/sala/tarefas', { funcionario: 'social-media', cliente_slug: 'interno', titulo: 'Posts urgentes' }, admin);
+  assert.equal(r.dados.robos_chamados, true);
+  await new Promise((ok) => setTimeout(ok, 400));
+  assert.match(fs.readFileSync(process.env.AGENCIA_ROBOS_CHAMADOS, 'utf8'), /pedido/);
+});
+
 test('pedido Interno (trabalho da própria agência) não precisa de cliente cadastrado', async () => {
   const r = await t.post('/agencia/sala/tarefas', { funcionario: 'criativos', cliente_slug: 'interno', titulo: 'Post de apresentação da Konquiste' }, admin);
   assert.equal(r.status, 201);

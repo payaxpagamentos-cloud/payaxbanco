@@ -24,6 +24,26 @@ const FUNCIONARIOS = [
   { chave: 'relatorios', nome: 'Rui', cargo: 'Relatórios', cor: '#1C7ED6', descricao: 'Puxa os números e escreve o relatório semanal com a próxima ação.' },
 ];
 
+/**
+ * Chama os robôs agora (sem esperar o automático). Roda em segundo plano e não trava o portal;
+ * o próprio expediente.sh garante um expediente por vez e sai sem gastar nada se a fila estiver vazia.
+ */
+let ultimoGatilho = 0;
+function chamarRobos(motivo) {
+  if (!config.expedienteCmd || Date.now() - ultimoGatilho < 3000) return false;
+  ultimoGatilho = Date.now();
+  try {
+    const { spawn } = require('node:child_process');
+    const filho = spawn(config.expedienteCmd, [], { detached: true, stdio: 'ignore', env: { ...process.env, AGENCIA_MOTIVO: motivo } });
+    filho.on('error', (err) => console.error('[Agência] Não consegui chamar os robôs:', err.message));
+    filho.unref();
+    return true;
+  } catch (err) {
+    console.error('[Agência] Não consegui chamar os robôs:', err.message);
+    return false;
+  }
+}
+
 const STATUS = ['fila', 'trabalhando', 'aguardando_aprovacao', 'ajustes', 'aprovada', 'concluida', 'cancelada'];
 const DO_ARQUIVO = { rascunho: 'trabalhando', 'aguardando-aprovacao': 'aguardando_aprovacao', ajustes: 'ajustes', aprovado: 'aprovada', publicado: 'concluida', 'no-ar': 'concluida', descartado: 'cancelada' };
 const PARA_ARQUIVO = { aguardando_aprovacao: 'aguardando-aprovacao', ajustes: 'ajustes', aprovada: 'aprovado', concluida: 'publicado', cancelada: 'descartado', trabalhando: 'rascunho' };
@@ -247,4 +267,4 @@ function situacao(db) {
   };
 }
 
-module.exports = { imagensDaEntrega, imagemSegura, caminhoSeguro, FUNCIONARIOS, STATUS, NOME_STATUS, criarFuncionarios, registrarAtividade, sincronizar, situacao, decidir, conteudo, lerCabecalho, gravarCabecalho, nomeDe };
+module.exports = { chamarRobos, imagensDaEntrega, imagemSegura, caminhoSeguro, FUNCIONARIOS, STATUS, NOME_STATUS, criarFuncionarios, registrarAtividade, sincronizar, situacao, decidir, conteudo, lerCabecalho, gravarCabecalho, nomeDe };

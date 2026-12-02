@@ -9,12 +9,12 @@ LOG="$DIR/expediente.log"
 
 # Um expediente por vez.
 exec 9>"$DIR/.expediente.lock"
-flock -n 9 || { echo "$(date '+%F %T') já existe um expediente rodando" >> "$LOG"; exit 0; }
+flock -n 9 || exit 0   # já tem um expediente rodando: o pedido novo entra no próximo
 
 # Sem nada na fila (pedidos, ajustes ou trabalho interrompido), não gasta nada.
 FILA="$(curl -s -m 10 "$AGENCIA_URL/api/integracao/sala/tarefas?status=fila,ajustes,trabalhando" -H "X-Api-Key: $AGENCIA_API_KEY")"
 case "$FILA" in
-  *'"tarefas":[]'*) echo "$(date '+%F %T') fila vazia" >> "$LOG"; exit 0 ;;
+  *'"tarefas":[]'*) exit 0 ;;   # fila vazia: sai sem registrar nada (o automático confere a cada 2 minutos)
   *'"tarefas"'*) ;;
   *) echo "$(date '+%F %T') portal não respondeu: $FILA" >> "$LOG"; exit 1 ;;
 esac
@@ -43,5 +43,7 @@ PEDIDO="$INSTRUCOES
 A fila da Sala de Operação, lida do portal agora (JSON):
 $FILA"
 [ -n "$FILA" ] || { echo "$(date '+%F %T') fila vazia ao montar o pedido" >> "$LOG"; exit 1; }
-claude -p "$PEDIDO" --permission-mode acceptEdits --add-dir "$AGENCIA_ENTREGAS" >> "$LOG" 2>&1
+# Modelo rápido por padrão (posts, textos, relatórios). Para usar o mais caprichado: AGENCIA_MODELO=opus em .robos.env.
+# Limite de 30 minutos por expediente, para nada ficar preso.
+timeout 30m claude -p "$PEDIDO" --model "${AGENCIA_MODELO:-sonnet}" --permission-mode acceptEdits --add-dir "$AGENCIA_ENTREGAS" >> "$LOG" 2>&1
 echo "===== $(date '+%F %T') fim (código $?) =====" >> "$LOG"

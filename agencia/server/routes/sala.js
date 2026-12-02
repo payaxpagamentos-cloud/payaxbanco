@@ -58,11 +58,14 @@ module.exports = (db) => {
     const novo = tarefa(id);
     sala.registrarAtividade(db, { funcionario, tarefa_id: id, cliente_slug: cliente, tipo: 'pedido', usuario_id: req.usuario.id,
       mensagem: `${req.usuario.nome} pediu a ${sala.nomeDe(db, funcionario)}: "${novo.titulo}"` });
-    res.status(201).json({ tarefa: novo });
+    res.status(201).json({ tarefa: novo, robos_chamados: sala.chamarRobos('pedido') });
   });
 
   r.post('/tarefas/:id/aprovar', admin, (req, res) => res.json({ tarefa: sala.decidir(db, req.usuario, Number(req.params.id), 'aprovar') }));
-  r.post('/tarefas/:id/ajustes', admin, (req, res) => res.json({ tarefa: sala.decidir(db, req.usuario, Number(req.params.id), 'ajustes', req.body?.comentario) }));
+  r.post('/tarefas/:id/ajustes', admin, (req, res) => {
+    const tarefa = sala.decidir(db, req.usuario, Number(req.params.id), 'ajustes', req.body?.comentario);
+    res.json({ tarefa, robos_chamados: sala.chamarRobos('ajustes') });
+  });
 
   /** Aprova vários itens de uma vez (cada um aparece listado na tela antes do clique). */
   r.post('/aprovar', admin, (req, res) => {

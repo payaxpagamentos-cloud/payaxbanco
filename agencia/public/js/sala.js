@@ -297,9 +297,9 @@ async function novoPedido(ctx, dados, atualizar) {
     { nome: 'prioridade', rotulo: 'Prioridade', tipo: 'select', meia: true, opcoes: { normal: 'Normal', alta: 'Urgente' } },
     { nome: 'prazo', rotulo: 'Prazo (opcional)', tipo: 'date', meia: true },
   ], async (d) => {
-    await api.post('/agencia/sala/tarefas', d);
+    const r = await api.post('/agencia/sala/tarefas', d);
     fechar();
-    toast('Pedido enviado para a fila.');
+    toast(r.robos_chamados ? 'Pedido enviado: a equipe já começou.' : 'Pedido enviado para a fila.');
     await atualizar();
   }, { cancelar: fechar, botao: 'Enviar pedido' }));
 }
