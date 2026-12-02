@@ -29,7 +29,11 @@ function criarApp(db) {
   // A importação de métricas (CSV) pode ser grande.
   r.use(express.json({ limit: '5mb' }));
   r.use('/api', criarApi(db));
-  r.use(express.static(path.join(__dirname, '..', 'public')));
+  // Telas sempre conferidas com o servidor (no-cache): depois de uma atualização, o navegador (inclusive o Safari do
+  // celular) não fica mostrando a versão antiga. Imagens e fontes podem ficar guardadas por um dia.
+  r.use(express.static(path.join(__dirname, '..', 'public'), {
+    setHeaders: (res, arquivo) => res.set('Cache-Control', /\.(html|js|css)$/.test(arquivo) ? 'no-cache' : 'public, max-age=86400'),
+  }));
   if (config.basePath) {
     app.get(config.basePath, (req, res, next) => (req.originalUrl.split('?')[0] === config.basePath ? res.redirect(`${config.basePath}/`) : next()));
     app.get('/', (_req, res) => res.redirect(`${config.basePath}/`));
