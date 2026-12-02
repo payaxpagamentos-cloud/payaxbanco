@@ -131,6 +131,7 @@ function aprovacoes(ctx, itens, funcionario, atualizar) {
           h('button', { class: 'btn btn-pequeno', onclick: () => pedirAjustes(t, atualizar) }, 'Pedir ajustes'),
           h('button', { class: 'btn btn-pequeno btn-perigo', onclick: () => reprovar(t, atualizar) }, 'Reprovar')) : null,
         h('div', { class: 'acoes-extras' },
+          h('button', { class: 'link-botao pequeno', onclick: () => preencherPendencias(t, atualizar) }, '✍️ Preencher pendências'),
           h('button', { class: 'link-botao pequeno', onclick: () => perguntarCliente(t, atualizar) }, '❓ Perguntar ao cliente'),
           h('button', { class: 'link-botao pequeno', onclick: () => continuarComSetor(ctx, t, atualizar) }, '➜ Continuar com outro setor'))))));
   }));
@@ -189,6 +190,43 @@ async function continuarComSetor(ctx, t, atualizar, depois, detalhe) {
     toast(r.robos_chamados ? `Enviado para ${SETORES_NOMES[dados.funcionario].split(' —')[0]}: já começou.` : 'Enviado para a fila do setor.');
     await atualizar();
   }, { cancelar: fechar, botao: 'Enviar para o setor' }), { largura: 640 });
+}
+
+/**
+ * Preencher pendências: um campo para cada [PREENCHER]/[CONFIRMAR] (ou pergunta) da entrega. O que for preenchido volta
+ * para o robô como ajustes e ele completa a entrega.
+ */
+async function preencherPendencias(t, atualizar, depois) {
+  let d;
+  try { d = await api.get(`/agencia/sala/tarefas/${t.id}/perguntas`); } catch (e) { return toast(e.message, 'erro'); }
+  const itens = d.sugeridas;
+  depois?.();
+  if (!itens.length) {
+    return modal('Preencher pendências', (fechar) => h('div', { class: 'pilha' },
+      h('p', {}, 'Não achei itens marcados como [PREENCHER] ou [CONFIRMAR] nesta entrega. Para mandar informações ao robô, use "Pedir ajustes".'),
+      h('div', { class: 'form-acoes' }, h('button', { class: 'btn', onclick: fechar }, 'Fechar'))));
+  }
+  modal('Preencher pendências', (fechar) => {
+    const campos = itens.map((p) => h('textarea', { rows: 2, 'aria-label': p }));
+    const erro = h('p', { class: 'form-erro', role: 'alert' });
+    const botao = h('button', { class: 'btn btn-primario', type: 'submit' }, 'Enviar para a equipe');
+    const form = h('form', { class: 'form' },
+      h('p', { class: 'sub' }, `Preencha o que souber (pode deixar em branco o resto). As respostas vão para ${SETORES_NOMES[t.funcionario]?.split(' —')[0] ?? 'a equipe'}, que completa a entrega e devolve para você aprovar.`),
+      itens.map((p, i) => h('label', { class: 'campo' }, h('span', {}, `${i + 1}. ${p}`), campos[i])),
+      erro, h('div', { class: 'form-acoes' }, h('button', { class: 'btn', type: 'button', onclick: fechar }, 'Cancelar'), botao));
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      erro.textContent = '';
+      botao.disabled = true;
+      try {
+        await api.post(`/agencia/sala/tarefas/${t.id}/preencher`, { perguntas: itens, respostas: campos.map((c) => c.value) });
+        fechar();
+        toast('Enviado: a equipe já vai completar a entrega.');
+        await atualizar();
+      } catch (err) { erro.textContent = err.message; botao.disabled = false; }
+    });
+    return form;
+  }, { largura: 640 });
 }
 
 /** Situação das perguntas enviadas ao cliente (na janela do item). */
@@ -345,8 +383,8 @@ function textoFormatado(md) {
     if (/^\s*\|.*\|\s*$/.test(l)) {
       const cel = l.trim().slice(1, -1).split('|').map((x) => x.trim());
       if (cel.every((x) => /^:?-{2,}:?$/.test(x))) continue;
-      if (!tabela) { lista = null; tabela = h('table', { class: 'tabela' }); caixa.append(h('div', { class: 'tabela-rolagem' }, tabela)); tabela.append(h('tr', {}, cel.map((x) => h('th', {}, inline(x))))); }
-      else tabela.append(h('tr', {}, cel.map((x) => h('td', {}, inline(x)))));
+      if (!tabela) { lista = null; tabela = h('table', { class: 'tabela' }); tabela.cabecalho = cel; caixa.append(h('div', { class: 'tabela-rolagem' }, tabela)); tabela.append(h('tr', {}, cel.map((x) => h('th', {}, inline(x))))); }
+      else tabela.append(h('tr', {}, cel.map((x, i) => h('td', { 'data-rotulo': tabela.cabecalho[i] ?? '' }, inline(x)))));
       continue;
     }
     if ((m = l.match(/^\s*(?:[-*]|\d+[.)])\s+(.*)$/))) {
@@ -374,6 +412,7 @@ async function verTarefa(ctx, id, atualizar) {
     t.descricao ? h('p', {}, t.descricao) : null,
     situacaoPerguntas(d.questionario),
     h('div', { class: 'linha-botoes' },
+      h('button', { class: 'btn btn-pequeno btn-primario', onclick: () => preencherPendencias(t, atualizar, fechar) }, '✍️ Preencher pendências'),
       h('button', { class: 'btn btn-pequeno', onclick: () => perguntarCliente(t, atualizar, fechar) }, '❓ Perguntar ao cliente'),
       h('button', { class: 'btn btn-pequeno', onclick: () => continuarComSetor(ctx, t, atualizar, fechar, d) }, '➜ Continuar com outro setor')),
     t.comentario ? h('p', { class: 'aviso-faixa' }, `Ajustes pedidos: ${t.comentario}`) : null,

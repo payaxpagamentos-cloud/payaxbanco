@@ -72,6 +72,15 @@ module.exports = (db) => {
     res.status(201).json(questionarios.criar(db, req.usuario, Number(req.params.id), req.body?.perguntas));
   });
 
+  /** Preencher as pendências direto no portal: { perguntas: [...], respostas: [...] }. */
+  r.post('/tarefas/:id/preencher', (req, res) => {
+    const perguntas = Array.isArray(req.body?.perguntas) ? req.body.perguntas : [];
+    const respostas = Array.isArray(req.body?.respostas) ? req.body.respostas : [];
+    const usados = perguntas.map((p, i) => [String(p ?? '').trim(), String(respostas[i] ?? '').trim()]).filter(([p, r]) => p && r);
+    if (!usados.length) throw new ErroNegocio('Preencha pelo menos um item.', 422);
+    res.json(questionarios.preencherInterno(db, req.usuario, Number(req.params.id), usados.map(([p]) => p), usados.map(([, r]) => r)));
+  });
+
   r.post('/tarefas/:id/reprovar', admin, (req, res) => res.json({ tarefa: sala.decidir(db, req.usuario, Number(req.params.id), 'reprovar', req.body?.comentario) }));
   r.post('/tarefas/:id/aprovar', admin, (req, res) => res.json({ tarefa: sala.decidir(db, req.usuario, Number(req.params.id), 'aprovar') }));
   r.post('/tarefas/:id/ajustes', admin, (req, res) => {

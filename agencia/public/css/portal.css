@@ -346,3 +346,11 @@ details summary { cursor: pointer; font-weight: 700; color: var(--text-2); }
 }
 .form-ok { color: var(--ok); margin: 0; font-size: .88rem; font-weight: 600; }
 .form-ok:empty { display: none; }
+
+/* Tabela dentro do texto da entrega, no celular: rótulo da coluna à esquerda, texto alinhado à esquerda */
+@media (max-width: 860px) {
+  .texto-entrega .tabela td { display: grid; grid-template-columns: 88px 1fr; gap: 8px; text-align: left; }
+  .texto-entrega .tabela td::before { text-transform: none; }
+  .texto-entrega .tabela td[data-rotulo=""], .texto-entrega .tabela td[data-rotulo="#"] { display: none; }
+  .texto-entrega .tabela thead { display: none; }
+}

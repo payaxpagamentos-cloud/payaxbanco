@@ -66,14 +66,15 @@ function porToken(db, token) {
  * O cliente respondeu: as respostas vão para o robô que fez a entrega. Se a entrega está esperando aprovação, ela volta para
  * "ajustes" com as respostas (o robô refaz no mesmo arquivo); se não, vira um pedido novo na fila do mesmo robô.
  */
-function responder(db, token, nome, respostas) {
+function responder(db, token, nome, respostas, { interno = false } = {}) {
   const q = porToken(db, token);
   if (q.status === 'respondido') throw new ErroNegocio('Estas perguntas já foram respondidas. Obrigado!', 409);
   const perguntas = JSON.parse(q.perguntas);
   const r = (Array.isArray(respostas) ? respostas : []).slice(0, perguntas.length).map((x) => String(x ?? '').trim().slice(0, 2000));
   if (!r.some(Boolean)) throw new ErroNegocio('Responda pelo menos uma pergunta.', 422);
   const quem = String(nome ?? '').trim().slice(0, 120) || 'Cliente';
-  const texto = `Respostas do cliente (${quem}): ${perguntas.map((p, i) => `${i + 1}. ${p} → ${r[i] || '(sem resposta)'}`).join(' | ')}`.slice(0, 4000);
+  const rotulo = interno ? `Respostas do cliente (preenchidas por ${quem}, da agência)` : `Respostas do cliente (${quem})`;
+  const texto = `${rotulo}: ${perguntas.map((p, i) => `${i + 1}. ${p} → ${r[i] || '(sem resposta)'}`).join(' | ')}`.slice(0, 4000);
   const t = db.prepare('SELECT * FROM tarefas WHERE id = ?').get(q.tarefa_id);
   transacao(db, () => {
     db.prepare("UPDATE questionarios SET status = 'respondido', respostas = ?, respondente = ?, respondido_em = ? WHERE id = ?").run(JSON.stringify(r), quem, agora(), q.id);
@@ -86,10 +87,16 @@ function responder(db, token, nome, respostas) {
         VALUES (?, ?, ?, ?, 'fila', 'alta', 'sala', ?, ?)`).run(t.funcionario, t.cliente_slug, `Continuar "${t.titulo}" com as respostas do cliente`.slice(0, 200), texto, agora(), agora());
     }
     sala.registrarAtividade(db, { funcionario: t?.funcionario ?? null, tarefa_id: t?.id ?? null, cliente_slug: t?.cliente_slug ?? null, tipo: 'ajustes',
-      mensagem: `${quem} respondeu as perguntas de "${q.titulo}" — ${sala.nomeDe(db, t?.funcionario)} vai continuar` });
+      mensagem: `${quem} ${interno ? 'preencheu as pendências' : 'respondeu as perguntas'} de "${q.titulo}" — ${sala.nomeDe(db, t?.funcionario)} vai continuar` });
   });
   sala.chamarRobos('respostas');
   return { ok: true };
 }
 
-module.exports = { sugerirPerguntas, criar, doTarefa, porToken, responder };
+/** A própria dona (ou a equipe) preenche as pendências da entrega, sem link: mesmo caminho das respostas do cliente. */
+function preencherInterno(db, usuario, tarefaId, perguntas, respostas) {
+  const { token } = criar(db, usuario, tarefaId, perguntas);
+  return responder(db, token, usuario.nome, respostas, { interno: true });
+}
+
+module.exports = { sugerirPerguntas, criar, doTarefa, porToken, responder, preencherInterno };
