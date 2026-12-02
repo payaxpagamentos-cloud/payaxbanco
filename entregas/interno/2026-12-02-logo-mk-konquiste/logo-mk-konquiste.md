@@ -11,7 +11,7 @@ agente: criativos
 
 Pedido: "Criar um novo logo para a Konquiste — MK Konquiste com as mesmas cores."
 Cores da marca: amarelo #F5C400 e preto #141414. Fonte: Manrope (licença livre, OFL).
-Feito em vetor (SVG), sem custo de IA: dá para ampliar sem perder qualidade (fachada, camiseta, cartão).
+Feito em vetor (SVG): dá para ampliar sem perder qualidade (fachada, camiseta, cartão).
 
 Prancha com as 3 opções: `prancha.png` (nesta pasta). Arquivos de cada opção em `arquivos/`.
 
@@ -25,7 +25,7 @@ A mais forte e legível de longe (perfil do Instagram, adesivo, fachada). Arquiv
 
 ## Opção 3 — Moderno
 Quadrado arredondado preto com "MK" amarelo e um traço; "MK Konquiste" e a frase "MARKETING QUE CONQUISTA".
-Cara de aplicativo/tecnologia, combina com a agência operada por robôs. Arquivos: `opcao-3-moderno.*`, ícone `icone-3-moderno`.
+Cara de aplicativo/tecnologia, moderna e direta. Arquivos: `opcao-3-moderno.*`, ícone `icone-3-moderno`.
 
 ## O que a dona decide
 1. Qual opção (ou mistura: ex. ícone da 2 com o nome da 1).

@@ -45,9 +45,9 @@ export async function telaSala(ctx) {
     const esperando = dados.tarefas.filter((t) => t.status === 'aguardando_aprovacao');
     raiz.replaceChildren(...[
       h('div', { class: 'cabecalho-tela' },
-        h('div', {}, h('h1', {}, 'Sala de Operação'), h('p', { class: 'sub' }, h('span', { class: 'ao-vivo' }, 'ao vivo'), ' Os funcionários-robôs da agência e o que cada um está fazendo.')),
+        h('div', {}, h('h1', {}, 'Sala de Operação'), h('p', { class: 'sub' }, h('span', { class: 'ao-vivo' }, 'ao vivo'), ' A equipe da agência e o que cada um está fazendo.')),
         h('button', { class: 'btn btn-primario', onclick: () => novoPedido(ctx, dados, atualizar) }, 'Novo pedido')),
-      !dados.entregas_lidas ? h('p', { class: 'aviso-faixa' }, 'A pasta de entregas não foi encontrada neste servidor (AGENCIA_ENTREGAS_DIR): a sala mostra só os pedidos e o andamento enviado pelos robôs.') : null,
+      !dados.entregas_lidas ? h('p', { class: 'aviso-faixa' }, 'A pasta de entregas não foi encontrada neste servidor (AGENCIA_ENTREGAS_DIR): a sala mostra só os pedidos e o andamento enviado pela equipe.') : null,
       h('div', { class: 'mesas' }, dados.funcionarios.map((f) => mesa(f))),
       h('div', { class: 'sala-grade' },
         h('div', { class: 'pilha' },
@@ -199,7 +199,7 @@ async function novoPedido(ctx, dados, atualizar) {
   ], async (d) => {
     await api.post('/agencia/sala/tarefas', d);
     fechar();
-    toast('Pedido na fila. O funcionário pega no próximo /expediente.');
+    toast('Pedido enviado para a fila.');
     await atualizar();
   }, { cancelar: fechar, botao: 'Enviar pedido' }));
 }

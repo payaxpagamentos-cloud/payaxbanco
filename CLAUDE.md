@@ -89,6 +89,9 @@ A sala mostra quem está trabalhando, a fila, o que espera aprovação, o quadro
   no próprio arquivo e uma linha em `aprovacoes.md`. Aprovar o conteúdo **não publica**: publicar, subir anúncio ou gastar verba
   continua pedindo a confirmação da dona na hora da execução.
 - Os robôs nunca se aprovam (a API recusa).
+- **Sem nomes de ferramentas no que a equipe e os clientes veem:** nas entregas e no portal não aparecem nomes de
+  fornecedores (Claude, ChatGPT, Whisper, AdWhispr, Supermetrics etc.) nem "IA"/"robô". Fala-se em "equipe", "Caio",
+  "Sol"... e em "prompt da imagem". Os nomes técnicos ficam só nos arquivos de configuração.
 - Pedidos com cliente **Interno** são trabalho da própria agência: usar `clientes/interno/base-da-marca.md` e salvar em `entregas/interno/`.
 
 ## Comandos
@@ -106,7 +109,7 @@ A sala mostra quem está trabalhando, a fila, o que espera aprovação, o quadro
 - **Marketing** (`marketing:*`): `brand-review` para revisar tudo contra a base da marca; `content-creation`/`draft-content` para posts; `campaign-plan` para planos de campanha; `performance-report` para relatórios; `competitive-brief` para concorrentes.
 - **AdWhispr** (`mcp__adwhispr__*`, skills `adwhispr-ads:*`): pesquisa de anúncios de concorrentes e ângulos vencedores, pesquisa de palavras-chave, leitura e gestão das contas de anúncio (Meta, Google, TikTok). As ferramentas `launch_*`, `update_budget`, `resume_campaign`, `pause_campaign` e `update_campaign_locations` **só depois de aprovação**.
 - **Supermetrics** (`mcp__Supermetrics_Marketing_Analytics__*`): dados de desempenho de anúncios e Instagram para relatórios e revisões; auditorias de conta. `manage_campaign`, `manage_social_media` e criação de públicos **só depois de aprovação**.
-- **Imagens** (logos, artes de posts, carrosséis): a dona gera **no ChatGPT**. O `criativos` (Caio) entrega em cada post/arte um bloco **"Prompt para o ChatGPT"** pronto para colar (cena, estilo, cores da marca, formato, texto exato da arte) e o salva junto da entrega. A dona gera, escolhe e coloca a imagem na pasta da entrega. Nunca pedir ao ChatGPT para inventar o produto do afiliado: usar a foto real e pedir só cenário/fundo/arte.
+- **Imagens** (logos, artes de posts, carrosséis): a dona gera **no ChatGPT** (nome que não aparece nas entregas). O `criativos` (Caio) entrega em cada post/arte um bloco **"Prompt da imagem"** pronto para colar (cena, estilo, cores da marca, formato, texto exato da arte) e o salva junto da entrega. A dona gera, escolhe e coloca a imagem na pasta da entrega. Nunca pedir ao ChatGPT para inventar o produto do afiliado: usar a foto real e pedir só cenário/fundo/arte.
 - **Ferramentas grátis** (`ferramentas/`): `legendar.py` (Whisper) para legenda e transcrição em português, sem custo. Instalação em `ferramentas/README.md`.
 - Se um conector pedir login, avisar a dona e seguir com o que for possível.
 
