@@ -34,7 +34,7 @@ if ! command -v claude >/dev/null && [ ! -x "$HOME/.local/bin/claude" ]; then
   curl -fsSL https://claude.ai/install.sh | bash
 fi
 
-chmod +x "$DIR/expediente.sh"
+chmod +x "$DIR/expediente.sh" "$DIR/sala.sh"
 echo
 echo "Pronto. Falta:"
 echo "  1) Entrar na sua conta do Claude (uma vez):   cd $DIR && claude"

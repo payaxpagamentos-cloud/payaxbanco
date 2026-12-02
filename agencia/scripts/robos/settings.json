@@ -1,6 +1,10 @@
 {
   "permissions": {
     "allow": [
+      "Bash(bash sala.sh:*)",
+      "Bash(~/robos/sala.sh:*)",
+      "Bash(/root/robos/sala.sh:*)",
+      "Bash(./sala.sh:*)",
       "Bash(sed:*)",
       "Bash(touch:*)",
       "Bash(mv:*)",

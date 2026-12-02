@@ -21,9 +21,10 @@ fs.cpSync(path.join(raiz, 'ferramentas'), path.join(pasta, 'ferramentas'), { rec
 // Vai em "entregas-novas" (não em "entregas", que no servidor é o atalho para a pasta do portal): assim o unzip nunca
 // sobrescreve uma entrega que já está lá (por exemplo, uma que a dona já aprovou na sala).
 fs.cpSync(path.join(raiz, 'entregas'), path.join(pasta, 'entregas-novas'), { recursive: true });
-for (const f of ['instalar.sh', 'expediente.sh', 'LEIA-ME-ROBOS.txt']) fs.copyFileSync(path.join(__dirname, 'robos', f), path.join(pasta, f));
+for (const f of ['instalar.sh', 'expediente.sh', 'sala.sh', 'LEIA-ME-ROBOS.txt']) fs.copyFileSync(path.join(__dirname, 'robos', f), path.join(pasta, f));
 fs.chmodSync(path.join(pasta, 'instalar.sh'), 0o755);
 fs.chmodSync(path.join(pasta, 'expediente.sh'), 0o755);
+fs.chmodSync(path.join(pasta, 'sala.sh'), 0o755);
 
 const zip = path.join(saida, 'robos-konquiste.zip');
 fs.rmSync(zip, { force: true });

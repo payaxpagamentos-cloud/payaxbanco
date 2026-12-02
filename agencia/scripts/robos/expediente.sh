@@ -19,8 +19,7 @@ case "$FILA" in
   *) echo "$(date '+%F %T') portal não respondeu: $FILA" >> "$LOG"; exit 1 ;;
 esac
 
-curl -s -m 10 -X POST "$AGENCIA_URL/api/integracao/sala/sinal" -H "X-Api-Key: $AGENCIA_API_KEY" -H "Content-Type: application/json" \
-  -d '{"funcionario":"gerente","mensagem":"Abrindo o expediente e distribuindo a fila"}' >/dev/null
+"$DIR/sala.sh" sinal gerente "Abrindo o expediente e distribuindo a fila" >/dev/null
 
 echo "===== $(date '+%F %T') expediente =====" >> "$LOG"
 # A fila já vai no pedido: o robô não precisa ler arquivos de configuração (a chave fica só no ambiente).
@@ -28,8 +27,12 @@ PEDIDO="Rode o expediente seguindo .claude/commands/expediente.md, para todos os
 A fila da Sala de Operação já foi lida do portal agora (JSON):
 $FILA
 
-Para avisar a sala, use curl com as variáveis que JÁ estão no ambiente, sem ler nem imprimir a chave, por exemplo:
-curl -s -X PATCH \"\$AGENCIA_URL/api/integracao/sala/tarefas/<id>\" -H \"X-Api-Key: \$AGENCIA_API_KEY\" -H \"Content-Type: application/json\" -d '{\"status\":\"trabalhando\",\"progresso\":10}'
+Para avisar a sala use SOMENTE o comando ./sala.sh (ele já tem o endereço e a chave; não use curl com a chave):
+  ./sala.sh tarefa <id> trabalhando 10 "começando"      (ao pegar um pedido)
+  ./sala.sh tarefa <id> trabalhando 60 "o que está fazendo"
+  ./sala.sh tarefa <id> concluida                       (quando a entrega estiver salva em entregas/)
+  ./sala.sh sinal <funcionario> "mensagem curta"
+Se a entrega de um pedido já existir em entregas/, não refaça: só marque o pedido como concluida.
 Salve as entregas em entregas/<cliente>/<AAAA-MM-DD>-<tipo>/ (cliente interno = entregas/interno/), com o cabeçalho do CLAUDE.md e status aguardando-aprovacao.
 Quando a entrega estiver salva, marque o pedido como concluida. Nada de publicar, enviar ou gastar."
 claude -p "$PEDIDO" --permission-mode acceptEdits --add-dir "$AGENCIA_ENTREGAS" >> "$LOG" 2>&1
