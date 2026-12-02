@@ -314,6 +314,10 @@ if [ ! -f "$RC-$ROUNDCUBE_VERSAO/index.php" ]; then
   rm -rf "$RC-$ROUNDCUBE_VERSAO/installer" "$TMP"
   chown -R root:root "$RC-$ROUNDCUBE_VERSAO"; chmod -R a+rX,go-w "$RC-$ROUNDCUBE_VERSAO"
 fi
+# Visual da LK TECH no webmail (logo, cores e fundo da tela de login)
+rm -rf "$RC-$ROUNDCUBE_VERSAO/plugins/lktech_visual"
+cp -r "$APP/implantacao/webmail/lktech_visual" "$RC-$ROUNDCUBE_VERSAO/plugins/lktech_visual"
+chown -R root:root "$RC-$ROUNDCUBE_VERSAO/plugins/lktech_visual"; chmod -R a+rX,go-w "$RC-$ROUNDCUBE_VERSAO/plugins/lktech_visual"
 install -d -o www-data -g www-data -m 750 "$RC_DADOS" "$RC_DADOS/temp" "$RC_DADOS/logs"
 touch "$RC_DADOS/logs/errors.log"; chown www-data:www-data "$RC_DADOS/logs/errors.log"
 DES_KEY="$(sed -n "s/^\$config\['des_key'\] = '\(.*\)';/\1/p" "$RC/config/config.inc.php" 2>/dev/null || true)"
@@ -332,7 +336,8 @@ cat > "$RC-$ROUNDCUBE_VERSAO/config/config.inc.php" <<EOF
 \$config['des_key'] = '$DES_KEY';
 \$config['language'] = 'pt_BR';
 \$config['skin'] = 'elastic';
-\$config['plugins'] = ['archive', 'zipdownload'];
+\$config['plugins'] = ['archive', 'zipdownload', 'lktech_visual'];
+\$config['skin_logo'] = ['elastic:login' => 'plugins/lktech_visual/logo.svg', 'elastic:*' => 'plugins/lktech_visual/logo-escuro.svg'];
 \$config['temp_dir'] = '$RC_DADOS/temp/';
 \$config['log_dir'] = '$RC_DADOS/logs/';
 \$config['enable_installer'] = false;
