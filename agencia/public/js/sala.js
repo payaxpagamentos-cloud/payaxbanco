@@ -186,13 +186,13 @@ async function verTarefa(ctx, id, atualizar) {
 async function novoPedido(ctx, dados, atualizar) {
   let clientes = [];
   try { clientes = (await api.get('/agencia/clientes')).clientes.filter((c) => c.ativo); } catch { /* sem lista */ }
-  modal('Novo pedido para um funcionário', (fechar) => formulario([
-    { nome: 'funcionario', rotulo: 'Para quem', tipo: 'select', opcoes: Object.fromEntries(dados.funcionarios.map((f) => [f.chave, `${f.nome} — ${f.cargo}`])), valor: 'gerente' },
-    { nome: 'cliente_slug', rotulo: 'Cliente', tipo: 'select', opcoes: { '': 'Nenhum / agência', ...Object.fromEntries(clientes.map((c) => [c.slug, c.nome])) }, valor: clientes[0]?.slug ?? '' },
+  modal('Novo pedido', (fechar) => formulario([
+    { nome: 'funcionario', rotulo: 'Para quem', tipo: 'select', meia: true, opcoes: Object.fromEntries(dados.funcionarios.map((f) => [f.chave, `${f.nome} — ${f.cargo}`])), valor: 'gerente' },
+    { nome: 'cliente_slug', rotulo: 'Cliente', tipo: 'select', meia: true, opcoes: { '': 'Nenhum / agência', ...Object.fromEntries(clientes.map((c) => [c.slug, c.nome])) }, valor: clientes[0]?.slug ?? '' },
     { nome: 'titulo', rotulo: 'Pedido', obrigatorio: true, placeholder: 'Ex.: Relatório da semana passada' },
-    { nome: 'descricao', rotulo: 'Detalhes (opcional)', tipo: 'textarea', linhas: 4, placeholder: 'O que precisa, referências, o que evitar' },
-    { nome: 'prioridade', rotulo: 'Prioridade', tipo: 'select', opcoes: { normal: 'Normal', alta: 'Urgente' } },
-    { nome: 'prazo', rotulo: 'Prazo (opcional)', tipo: 'date' },
+    { nome: 'descricao', rotulo: 'Detalhes (opcional)', tipo: 'textarea', linhas: 2, placeholder: 'O que precisa, referências, o que evitar' },
+    { nome: 'prioridade', rotulo: 'Prioridade', tipo: 'select', meia: true, opcoes: { normal: 'Normal', alta: 'Urgente' } },
+    { nome: 'prazo', rotulo: 'Prazo (opcional)', tipo: 'date', meia: true },
   ], async (d) => {
     await api.post('/agencia/sala/tarefas', d);
     fechar();

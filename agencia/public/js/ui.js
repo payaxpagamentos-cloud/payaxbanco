@@ -85,7 +85,7 @@ export function formulario(campos, enviar, { botao = 'Salvar', cancelar } = {}) 
     } else {
       campo = h('input', { id, name: c.nome, type: c.tipo ?? 'text', value: c.valor ?? '', placeholder: c.placeholder, inputmode: c.inputmode, autocomplete: c.autocomplete ?? 'off', required: c.obrigatorio, step: c.step, min: c.min });
     }
-    form.append(h('label', { class: 'campo', for: id }, h('span', {}, c.rotulo), campo, c.ajuda ? h('small', {}, c.ajuda) : null));
+    form.append(h('label', { class: c.meia ? 'campo meia' : 'campo', for: id }, h('span', {}, c.rotulo), campo, c.ajuda ? h('small', {}, c.ajuda) : null));
   }
   const btn = h('button', { class: 'btn btn-primario', type: 'submit' }, botao);
   form.append(erro, h('div', { class: 'form-acoes' }, cancelar ? h('button', { class: 'btn', type: 'button', onclick: cancelar }, 'Cancelar') : null, btn));
