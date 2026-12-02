@@ -282,6 +282,9 @@ details summary { cursor: pointer; font-weight: 700; color: var(--text-2); }
 .grupo-aprovacao { padding: 8px 10px; gap: 4px; }
 .itens-aprovacao li { padding: 4px 0; }
 .sala-grade { gap: 10px; grid-template-columns: minmax(0, 1fr) 280px; }
+@media (max-width: 1100px) { .sala-grade { grid-template-columns: 1fr; } }
+.sala-grade > *, .sala .pilha { min-width: 0; }
+.principal, .conteudo { min-width: 0; max-width: 100%; }
 
 /* Imagens da entrega */
 .galeria { display: flex; flex-wrap: wrap; gap: 6px; grid-column: 1 / -1; }
@@ -327,3 +330,19 @@ details summary { cursor: pointer; font-weight: 700; color: var(--text-2); }
 .modal.modal-grande { width: min(1180px, 96vw); }
 .modal.modal-grande .texto-entrega { max-height: 68vh; font-size: .92rem; }
 @media (max-width: 860px) { .modal-fundo { padding: 2vh 6px; } .modal.modal-grande { width: 100%; } }
+
+/* Celular: itens de aprovação em coluna (título, informações, botões, ações) e mesas em duas colunas */
+@media (max-width: 700px) {
+  .itens-aprovacao li { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+  .itens-aprovacao li > .linha-botoes { order: 3; }
+  .itens-aprovacao li > .galeria { order: 2; }
+  .itens-aprovacao li > .acoes-extras { order: 4; }
+  .itens-aprovacao li > .linha-botoes .btn { flex: 1; }
+  .grupo-aprovacao > .linha-entre { flex-direction: column; align-items: stretch; gap: 6px; }
+  .mesas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mesa-numeros { flex-wrap: wrap; gap: 2px 8px; }
+  .quadro { grid-template-columns: repeat(4, 72vw); }
+  .sala .cabecalho-tela { flex-direction: column; align-items: stretch; }
+}
+.form-ok { color: var(--ok); margin: 0; font-size: .88rem; font-weight: 600; }
+.form-ok:empty { display: none; }

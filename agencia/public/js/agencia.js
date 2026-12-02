@@ -210,18 +210,22 @@ async function cartaoAtualizar(ctx) {
     if (!f) { situacao.textContent = 'Escolha o arquivo .zip da atualização.'; return; }
     if (!senha.value) { situacao.textContent = 'Digite a sua senha para confirmar.'; return; }
     botao.disabled = true;
+    situacao.className = 'form-ok';
     situacao.textContent = `Enviando ${f.name} (${Math.round(f.size / 1024)} KB) e testando a versão nova… não feche esta tela.`;
     try {
       const r = await api.enviarArquivo('/agencia/sistema/atualizar', f, { 'x-confirmacao': senha.value });
       if (r.tipo === 'robos') {
+        situacao.className = 'form-ok';
         situacao.textContent = `Robôs atualizados para a versão ${r.versao}. Já valem no próximo expediente (em até 1 minuto).`;
         botao.disabled = false;
         arquivo.value = '';
         return;
       }
+      situacao.className = 'form-ok';
       situacao.textContent = `Versão ${r.versao} instalada. Reiniciando o portal (leva alguns segundos)…`;
       await esperarVoltar(r.versao);
     } catch (err) {
+      situacao.className = 'form-erro';
       situacao.textContent = err.message;
       botao.disabled = false;
     }
