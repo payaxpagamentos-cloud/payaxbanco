@@ -100,6 +100,13 @@ test('pedido na sala vai para a fila do robô; o robô trabalha, avisa o andamen
   assert.match(d.atividades.map((a) => a.mensagem).join('\n'), /Rui concluiu "Relatório da semana"/);
 });
 
+test('pedido Interno (trabalho da própria agência) não precisa de cliente cadastrado', async () => {
+  const r = await t.post('/agencia/sala/tarefas', { funcionario: 'criativos', cliente_slug: 'interno', titulo: 'Post de apresentação da Konquiste' }, admin);
+  assert.equal(r.status, 201);
+  assert.equal(r.dados.tarefa.cliente_slug, 'interno');
+  assert.equal((await t.post('/agencia/sala/tarefas', { funcionario: 'criativos', cliente_slug: 'nao-existe', titulo: 'X' }, admin)).status, 404);
+});
+
 test('sinal de vida deixa o robô trabalhando; API exige a chave', async () => {
   assert.equal((await t.post('/integracao/sala/sinal', { funcionario: 'criativos' })).status, 401);
   assert.equal((await t.req('POST', '/integracao/sala/sinal', { funcionario: 'ninguem' }, null, KEY)).status, 404);

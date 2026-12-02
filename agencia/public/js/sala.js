@@ -7,6 +7,9 @@ const ESTADOS = { trabalhando: ['Trabalhando', 'ok'], esperando: ['Esperando voc
 const COLUNAS = [['fila', 'Fila'], ['trabalhando', 'Trabalhando'], ['ajustes', 'Em ajustes'], ['feito', 'Aprovado / feito (7 dias)']];
 const TIPOS_ATIV = { entrega: '📦', aprovacao: '✅', ajustes: '✏️', pedido: '📝', inicio: '▶️', status: '🔄', progresso: '⏳', sinal: '💬' };
 
+/** "interno" = trabalho da própria agência (Konquiste); os demais aparecem como @perfil. */
+const nomeCliente = (slug) => (!slug ? null : slug === 'interno' ? 'Interno' : `@${slug}`);
+
 const NS = 'http://www.w3.org/2000/svg';
 function robo(cor, ativo) {
   const s = (tag, a) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); return e; };
@@ -75,7 +78,7 @@ export async function telaSala(ctx) {
     return h('button', { class: 'tarefa', style: `--cor:${f?.cor ?? '#8592A6'}`, onclick: () => verTarefa(ctx, t.id, atualizar) },
       h('span', { class: 'tarefa-quem' }, f ? `${f.nome} · ${f.cargo}` : 'Sem responsável', t.prioridade === 'alta' ? selo('Urgente', 'erro') : null),
       h('strong', {}, t.titulo),
-      h('small', { class: 'sub' }, [t.cliente_slug ? `@${t.cliente_slug}` : null, t.prazo ? `prazo ${fmt.data(t.prazo)}` : null, t.status === 'trabalhando' ? `${t.progresso}%` : null].filter(Boolean).join(' · ')),
+      h('small', { class: 'sub' }, [nomeCliente(t.cliente_slug), t.prazo ? `prazo ${fmt.data(t.prazo)}` : null, t.status === 'trabalhando' ? `${t.progresso}%` : null].filter(Boolean).join(' · ')),
       t.status === 'ajustes' && t.comentario ? h('small', { class: 'nota-ajuste' }, `✏️ ${t.comentario}`) : null);
   };
 
@@ -87,7 +90,7 @@ export async function telaSala(ctx) {
 
   const mural = () => h('ol', { class: 'mural' }, dados.atividades.length ? dados.atividades.map((a) => h('li', { style: `--cor:${a.cor ?? '#8592A6'}` },
     h('span', { class: 'mural-icone' }, TIPOS_ATIV[a.tipo] ?? '•'),
-    h('div', {}, h('span', {}, a.mensagem), h('small', { class: 'sub' }, `${ha(a.criado_em, dados.agora)}${a.cliente_slug ? ` · @${a.cliente_slug}` : ''}`)))) : h('li', { class: 'vazio' }, 'Nenhuma atividade ainda.'));
+    h('div', {}, h('span', {}, a.mensagem), h('small', { class: 'sub' }, `${ha(a.criado_em, dados.agora)}${a.cliente_slug ? ` · ${nomeCliente(a.cliente_slug)}` : ''}`)))) : h('li', { class: 'vazio' }, 'Nenhuma atividade ainda.'));
 
   const atualizar = async () => {
     try { dados = await api.get('/agencia/sala'); desenhar(); } catch { /* tenta de novo no próximo ciclo */ }
@@ -118,7 +121,7 @@ function aprovacoes(ctx, itens, funcionario, atualizar) {
     return h('div', { class: 'grupo-aprovacao' },
       h('div', { class: 'linha-entre' },
         h('div', {}, h('strong', {}, lista[0].grupo ? nomeGrupo(lista[0].grupo) : lista[0].titulo),
-          h('small', { class: 'sub' }, `${f ? `${f.nome} (${f.cargo})` : 'Sem responsável'}${lista[0].cliente_slug ? ` · @${lista[0].cliente_slug}` : ''} · ${lista.length} item(ns)`)),
+          h('small', { class: 'sub' }, `${f ? `${f.nome} (${f.cargo})` : 'Sem responsável'}${lista[0].cliente_slug ? ` · ${nomeCliente(lista[0].cliente_slug)}` : ''} · ${lista.length} item(ns)`)),
         ctx.admin && lista.length > 1 ? h('button', { class: 'btn btn-pequeno', onclick: () => aprovarVarios(lista, atualizar) }, `Aprovar os ${lista.length}`) : null),
       h('ul', { class: 'itens-aprovacao' }, lista.map((t) => h('li', {},
         h('button', { class: 'link-botao', onclick: () => verTarefa(ctx, t.id, atualizar) }, t.titulo),
@@ -171,7 +174,7 @@ async function verTarefa(ctx, id, atualizar) {
   const NOMES = { fila: 'Na fila', trabalhando: 'Trabalhando', aguardando_aprovacao: 'Aguardando aprovação', ajustes: 'Em ajustes', aprovada: 'Aprovada', concluida: 'Concluída', cancelada: 'Cancelada' };
   modal(t.titulo, (fechar) => h('div', { class: 'pilha' },
     h('div', { class: 'linha-botoes' }, selo(NOMES[t.status], { aguardando_aprovacao: 'aviso', aprovada: 'ok', concluida: 'ok', ajustes: 'info', cancelada: 'neutro' }[t.status] ?? 'neutro'),
-      t.cliente_slug ? h('span', { class: 'sub' }, `@${t.cliente_slug}`) : null, t.arquivo ? h('code', { class: 'detalhe' }, `entregas/${t.arquivo}`) : null),
+      t.cliente_slug ? h('span', { class: 'sub' }, nomeCliente(t.cliente_slug)) : null, t.arquivo ? h('code', { class: 'detalhe' }, `entregas/${t.arquivo}`) : null),
     t.descricao ? h('p', {}, t.descricao) : null,
     t.comentario ? h('p', { class: 'aviso-faixa' }, `Ajustes pedidos: ${t.comentario}`) : null,
     d.conteudo ? h('pre', { class: 'conteudo-entrega' }, d.conteudo.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\s*/, '')) : null,
@@ -188,7 +191,7 @@ async function novoPedido(ctx, dados, atualizar) {
   try { clientes = (await api.get('/agencia/clientes')).clientes.filter((c) => c.ativo); } catch { /* sem lista */ }
   modal('Novo pedido', (fechar) => formulario([
     { nome: 'funcionario', rotulo: 'Para quem', tipo: 'select', meia: true, opcoes: Object.fromEntries(dados.funcionarios.map((f) => [f.chave, `${f.nome} — ${f.cargo}`])), valor: 'gerente' },
-    { nome: 'cliente_slug', rotulo: 'Cliente', tipo: 'select', meia: true, opcoes: { '': 'Nenhum / agência', ...Object.fromEntries(clientes.map((c) => [c.slug, c.nome])) }, valor: clientes[0]?.slug ?? '' },
+    { nome: 'cliente_slug', rotulo: 'Cliente', tipo: 'select', meia: true, opcoes: { interno: 'Interno (Konquiste)', ...Object.fromEntries(clientes.map((c) => [c.slug, c.nome])) }, valor: 'interno' },
     { nome: 'titulo', rotulo: 'Pedido', obrigatorio: true, placeholder: 'Ex.: Relatório da semana passada' },
     { nome: 'descricao', rotulo: 'Detalhes (opcional)', tipo: 'textarea', linhas: 2, placeholder: 'O que precisa, referências, o que evitar' },
     { nome: 'prioridade', rotulo: 'Prioridade', tipo: 'select', meia: true, opcoes: { normal: 'Normal', alta: 'Urgente' } },

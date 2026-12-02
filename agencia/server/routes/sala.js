@@ -38,7 +38,8 @@ module.exports = (db) => {
     const b = req.body ?? {};
     const funcionario = v.opcao(b.funcionario, 'o funcionário', db.prepare('SELECT chave FROM funcionarios').all().map((f) => f.chave));
     const cliente = b.cliente_slug ? v.slug(b.cliente_slug) : null;
-    if (cliente && !db.prepare('SELECT 1 FROM clientes WHERE slug = ?').get(cliente) && !(config.entregasDir && fs.existsSync(path.join(config.entregasDir, cliente)))) {
+    // "interno" = trabalho da própria agência (não precisa estar cadastrado em Clientes).
+    if (cliente && cliente !== 'interno' && !db.prepare('SELECT 1 FROM clientes WHERE slug = ?').get(cliente) && !(config.entregasDir && fs.existsSync(path.join(config.entregasDir, cliente)))) {
       throw new ErroNegocio('Cliente não encontrado.', 404);
     }
     const t = agora();

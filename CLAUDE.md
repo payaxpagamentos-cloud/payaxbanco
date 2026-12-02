@@ -89,6 +89,7 @@ A sala mostra quem está trabalhando, a fila, o que espera aprovação, o quadro
   no próprio arquivo e uma linha em `aprovacoes.md`. Aprovar o conteúdo **não publica**: publicar, subir anúncio ou gastar verba
   continua pedindo a confirmação da dona na hora da execução.
 - Os robôs nunca se aprovam (a API recusa).
+- Pedidos com cliente **Interno** são trabalho da própria agência: usar `clientes/interno/base-da-marca.md` e salvar em `entregas/interno/`.
 
 ## Comandos
 
@@ -149,4 +150,5 @@ agente: <quem fez>
 
 | Cliente | Perfil | Segmento | Base da marca |
 |---|---|---|---|
+| **Interno** (a própria Konquiste) | `interno` | Marketing e trabalho interno da agência | `clientes/interno/base-da-marca.md` |
 | Casa Organização e Lazer | @casaorganizacaolazer | Afiliada Mercado Livre — casa, organização e lazer | `clientes/casaorganizacaolazer/base-da-marca.md` |
