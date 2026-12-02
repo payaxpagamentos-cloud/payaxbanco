@@ -1,11 +1,16 @@
 'use strict';
 
-const { Router } = require('express');
+const fs = require('node:fs');
+const path = require('node:path');
+const express = require('express');
+const { Router } = express;
+const config = require('../config');
+const atualizador = require('../lib/atualizador');
 const { agora, lerConfig } = require('../db');
 const { permitir } = require('../auth');
 const { ErroNegocio, naoEncontrado } = require('../lib/erros');
 const { registrar } = require('../lib/auditoria');
-const { hashSenha } = require('../lib/senha');
+const { hashSenha, verificarSenha } = require('../lib/senha');
 const { resumo } = require('../lib/painel');
 const v = require('../lib/validacao');
 
@@ -121,6 +126,51 @@ module.exports = (db) => {
     }
     registrar(db, req, 'configuracoes_alteradas', Object.keys(b).filter((k) => CONFIGS.includes(k)));
     res.json({ configuracoes: lerConfig(db) });
+  });
+
+  // ---------- Atualizar o sistema pelo portal (também pelo celular) — só a administração ----------
+  // Confere a senha de quem está atualizando (cabeçalho x-confirmacao, ou no corpo quando é JSON).
+  const conferirSenha = (req) => {
+    const senha = String(req.get('x-confirmacao') ?? (Buffer.isBuffer(req.body) ? '' : req.body?.senha) ?? '');
+    const u = db.prepare('SELECT senha_hash FROM usuarios WHERE id = ?').get(req.usuario.id);
+    // 403 (e não 401): senha de confirmação errada não pode derrubar a sessão.
+    if (!u || !verificarSenha(senha, u.senha_hash)) throw new ErroNegocio('Senha incorreta. Confirme a sua senha para continuar.', 403);
+  };
+  // Cópia do banco antes de atualizar (a versão nova pode mudar tabelas): fica uma só, em data/atualizacoes/banco-antes.db.
+  const copiarBancoAntes = () => {
+    try {
+      const arq = config.dbFile;
+      if (!arq || arq === ':memory:' || fs.statSync(arq).size > 1024 ** 3) return;
+      const destino = path.join(path.dirname(arq), 'atualizacoes', 'banco-antes.db');
+      fs.mkdirSync(path.dirname(destino), { recursive: true });
+      fs.rmSync(destino, { force: true });
+      db.exec(`VACUUM INTO '${destino.replace(/'/g, "''")}'`);
+    } catch (err) {
+      console.warn('[Agência] Não consegui copiar o banco antes da atualização:', err.message);
+    }
+  };
+  // O PM2 (ou o Docker) sobe o portal de novo, já com o código novo.
+  const reiniciarEmBreve = () => { if (process.env.NODE_ENV !== 'test') setTimeout(() => process.exit(0), 1200); };
+  const historicoSistema = () => db.prepare(`SELECT a.acao, a.detalhes, a.criado_em, u.nome AS usuario
+    FROM auditoria a LEFT JOIN usuarios u ON u.id = a.usuario_id
+    WHERE a.acao IN ('sistema_atualizado', 'sistema_revertido') ORDER BY a.id DESC LIMIT 10`).all()
+    .map((h) => ({ acao: h.acao, usuario: h.usuario, criado_em: h.criado_em, detalhes: h.detalhes ? JSON.parse(h.detalhes) : {} }));
+
+  r.get('/sistema', admin, (_req, res) => res.json({ ...atualizador.estado(), historico: historicoSistema() }));
+  r.post('/sistema/atualizar', admin, express.raw({ type: () => true, limit: '60mb' }), (req, res) => {
+    conferirSenha(req);
+    copiarBancoAntes();
+    const out = atualizador.aplicar(req.body);
+    registrar(db, req, 'sistema_atualizado', { de: out.anterior, para: out.versao });
+    res.json({ ok: true, versao: out.versao, anterior: out.anterior });
+    reiniciarEmBreve();
+  });
+  r.post('/sistema/reverter', admin, (req, res) => {
+    conferirSenha(req);
+    const out = atualizador.reverter();
+    registrar(db, req, 'sistema_revertido', { de: out.de, para: out.versao });
+    res.json({ ok: true, versao: out.versao });
+    reiniciarEmBreve();
   });
 
   r.get('/auditoria', admin, (_req, res) => {

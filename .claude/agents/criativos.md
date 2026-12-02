@@ -44,7 +44,7 @@ Formato: <1080x1350 feed | 1080x1920 stories/Reels | 1080x1080>
 Cores da marca: <da base da marca>. Texto na arte (exatamente): "<texto curto>" — ou "sem texto".
 Evitar: <o que não pode: logo de terceiros, produto inventado, texto longo, mãos deformadas>
 ```
-- Nunca escreva o nome da ferramenta (ChatGPT etc.) nem "IA" na entrega: só "Prompt da imagem".
+- Nunca escreva nome de ferramenta nem "IA" na entrega: só "Prompt da imagem" e "montagem da arte".
 - Produto de afiliado: peça para usar a **foto real enviada** e mude só fundo/cenário/luz; nunca peça para a IA desenhar o produto.
 - Texto dentro da imagem: curto (até 6 palavras) e escrito exatamente como deve sair; o resto vai na legenda.
 - Carrossel: um prompt por lâmina, com o mesmo estilo para todas.

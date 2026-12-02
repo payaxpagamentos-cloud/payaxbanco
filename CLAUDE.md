@@ -109,12 +109,12 @@ A sala mostra quem está trabalhando, a fila, o que espera aprovação, o quadro
 - **Marketing** (`marketing:*`): `brand-review` para revisar tudo contra a base da marca; `content-creation`/`draft-content` para posts; `campaign-plan` para planos de campanha; `performance-report` para relatórios; `competitive-brief` para concorrentes.
 - **AdWhispr** (`mcp__adwhispr__*`, skills `adwhispr-ads:*`): pesquisa de anúncios de concorrentes e ângulos vencedores, pesquisa de palavras-chave, leitura e gestão das contas de anúncio (Meta, Google, TikTok). As ferramentas `launch_*`, `update_budget`, `resume_campaign`, `pause_campaign` e `update_campaign_locations` **só depois de aprovação**.
 - **Supermetrics** (`mcp__Supermetrics_Marketing_Analytics__*`): dados de desempenho de anúncios e Instagram para relatórios e revisões; auditorias de conta. `manage_campaign`, `manage_social_media` e criação de públicos **só depois de aprovação**.
-- **Imagens — divisão do trabalho:**
-  - **Claude (na conversa):** logos e marcas em vetor, artes com texto (capa de Reels, lâminas de carrossel, stories,
-    ofertas), modelos no padrão da marca e a montagem final (texto, logo, cores, formato) sobre a imagem de fundo.
-  - **ChatGPT (a dona gera):** foto realista, cenário, pessoas, ilustração e edição de foto real (fundo, luz).
-    O `criativos` (Caio) entrega o bloco **"Prompt da imagem"** pronto para colar; o nome da ferramenta não aparece nas entregas.
-  - Produto de afiliado: sempre a foto real; a IA só faz cenário/fundo, nunca o produto.
+- **Imagens — divisão do trabalho** (nas entregas escreva só "montagem da arte" e "prompt da imagem", sem nomes de ferramentas):
+  - **Montagem da arte, na conversa com a dona:** logos e marcas em vetor, artes com texto (capa de Reels, lâminas de
+    carrossel, stories, ofertas), modelos no padrão da marca e a montagem final (texto, logo, cores, formato) sobre a imagem de fundo.
+  - **Ferramenta de imagem da dona:** foto realista, cenário, pessoas, ilustração e edição de foto real (fundo, luz).
+    O `criativos` (Caio) entrega o bloco **"Prompt da imagem"** pronto para colar.
+  - Produto de afiliado: sempre a foto real; a ferramenta só faz cenário/fundo, nunca o produto.
 - **Ferramentas grátis** (`ferramentas/`): `legendar.py` (Whisper) para legenda e transcrição em português, sem custo. Instalação em `ferramentas/README.md`.
 - Se um conector pedir login, avisar a dona e seguir com o que for possível.
 

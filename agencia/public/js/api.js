@@ -51,6 +51,20 @@ export const api = {
   post: (c, b = {}) => chamar('POST', c, b),
   put: (c, b = {}) => chamar('PUT', c, b),
   patch: (c, b = {}) => chamar('PATCH', c, b),
+  /** Envia um arquivo (o .zip da atualização) como corpo da requisição, com a sessão atual. */
+  async enviarArquivo(c, arquivo, cabecalhos = {}) {
+    const s = sessao.get();
+    let resp;
+    try {
+      resp = await fetch(`${BASE}/api${c}`, { method: 'POST', headers: { 'Content-Type': 'application/zip', ...(s?.token ? { Authorization: `Bearer ${s.token}` } : {}), ...cabecalhos }, body: arquivo });
+    } catch {
+      throw new ErroApi('Sem conexão com o servidor. Verifique a internet.', 0);
+    }
+    let dados = {};
+    try { dados = await resp.json(); } catch { /* sem corpo */ }
+    if (!resp.ok) throw new ErroApi(dados.erro || `Erro ${resp.status}.`, resp.status);
+    return dados;
+  },
   /** Busca uma imagem com a sessão atual e devolve um endereço blob: para usar no <img>. */
   async blob(c) {
     const resp = await chamar('GET', c, undefined, { bruto: true });

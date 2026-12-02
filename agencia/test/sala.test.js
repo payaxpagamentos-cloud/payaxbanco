@@ -155,3 +155,14 @@ test('arquivo fora da pasta de entregas é recusado', () => {
   assert.throws(() => caminhoSeguro('../../CLAUDE.md'));
   assert.throws(() => caminhoSeguro('cliente/x.txt'));
 });
+
+test('atualizar o sistema: só a administração e com a senha', async () => {
+  const zip = Buffer.alloc(600, 1);
+  const enviar = (tk, senha) => fetch(`${t.base}/agencia/sistema/atualizar`, { method: 'POST', headers: { Authorization: `Bearer ${tk}`, 'Content-Type': 'application/zip', 'x-confirmacao': senha }, body: zip });
+  assert.equal((await enviar(equipe, 'equipe123')).status, 403);
+  assert.equal((await enviar(admin, 'senha-errada')).status, 403);
+  const r = await enviar(admin, 'admin123');
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).erro, /não é um .zip/);
+  assert.equal((await t.get('/agencia/sistema', admin)).status, 200);
+});

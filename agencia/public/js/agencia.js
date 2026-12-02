@@ -174,7 +174,71 @@ export async function telaConfig(ctx) {
       await api.put('/agencia/configuracoes', { ...d, recarga_minima_centavos: Math.round(reais * 100) });
       toast('Configurações salvas.');
       ctx.recarregar();
-    })));
+    })),
+    await cartaoAtualizar(ctx));
+}
+
+/** Atualizar o sistema pelo portal: escolhe o .zip (no celular, de Downloads ou do WhatsApp), confirma a senha e pronto. */
+async function cartaoAtualizar(ctx) {
+  const s = await api.get('/agencia/sistema');
+  const situacao = h('p', { class: 'form-erro', role: 'status' });
+  const arquivo = h('input', { type: 'file', name: 'pacote', accept: '.zip,application/zip,application/x-zip-compressed' });
+  const senha = h('input', { type: 'password', name: 'senha', autocomplete: 'current-password', placeholder: 'Sua senha' });
+  const botao = h('button', { class: 'btn btn-primario', type: 'submit' }, 'Enviar e atualizar');
+
+  /** Espera o portal voltar já na versão nova e recarrega a página. */
+  const esperarVoltar = async (nova) => {
+    for (let i = 0; i < 45; i += 1) {
+      await new Promise((r) => setTimeout(r, 2000));
+      try {
+        const p = await api.get('/publico');
+        if (!nova || p.versao === nova) { situacao.textContent = `Pronto! Versão ${p.versao} no ar. Recarregando…`; setTimeout(() => location.reload(), 1200); return; }
+      } catch { /* ainda reiniciando */ }
+    }
+    situacao.textContent = 'O portal está demorando para voltar. Aguarde um pouco e recarregue a página. Se a versão nova não subir, ele volta sozinho para a anterior.';
+  };
+
+  const form = h('form', { class: 'form' },
+    h('label', { class: 'campo' }, h('span', {}, 'Arquivo de atualização (.zip)'), arquivo,
+      h('small', {}, 'O arquivo "atualizacao-agencia-....zip". No celular: toque e escolha em Downloads, Arquivos ou no WhatsApp.')),
+    h('label', { class: 'campo' }, h('span', {}, 'Confirme com a sua senha'), senha),
+    situacao,
+    h('div', { class: 'form-acoes' }, botao));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = arquivo.files?.[0];
+    if (!f) { situacao.textContent = 'Escolha o arquivo .zip da atualização.'; return; }
+    if (!senha.value) { situacao.textContent = 'Digite a sua senha para confirmar.'; return; }
+    botao.disabled = true;
+    situacao.textContent = `Enviando ${f.name} (${Math.round(f.size / 1024)} KB) e testando a versão nova… não feche esta tela.`;
+    try {
+      const r = await api.enviarArquivo('/agencia/sistema/atualizar', f, { 'x-confirmacao': senha.value });
+      situacao.textContent = `Versão ${r.versao} instalada. Reiniciando o portal (leva alguns segundos)…`;
+      await esperarVoltar(r.versao);
+    } catch (err) {
+      situacao.textContent = err.message;
+      botao.disabled = false;
+    }
+  });
+
+  const voltar = () => modal('Voltar para a versão anterior', (fechar) => formulario([
+    { nome: 'senha', rotulo: 'Confirme com a sua senha', tipo: 'password', autocomplete: 'current-password', obrigatorio: true },
+  ], async (d) => {
+    const r = await api.post('/agencia/sistema/reverter', d);
+    fechar();
+    situacao.textContent = `Voltando para a versão ${r.versao ?? 'anterior'}. Reiniciando…`;
+    await esperarVoltar(r.versao);
+  }, { cancelar: fechar, botao: 'Voltar versão' }));
+
+  const NOMES = { sistema_atualizado: 'Atualizado', sistema_revertido: 'Voltou versão' };
+  return cartao('Atualizar o sistema',
+    h('p', { class: 'sub' }, 'Versão instalada: ', h('strong', {}, s.versao ?? 'desenvolvimento'),
+      '. A versão nova é testada antes de instalar e, se não subir, o portal volta sozinho para a anterior. O banco, as entregas e o .env não são mexidos.'),
+    s.ultima_falha ? h('p', { class: 'aviso-faixa' }, `A versão ${s.ultima_falha.versao ?? 'nova'} não iniciou e o portal voltou sozinho para a ${s.ultima_falha.voltou_para ?? 'anterior'} (${fmt.dataHora(s.ultima_falha.em)}).${s.ultima_falha.erro ? ` Motivo: ${s.ultima_falha.erro}` : ''}`) : null,
+    form,
+    s.backups ? h('div', { class: 'linha-botoes' }, h('button', { class: 'btn btn-pequeno', type: 'button', onclick: voltar }, 'Voltar para a versão anterior')) : null,
+    s.historico?.length ? h('details', {}, h('summary', {}, 'Histórico de atualizações'), h('ul', { class: 'lista-simples' },
+      s.historico.map((x) => h('li', {}, `${fmt.dataHora(x.criado_em)} — ${NOMES[x.acao] ?? x.acao}: ${x.detalhes.de ?? '?'} → ${x.detalhes.para ?? '?'}${x.usuario ? ` (${x.usuario})` : ''}`)))) : null);
 }
 
 export async function telaAuditoria() {
