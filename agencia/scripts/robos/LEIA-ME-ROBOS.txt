@@ -1,0 +1,38 @@
+KONQUISTE SOLUÇÕES — OS FUNCIONÁRIOS-ROBÔS NO SERVIDOR
+=====================================================
+
+Gil (gerente), Tati (tráfego), Caio (criativos), Sol (social media) e Rui (relatórios) passam a trabalhar
+neste servidor: pegam os pedidos da Sala de Operação, fazem o trabalho e entregam em "Esperando você".
+
+Requisito: o portal já instalado em ~/agencia (pacote agencia.zip) e rodando.
+
+1) ENVIAR E INSTALAR (no seu computador):
+      scp robos-konquiste.zip root@189.24.16.219:~/
+      ssh root@189.24.16.219
+   no servidor:
+      cd ~ && unzip -o robos-konquiste.zip && cd robos && bash instalar.sh
+
+2) ENTRAR NA CONTA DO CLAUDE (uma vez só):
+      cd ~/robos && claude
+   Aparece um link: abra no navegador do seu computador, entre com a conta da agência, copie o código e cole no
+   terminal. Depois digite /exit.
+   O trabalho dos robôs usa a cota do seu plano do Claude.
+
+3) TESTAR: faça um pedido na Sala de Operação e rode:
+      ~/robos/expediente.sh
+   Acompanhe na sala (o cartão anda: Fila → Trabalhando → Esperando você) ou no registro:
+      tail -f ~/robos/expediente.log
+
+4) DEIXAR AUTOMÁTICO (de 2 em 2 horas, das 8h às 20h):
+      (crontab -l 2>/dev/null; echo "0 8-20/2 * * * $HOME/robos/expediente.sh") | crontab -
+   Com a fila vazia o expediente nem chama o Claude (não gasta nada).
+   Para parar o automático:   crontab -e   e apague a linha do expediente.sh
+
+SEGURANÇA
+   - Trabalhando sozinhos, os robôs NÃO conseguem publicar, lançar campanha, mexer em orçamento ou criar públicos
+     (bloqueado em ~/robos/.claude/settings.json). Isso continua sendo decisão sua, numa conversa com o Claude.
+   - A chave da API fica em ~/robos/.robos.env (só o administrador do servidor lê).
+
+ATUALIZAR AS INSTRUÇÕES DOS ROBÔS
+   Envie o robos-konquiste.zip novo e rode de novo:  cd ~ && unzip -o robos-konquiste.zip && cd robos && bash instalar.sh
+   (as entregas ficam na pasta do portal e não são apagadas).
