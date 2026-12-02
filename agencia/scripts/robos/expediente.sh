@@ -23,5 +23,14 @@ curl -s -m 10 -X POST "$AGENCIA_URL/api/integracao/sala/sinal" -H "X-Api-Key: $A
   -d '{"funcionario":"gerente","mensagem":"Abrindo o expediente e distribuindo a fila"}' >/dev/null
 
 echo "===== $(date '+%F %T') expediente =====" >> "$LOG"
-claude -p "/expediente" --permission-mode acceptEdits --add-dir "$AGENCIA_ENTREGAS" >> "$LOG" 2>&1
+# A fila já vai no pedido: o robô não precisa ler arquivos de configuração (a chave fica só no ambiente).
+PEDIDO="Rode o expediente seguindo .claude/commands/expediente.md, para todos os clientes.
+A fila da Sala de Operação já foi lida do portal agora (JSON):
+$FILA
+
+Para avisar a sala, use curl com as variáveis que JÁ estão no ambiente, sem ler nem imprimir a chave, por exemplo:
+curl -s -X PATCH \"\$AGENCIA_URL/api/integracao/sala/tarefas/<id>\" -H \"X-Api-Key: \$AGENCIA_API_KEY\" -H \"Content-Type: application/json\" -d '{\"status\":\"trabalhando\",\"progresso\":10}'
+Salve as entregas em entregas/<cliente>/<AAAA-MM-DD>-<tipo>/ (cliente interno = entregas/interno/), com o cabeçalho do CLAUDE.md e status aguardando-aprovacao.
+Quando a entrega estiver salva, marque o pedido como concluida. Nada de publicar, enviar ou gastar."
+claude -p "$PEDIDO" --permission-mode acceptEdits --add-dir "$AGENCIA_ENTREGAS" >> "$LOG" 2>&1
 echo "===== $(date '+%F %T') fim (código $?) =====" >> "$LOG"

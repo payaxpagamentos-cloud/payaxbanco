@@ -9,8 +9,13 @@ PORTAL="${PORTAL:-$HOME/agencia}"
 mkdir -p "$PORTAL/entregas"
 
 # 1. As entregas dos robôs vão direto para a pasta que a Sala de Operação lê.
-if [ -d "$DIR/entregas" ] && [ ! -L "$DIR/entregas" ]; then cp -rn "$DIR/entregas/." "$PORTAL/entregas/" && rm -rf "$DIR/entregas"; fi
-ln -sfn "$PORTAL/entregas" "$DIR/entregas"
+#    Se já existe uma pasta comum (cópia), junta o que for novo na pasta do portal e troca por um atalho.
+if [ -d "$DIR/entregas" ] && [ ! -L "$DIR/entregas" ]; then
+  cp -rn "$DIR/entregas/." "$PORTAL/entregas/" || true   # -n: não sobrescreve o que já está no portal
+  rm -rf "$DIR/entregas"
+fi
+ln -sfnT "$PORTAL/entregas" "$DIR/entregas"
+[ -L "$DIR/entregas" ] || { echo "Falhou ao ligar $DIR/entregas à pasta do portal"; exit 1; }
 
 # 2. Endereço do portal e a chave da API (lida do .env do portal; fica só neste servidor).
 PORTA="$(grep -E '^PORT=' "$PORTAL/.env" | cut -d= -f2)"; PORTA="${PORTA:-3500}"

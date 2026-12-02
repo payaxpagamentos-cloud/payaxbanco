@@ -1,6 +1,17 @@
 {
   "permissions": {
     "allow": [
+      "Bash(sed:*)",
+      "Bash(touch:*)",
+      "Bash(mv:*)",
+      "Bash(cp:*)",
+      "Bash(find:*)",
+      "Bash(wc:*)",
+      "Bash(tail:*)",
+      "Bash(head:*)",
+      "Bash(test:*)",
+      "Bash(cd:*)",
+      "Bash(echo:*)",
       "Bash(curl:*)",
       "Bash(ls:*)",
       "Bash(cat:*)",
@@ -39,7 +50,11 @@
       "mcp__Supermetrics_Marketing_Analytics__manage_activation_query",
       "mcp__Supermetrics_Marketing_Analytics__activation_query_run",
       "Bash(rm -rf:*)",
-      "Bash(sudo:*)"
+      "Bash(sudo:*)",
+      "Read(./.robos.env)",
+      "Bash(printenv:*)",
+      "Bash(env:*)",
+      "Bash(cat .robos.env:*)"
     ]
   }
 }
