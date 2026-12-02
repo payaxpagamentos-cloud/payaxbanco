@@ -4,7 +4,7 @@ import { h, fmt, cartao, selo, modal, formulario, toast } from './ui.js';
 /** Sala de Operação: os funcionários-robôs trabalhando, o que espera a dona e o mural do dia. Atualiza sozinha. */
 
 const ESTADOS = { trabalhando: ['Trabalhando', 'ok'], esperando: ['Esperando você', 'aviso'], com_fila: ['Com tarefas', 'info'], livre: ['Livre', 'neutro'] };
-const COLUNAS = [['fila', 'Fila'], ['trabalhando', 'Trabalhando'], ['ajustes', 'Em ajustes'], ['feito', 'Aprovado / feito (7 dias)']];
+const COLUNAS = [['fila', 'Fila'], ['trabalhando', 'Trabalhando'], ['ajustes', 'Em ajustes'], ['feito', 'Feito (7 dias)']];
 const TIPOS_ATIV = { entrega: '📦', aprovacao: '✅', ajustes: '✏️', pedido: '📝', inicio: '▶️', status: '🔄', progresso: '⏳', sinal: '💬' };
 
 /** "interno" = trabalho da própria agência (Konquiste); os demais aparecem como @perfil. */
@@ -61,16 +61,15 @@ export async function telaSala(ctx) {
     const t = f.tarefa_atual;
     return h('article', { class: `mesa estado-${f.estado}`, style: `--cor:${f.cor}` },
       h('div', { class: 'mesa-topo' }, robo(f.cor, f.estado === 'trabalhando'),
-        h('div', {}, h('strong', {}, f.nome), h('small', { class: 'sub' }, f.cargo), selo(rotulo, tipo))),
+        h('div', {}, h('div', { class: 'mesa-nome' }, h('strong', {}, f.nome), selo(rotulo, tipo)), h('small', { class: 'sub' }, f.cargo))),
       h('div', { class: 'mesa-agora' },
         t ? [h('span', {}, t.titulo), h('div', { class: 'barra-saldo' }, h('i', { style: `width:${t.progresso}%;background:${f.cor}` }))]
           : h('span', { class: 'sub' }, f.mensagem || f.descricao)),
-      h('div', { class: 'mesa-numeros' },
+      h('div', { class: 'mesa-numeros', title: `Último sinal: ${ha(f.ultimo_sinal, dados.agora)}` },
         h('span', { title: 'Na fila' }, h('b', {}, f.fila), ' fila'),
-        h('span', { title: 'Esperando sua aprovação' }, h('b', {}, f.aguardando), ' p/ aprovar'),
+        h('span', { title: 'Esperando sua aprovação' }, h('b', {}, f.aguardando), ' aprovar'),
         h('span', { title: 'Ajustes pedidos' }, h('b', {}, f.ajustes), ' ajustes'),
-        h('span', { title: 'Aprovadas ou feitas nos últimos 7 dias' }, h('b', {}, f.feitas_7d), ' feitas')),
-      h('small', { class: 'sub' }, `Último sinal: ${ha(f.ultimo_sinal, dados.agora)}`));
+        h('span', { title: 'Aprovadas ou feitas nos últimos 7 dias' }, h('b', {}, f.feitas_7d), ' feitas')));
   };
 
   const cartaoTarefa = (t) => {

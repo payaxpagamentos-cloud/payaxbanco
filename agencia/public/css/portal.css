@@ -250,3 +250,35 @@ details summary { cursor: pointer; font-weight: 700; color: var(--text-2); }
 @media (max-width: 1100px) { .sala-grade { grid-template-columns: 1fr; } .mural { max-height: 420px; } }
 @media (max-width: 860px) { .quadro { grid-template-columns: repeat(4, 78vw); } }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Sala de Operação — versão compacta */
+.sala.pilha { gap: 10px; }
+.sala .cabecalho-tela h1 { font-size: 1.15rem; }
+.sala .cabecalho-tela .sub { font-size: .82rem; }
+.sala .cartao { padding: 10px 12px; }
+.sala .cartao-titulo { margin-bottom: 6px; font-size: .9rem; }
+.mesas { gap: 8px; }
+.mesa { padding: 8px 10px; gap: 5px; border-top-width: 3px; }
+.mesa-topo { gap: 8px; }
+.mesa-topo > div { gap: 1px; min-width: 0; }
+.mesa-nome { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mesa-nome .selo { font-size: .68rem; padding: 1px 7px; }
+.mesa-topo small.sub { font-size: .74rem; }
+.robo { width: 32px; height: 32px; }
+.mesa-agora { min-height: 0; font-size: .78rem; gap: 4px; }
+.mesa-agora .sub { -webkit-line-clamp: 1; }
+.mesa-numeros { display: flex; justify-content: space-between; gap: 6px; font-size: .72rem; }
+.mesa-numeros b { font-size: .82rem; }
+.sala .vazio { padding: 4px 2px; font-size: .85rem; }
+.quadro { gap: 8px; grid-template-columns: repeat(4, minmax(130px, 1fr)); }
+.coluna { padding: 7px; gap: 6px; min-height: 70px; }
+.coluna h4 { font-size: .72rem; }
+.tarefa { padding: 6px 8px; gap: 1px; }
+.tarefa strong { font-size: .82rem; }
+.tarefa-quem { font-size: .68rem; }
+.tarefa small.sub { font-size: .72rem; }
+.mural li { padding: 5px 0; font-size: .8rem; }
+.mural-icone { width: 22px; height: 22px; font-size: .72rem; }
+.grupo-aprovacao { padding: 8px 10px; gap: 4px; }
+.itens-aprovacao li { padding: 4px 0; }
+.sala-grade { gap: 10px; grid-template-columns: minmax(0, 1fr) 280px; }
