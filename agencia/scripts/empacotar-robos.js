@@ -18,7 +18,9 @@ fs.copyFileSync(path.join(__dirname, 'robos', 'settings.json'), path.join(pasta,
 fs.cpSync(path.join(raiz, 'clientes'), path.join(pasta, 'clientes'), { recursive: true });
 fs.cpSync(path.join(raiz, 'ferramentas'), path.join(pasta, 'ferramentas'), { recursive: true });
 // Entregas que ainda não estão no servidor: o instalador copia sem sobrescrever as que já existem.
-fs.cpSync(path.join(raiz, 'entregas'), path.join(pasta, 'entregas'), { recursive: true });
+// Vai em "entregas-novas" (não em "entregas", que no servidor é o atalho para a pasta do portal): assim o unzip nunca
+// sobrescreve uma entrega que já está lá (por exemplo, uma que a dona já aprovou na sala).
+fs.cpSync(path.join(raiz, 'entregas'), path.join(pasta, 'entregas-novas'), { recursive: true });
 for (const f of ['instalar.sh', 'expediente.sh', 'LEIA-ME-ROBOS.txt']) fs.copyFileSync(path.join(__dirname, 'robos', f), path.join(pasta, f));
 fs.chmodSync(path.join(pasta, 'instalar.sh'), 0o755);
 fs.chmodSync(path.join(pasta, 'expediente.sh'), 0o755);

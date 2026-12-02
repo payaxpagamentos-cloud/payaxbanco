@@ -15,6 +15,8 @@ if [ -d "$DIR/entregas" ] && [ ! -L "$DIR/entregas" ]; then
   rm -rf "$DIR/entregas"
 fi
 ln -sfnT "$PORTAL/entregas" "$DIR/entregas"
+# Entregas que vieram no pacote: só entram as que ainda não existem no portal (nunca sobrescreve).
+if [ -d "$DIR/entregas-novas" ]; then cp -rn "$DIR/entregas-novas/." "$PORTAL/entregas/" || true; rm -rf "$DIR/entregas-novas"; fi
 [ -L "$DIR/entregas" ] || { echo "Falhou ao ligar $DIR/entregas à pasta do portal"; exit 1; }
 
 # 2. Endereço do portal e a chave da API (lida do .env do portal; fica só neste servidor).
