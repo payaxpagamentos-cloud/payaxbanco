@@ -337,7 +337,7 @@ cat > "$RC-$ROUNDCUBE_VERSAO/config/config.inc.php" <<EOF
 \$config['language'] = 'pt_BR';
 \$config['skin'] = 'elastic';
 \$config['plugins'] = ['archive', 'zipdownload', 'lktech_visual'];
-\$config['skin_logo'] = ['elastic:login' => 'plugins/lktech_visual/logo.svg', 'elastic:*' => 'plugins/lktech_visual/logo-escuro.svg'];
+\$config['skin_logo'] = ['elastic:login' => 'plugins/lktech_visual/logo.svg', 'elastic:*' => 'plugins/lktech_visual/icone.svg'];
 \$config['temp_dir'] = '$RC_DADOS/temp/';
 \$config['log_dir'] = '$RC_DADOS/logs/';
 \$config['enable_installer'] = false;

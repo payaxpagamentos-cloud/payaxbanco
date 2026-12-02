@@ -32,3 +32,14 @@ body.task-login .noscriptwarning,body.task-login #messagestack{position:relative
   body.task-login #login-footer{margin-top:10px}
 }
 body.task-login #logo,body.task-login #login-form{top:auto!important}
+
+/* Menu lateral do webmail: símbolo LK em branco e laranja, centralizado */
+#layout-menu .popover-header{background-color:#0a192c!important}
+#layout-menu .popover-header img,#layout-menu #logo{max-width:58px!important;max-height:40px!important;width:auto;height:auto;padding:0!important;margin:0 auto;display:block;filter:drop-shadow(0 2px 6px #0006)}
+#layout-menu{background-color:#0a192c!important}
+#layout-menu .menu a.selected,#layout-menu .menu a:hover{color:#ffb340!important;background-color:#ffffff10!important}
+#layout-menu .menu a{color:#d6e1f0!important}
+#layout-menu .popover-header{display:flex!important;align-items:center;justify-content:center;height:64px!important;padding:0 6px!important}
+#layout-menu .popover-header img,#layout-menu #logo{max-width:60px!important;max-height:38px!important;margin:0!important}
+#layout-menu .special-buttons{background-color:#081424!important;border-top:1px solid #ffffff14}
+#layout-menu .menu a.selected{box-shadow:inset 3px 0 0 #ff9300}
