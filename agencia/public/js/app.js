@@ -6,7 +6,6 @@ import { telaSala, SETORES } from './sala.js';
 
 const app = document.getElementById('app');
 let nomeAgencia = 'Konquiste Soluções';
-let salaAberta = false; // submenu da Sala de Operação aberto pelo clique
 
 window.addEventListener('agencia:sair', () => telaLogin('Sua sessão expirou. Entre novamente.'));
 window.addEventListener('hashchange', () => desenhar());
@@ -73,27 +72,17 @@ async function desenhar() {
     if (r.tipo === 'cliente') clienteAberto = MENU_CLIENTE.map(([k, t]) => [`${r.rota}${k}`, t, (r.partes[0] ?? 'painel') === k]);
   }
   const link = ([href, t, ativo, cor]) => h('a', { href, class: [ativo ? 'ativo' : null, cor ? 'submenu' : null].filter(Boolean).join(' ') || null, style: cor ? `--cor:${cor}` : null, 'aria-current': ativo ? 'page' : null }, t);
-  // Sala de Operação como menu que abre e fecha: Visão geral + um item por setor.
-  // Fica fechada; abre ao clicar (e já aberta quando se está numa página da sala).
-  const naSala = r.tipo === 'agencia' && r.partes[0] === 'sala';
-  const itensMenu = itens.map((it) => {
-    if (u.perfil === 'cliente' || it[0] !== '#/sala') return link(it);
-    const aberta = naSala || salaAberta;
-    const sub = h('div', { class: 'submenu-lista', hidden: !aberta },
-      link(['#/sala', 'Todos os setores', naSala && !r.partes[1], '#F5C400']),
-      SETORES.map(([k, nome, cor]) => link([`#/sala/${k}`, nome, naSala && r.partes[1] === k, cor])));
-    const botao = h('button', { type: 'button', class: `menu-grupo${naSala ? ' ativo' : ''}`, 'aria-expanded': String(aberta),
-      onclick: () => {
-        const abrir = sub.hidden;
-        sub.hidden = !abrir;
-        salaAberta = abrir;
-        botao.setAttribute('aria-expanded', String(abrir));
-      } }, h('span', {}, 'Sala de Operação'), h('span', { class: 'seta', 'aria-hidden': 'true' }, '›'));
-    return [botao, sub];
-  });
+  // Submenu da Sala de Operação: um item por setor, logo abaixo da Sala.
+  if (u.perfil !== 'cliente') {
+    const i = itens.findIndex(([k]) => k === '#/sala');
+    if (i >= 0) {
+      itens[i][2] = r.tipo === 'agencia' && r.partes[0] === 'sala' && !r.partes[1];
+      itens.splice(i + 1, 0, ...SETORES.map(([k, nome, cor]) => [`#/sala/${k}`, nome, r.tipo === 'agencia' && r.partes[0] === 'sala' && r.partes[1] === k, cor]));
+    }
+  }
   const menu = h('nav', { class: 'lateral', 'aria-label': 'Menu' },
     h('div', { class: 'marca' }, h('img', { src: 'img/logo-escuro.png', alt: nomeAgencia, width: 520, height: 212 })),
-    h('div', { class: 'menu' }, itensMenu),
+    h('div', { class: 'menu' }, itens.map(link)),
     clienteAberto ? h('div', { class: 'menu menu-cliente' }, h('span', { class: 'menu-titulo', id: 'menu-cliente-nome' }, 'Cliente'), clienteAberto.map(link)) : null,
     h('div', { class: 'menu-rodape' },
       h('span', { class: 'quem' }, u.nome, h('small', {}, u.perfil === 'cliente' ? u.cliente_nome : u.perfil === 'admin' ? 'Administração' : 'Equipe')),
