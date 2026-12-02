@@ -143,6 +143,39 @@ function sincronizar(db, { forcar = false } = {}) {
   }
 }
 
+const IMAGENS = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml' };
+
+/** Imagens da entrega: na pasta do arquivo e nas subpastas (até 2 níveis), no máximo 40. Caminhos relativos à pasta de entregas. */
+function imagensDaEntrega(tarefa) {
+  if (!tarefa.arquivo || !config.entregasDir) return [];
+  const raiz = path.resolve(config.entregasDir);
+  let pasta;
+  try { pasta = path.dirname(caminhoSeguro(tarefa.arquivo)); } catch { return []; }
+  const out = [];
+  const varrer = (dir, nivel) => {
+    let itens = [];
+    try { itens = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const i of itens.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (out.length >= 40) return;
+      const abs = path.join(dir, i.name);
+      if (i.isDirectory() && nivel < 2 && !i.name.startsWith('.')) varrer(abs, nivel + 1);
+      else if (i.isFile() && IMAGENS[path.extname(i.name).toLowerCase()]) out.push(path.relative(raiz, abs).split(path.sep).join('/'));
+    }
+  };
+  varrer(pasta, 0);
+  return out;
+}
+
+/** Caminho seguro de uma imagem dentro da pasta de entregas (e o tipo dela). */
+function imagemSegura(relativo) {
+  const raiz = path.resolve(config.entregasDir || '');
+  const abs = path.resolve(raiz, String(relativo ?? ''));
+  const tipo = IMAGENS[path.extname(abs).toLowerCase()];
+  if (!config.entregasDir || !abs.startsWith(raiz + path.sep) || !tipo) throw new ErroNegocio('Imagem fora da pasta de entregas.', 400);
+  if (!fs.existsSync(abs)) throw new ErroNegocio('Imagem não encontrada.', 404);
+  return { abs, tipo };
+}
+
 function conteudo(tarefa) {
   if (!tarefa.arquivo) return null;
   try { return fs.readFileSync(caminhoSeguro(tarefa.arquivo), 'utf8'); } catch { return null; }
@@ -194,6 +227,8 @@ function situacao(db) {
     WHERE t.status IN ('fila','trabalhando','aguardando_aprovacao','ajustes') OR t.atualizado_em >= ?
     ORDER BY CASE t.prioridade WHEN 'alta' THEN 0 ELSE 1 END, t.id`).all(new Date(Date.now() - 7 * 86_400_000).toISOString());
   const corte = Date.now() - 20 * 60_000;
+  // Miniaturas para validar direto na lista "Esperando você".
+  for (const t of tarefas) if (t.status === 'aguardando_aprovacao' && t.arquivo) t.imagens = imagensDaEntrega(t).slice(0, 8);
   return {
     funcionarios: funcionarios.map((f) => {
       const minhas = tarefas.filter((t) => t.funcionario === f.chave);
@@ -212,4 +247,4 @@ function situacao(db) {
   };
 }
 
-module.exports = { caminhoSeguro, FUNCIONARIOS, STATUS, NOME_STATUS, criarFuncionarios, registrarAtividade, sincronizar, situacao, decidir, conteudo, lerCabecalho, gravarCabecalho, nomeDe };
+module.exports = { imagensDaEntrega, imagemSegura, caminhoSeguro, FUNCIONARIOS, STATUS, NOME_STATUS, criarFuncionarios, registrarAtividade, sincronizar, situacao, decidir, conteudo, lerCabecalho, gravarCabecalho, nomeDe };

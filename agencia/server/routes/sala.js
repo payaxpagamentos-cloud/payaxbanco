@@ -29,8 +29,17 @@ module.exports = (db) => {
     res.json({
       tarefa: t,
       conteudo: sala.conteudo(t),
+      imagens: sala.imagensDaEntrega(t),
+      funcionario_nome: sala.nomeDe(db, t.funcionario),
       atividades: db.prepare('SELECT a.*, f.nome AS funcionario_nome FROM atividades a LEFT JOIN funcionarios f ON f.chave = a.funcionario WHERE a.tarefa_id = ? ORDER BY a.id DESC').all(t.id),
     });
+  });
+
+  /** Uma imagem de entrega (logo, arte). SVG vai com CSP restrita: só é exibido como imagem, nunca executa nada. */
+  r.get('/imagem', (req, res) => {
+    const { abs, tipo } = sala.imagemSegura(req.query.caminho);
+    res.set({ 'Content-Type': tipo, 'Cache-Control': 'private, max-age=60', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:" });
+    res.sendFile(abs);
   });
 
   /** Pedido da dona/equipe para um funcionário: entra na fila; o agente pega no /expediente. */

@@ -51,6 +51,11 @@ export const api = {
   post: (c, b = {}) => chamar('POST', c, b),
   put: (c, b = {}) => chamar('PUT', c, b),
   patch: (c, b = {}) => chamar('PATCH', c, b),
+  /** Busca uma imagem com a sessão atual e devolve um endereço blob: para usar no <img>. */
+  async blob(c) {
+    const resp = await chamar('GET', c, undefined, { bruto: true });
+    return URL.createObjectURL(await resp.blob());
+  },
   /** Baixa um arquivo (CSV) com a sessão atual. */
   async baixar(c, nome) {
     const resp = await chamar('GET', c, undefined, { bruto: true });

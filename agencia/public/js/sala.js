@@ -124,7 +124,8 @@ function aprovacoes(ctx, itens, funcionario, atualizar) {
         ctx.admin && lista.length > 1 ? h('button', { class: 'btn btn-pequeno', onclick: () => aprovarVarios(lista, atualizar) }, `Aprovar os ${lista.length}`) : null),
       h('ul', { class: 'itens-aprovacao' }, lista.map((t) => h('li', {},
         h('button', { class: 'link-botao', onclick: () => verTarefa(ctx, t.id, atualizar) }, t.titulo),
-        h('small', { class: 'sub' }, [t.tipo, t.data_entrega ? fmt.data(t.data_entrega) : null].filter(Boolean).join(' · ')),
+        h('small', { class: 'sub' }, [t.data_entrega ? fmt.data(t.data_entrega) : null, t.imagens?.length ? `${t.imagens.length} imagem(ns) — clique para ampliar` : 'clique no título para ler'].filter(Boolean).join(' · ')),
+        t.imagens?.length ? miniaturas(t.imagens) : null,
         ctx.admin ? h('div', { class: 'linha-botoes' },
           h('button', { class: 'btn btn-pequeno btn-primario', onclick: () => decidir(t, 'aprovar', null, atualizar) }, 'Aprovar'),
           h('button', { class: 'btn btn-pequeno', onclick: () => pedirAjustes(t, atualizar) }, 'Pedir ajustes')) : null))));
@@ -166,6 +167,104 @@ function aprovarVarios(lista, atualizar) {
       } }, `Aprovar os ${lista.length}`))));
 }
 
+// ---------- Imagens ----------
+const cacheImagens = new Map();
+const urlImagem = (c) => {
+  if (!cacheImagens.has(c)) cacheImagens.set(c, api.blob(`/agencia/sala/imagem?caminho=${encodeURIComponent(c)}`).catch(() => null));
+  return cacheImagens.get(c);
+};
+const nomeImagem = (c) => c.split('/').pop().replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ');
+const fundoEscuro = (c) => /escur|dark|negativ/i.test(c);
+
+/** Abre as imagens em tamanho grande, com setas para passar. */
+function verImagens(caminhos, inicio = 0) {
+  let i = inicio;
+  const img = h('img', { alt: '' });
+  const legenda = h('span', { class: 'sub' });
+  const quadro = h('div', { class: 'imagem-grande' });
+  const mostrar = async () => {
+    const c = caminhos[i];
+    quadro.classList.toggle('escuro', fundoEscuro(c));
+    legenda.textContent = `${nomeImagem(c)} · ${i + 1} de ${caminhos.length}`;
+    img.src = (await urlImagem(c)) || '';
+  };
+  const passar = (d) => { i = (i + d + caminhos.length) % caminhos.length; mostrar(); };
+  quadro.append(img);
+  modal('Imagens da entrega', h('div', { class: 'pilha centro' }, quadro,
+    h('div', { class: 'linha-botoes' },
+      caminhos.length > 1 ? h('button', { class: 'btn btn-pequeno', onclick: () => passar(-1) }, '← Anterior') : null,
+      legenda,
+      caminhos.length > 1 ? h('button', { class: 'btn btn-pequeno', onclick: () => passar(1) }, 'Próxima →') : null)), { largura: 1100 });
+  mostrar();
+}
+
+/** Miniaturas (lista "Esperando você" e janela da entrega). */
+function miniaturas(caminhos, { grande = false } = {}) {
+  const grade = h('div', { class: grande ? 'galeria grande' : 'galeria' });
+  caminhos.forEach((c, n) => {
+    const img = h('img', { alt: nomeImagem(c), loading: 'lazy' });
+    const item = h('button', { class: `galeria-item${fundoEscuro(c) ? ' escuro' : ''}`, type: 'button', title: `Ver ${nomeImagem(c)}`, onclick: () => verImagens(caminhos, n) },
+      img, grande ? h('span', {}, nomeImagem(c)) : null);
+    grade.append(item);
+    urlImagem(c).then((url) => { if (url) img.src = url; else item.classList.add('falhou'); });
+  });
+  return grade;
+}
+
+/** Miniaturas das imagens da entrega; clique abre grande. As imagens vêm com a sessão (fetch) e viram blob. */
+function galeria(caminhos) {
+  return miniaturas(caminhos, { grande: true });
+}
+
+/** Texto da entrega (markdown simples) virando HTML seguro: títulos, listas, negrito, código e tabelas. */
+function textoFormatado(md) {
+  const caixa = h('div', { class: 'texto-entrega' });
+  const inline = (t) => {
+    const partes = [];
+    const re = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+    let ult = 0, m;
+    while ((m = re.exec(t))) {
+      if (m.index > ult) partes.push(t.slice(ult, m.index));
+      partes.push(m[0].startsWith('**') ? h('strong', {}, m[0].slice(2, -2)) : h('code', {}, m[0].slice(1, -1)));
+      ult = re.lastIndex;
+    }
+    if (ult < t.length) partes.push(t.slice(ult));
+    return partes;
+  };
+  const linhas = md.split(/\r?\n/);
+  let lista = null, tabela = null, emCodigo = null;
+  const fechar = () => { lista = null; tabela = null; };
+  for (const bruta of linhas) {
+    const l = bruta.trimEnd();
+    if (l.startsWith('```')) {
+      if (emCodigo) { caixa.append(emCodigo); emCodigo = null; } else { fechar(); emCodigo = h('pre', { class: 'bloco-codigo' }); }
+      continue;
+    }
+    if (emCodigo) { emCodigo.append(`${bruta}\n`); continue; }
+    let m;
+    if (!l.trim()) { fechar(); continue; }
+    if ((m = l.match(/^(#{1,4})\s+(.*)$/))) { fechar(); caixa.append(h(`h${Math.min(6, m[1].length + 2)}`, {}, inline(m[2]))); continue; }
+    if (/^-{3,}$/.test(l.trim())) { fechar(); caixa.append(h('hr')); continue; }
+    if (/^\s*\|.*\|\s*$/.test(l)) {
+      const cel = l.trim().slice(1, -1).split('|').map((x) => x.trim());
+      if (cel.every((x) => /^:?-{2,}:?$/.test(x))) continue;
+      if (!tabela) { lista = null; tabela = h('table', { class: 'tabela' }); caixa.append(h('div', { class: 'tabela-rolagem' }, tabela)); tabela.append(h('tr', {}, cel.map((x) => h('th', {}, inline(x))))); }
+      else tabela.append(h('tr', {}, cel.map((x) => h('td', {}, inline(x)))));
+      continue;
+    }
+    if ((m = l.match(/^\s*(?:[-*]|\d+[.)])\s+(.*)$/))) {
+      tabela = null;
+      if (!lista) { lista = h(/^\s*\d/.test(l) ? 'ol' : 'ul'); caixa.append(lista); }
+      lista.append(h('li', {}, inline(m[1])));
+      continue;
+    }
+    fechar();
+    caixa.append(h('p', {}, inline(l)));
+  }
+  if (emCodigo) caixa.append(emCodigo);
+  return caixa;
+}
+
 async function verTarefa(ctx, id, atualizar) {
   let d;
   try { d = await api.get(`/agencia/sala/tarefas/${id}`); } catch (e) { return toast(e.message, 'erro'); }
@@ -173,10 +272,12 @@ async function verTarefa(ctx, id, atualizar) {
   const NOMES = { fila: 'Na fila', trabalhando: 'Trabalhando', aguardando_aprovacao: 'Aguardando aprovação', ajustes: 'Em ajustes', aprovada: 'Aprovada', concluida: 'Concluída', cancelada: 'Cancelada' };
   modal(t.titulo, (fechar) => h('div', { class: 'pilha' },
     h('div', { class: 'linha-botoes' }, selo(NOMES[t.status], { aguardando_aprovacao: 'aviso', aprovada: 'ok', concluida: 'ok', ajustes: 'info', cancelada: 'neutro' }[t.status] ?? 'neutro'),
-      t.cliente_slug ? h('span', { class: 'sub' }, nomeCliente(t.cliente_slug)) : null, t.arquivo ? h('code', { class: 'detalhe' }, `entregas/${t.arquivo}`) : null),
+      t.cliente_slug ? h('span', { class: 'sub' }, nomeCliente(t.cliente_slug)) : null,
+      t.funcionario ? h('span', { class: 'sub' }, `· feito por ${d.funcionario_nome ?? ''}`.replace(/ $/, '')) : null),
     t.descricao ? h('p', {}, t.descricao) : null,
     t.comentario ? h('p', { class: 'aviso-faixa' }, `Ajustes pedidos: ${t.comentario}`) : null,
-    d.conteudo ? h('pre', { class: 'conteudo-entrega' }, d.conteudo.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\s*/, '')) : null,
+    d.imagens?.length ? galeria(d.imagens) : null,
+    d.conteudo ? textoFormatado(d.conteudo.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\s*/, '')) : null,
     ctx.admin && t.status === 'aguardando_aprovacao' ? h('div', { class: 'form-acoes' },
       h('button', { class: 'btn', onclick: () => pedirAjustes(t, atualizar, fechar) }, 'Pedir ajustes'),
       h('button', { class: 'btn btn-primario', onclick: async () => { fechar(); await decidir(t, 'aprovar', null, atualizar); } }, 'Aprovar')) : null,

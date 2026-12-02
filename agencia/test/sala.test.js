@@ -123,6 +123,25 @@ test('entrega aprovada e executada vira "publicado" no arquivo', async () => {
   assert.match(fs.readFileSync(path.join(DIR, item.arquivo), 'utf8'), /status: publicado/);
 });
 
+test('a entrega mostra as imagens da pasta, e só imagens de dentro da pasta de entregas', async () => {
+  escrever('interno/2026-12-02-logo/logo.md', { cliente: 'interno', tipo: 'post', titulo: 'Logo novo', data: '2026-12-02', status: 'aguardando-aprovacao', agente: 'criativos' });
+  fs.mkdirSync(path.join(DIR, 'interno/2026-12-02-logo/arquivos'), { recursive: true });
+  fs.writeFileSync(path.join(DIR, 'interno/2026-12-02-logo/logo-a.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#F5C400"/></svg>');
+  fs.writeFileSync(path.join(DIR, 'interno/2026-12-02-logo/arquivos/icone.png'), Buffer.from('89504e470d0a1a0a', 'hex'));
+  fs.writeFileSync(path.join(DIR, 'interno/2026-12-02-logo/notas.txt'), 'não é imagem');
+  await esperar();
+  const item = (await sala()).tarefas.find((x) => x.titulo === 'Logo novo');
+  const d = (await t.get(`/agencia/sala/tarefas/${item.id}`, admin)).dados;
+  assert.deepEqual(d.imagens, ['interno/2026-12-02-logo/arquivos/icone.png', 'interno/2026-12-02-logo/logo-a.svg']);
+  const img = await t.get(`/agencia/sala/imagem?caminho=${encodeURIComponent(d.imagens[1])}`, admin);
+  assert.equal(img.status, 200);
+  assert.match(img.headers.get('content-type'), /image\/svg\+xml/);
+  assert.match(img.headers.get('content-security-policy'), /default-src 'none'/);
+  assert.equal((await t.get('/agencia/sala/imagem?caminho=../../etc/passwd', admin)).status, 400);
+  assert.equal((await t.get('/agencia/sala/imagem?caminho=interno/2026-12-02-logo/notas.txt', admin)).status, 400);
+  assert.equal((await t.get(`/agencia/sala/imagem?caminho=${encodeURIComponent(d.imagens[1])}`, cliente)).status, 403);
+});
+
 test('arquivo fora da pasta de entregas é recusado', () => {
   const { caminhoSeguro } = require('../server/lib/sala');
   assert.throws(() => caminhoSeguro('../../CLAUDE.md'));
