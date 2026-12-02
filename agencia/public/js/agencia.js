@@ -84,7 +84,7 @@ export async function telaClientes(ctx) {
       { titulo: '', valor: (c) => h('div', { class: 'linha-botoes' },
         h('a', { class: 'btn btn-pequeno btn-primario', href: `#/c/${c.id}/painel` }, 'Abrir portal'),
         h('button', { class: 'btn btn-pequeno', onclick: () => editarCliente(ctx, c) }, 'Editar'),
-        h('button', { class: 'btn btn-pequeno', onclick: () => novoUsuario(ctx, clientes, c.id) }, 'Criar acesso')) },
+        h('button', { class: 'btn btn-pequeno', onclick: () => novoUsuario(ctx, clientes, c.id) }, 'Criar usuário')) },
     ], clientes, { vazio: 'Nenhum cliente ainda.' })));
 }
 
@@ -109,27 +109,40 @@ function editarCliente(ctx, c = null) {
 }
 
 function novoUsuario(ctx, clientes, clienteId = null) {
-  const perfis = ctx.admin ? { cliente: 'Cliente (portal do cliente)', equipe: 'Equipe da agência', admin: 'Administração (aprova dinheiro)' } : { cliente: 'Cliente (portal do cliente)' };
-  modal('Novo acesso', (fechar) => formulario([
-    { nome: 'nome', rotulo: 'Nome', obrigatorio: true },
-    { nome: 'email', rotulo: 'E-mail (login)', tipo: 'email', obrigatorio: true },
-    { nome: 'senha', rotulo: 'Senha inicial', tipo: 'password', autocomplete: 'new-password', ajuda: 'Mínimo de 8 caracteres. Peça para trocar no primeiro acesso.', obrigatorio: true },
-    { nome: 'perfil', rotulo: 'Perfil', tipo: 'select', opcoes: perfis, valor: 'cliente' },
-    { nome: 'cliente_id', rotulo: 'Cliente (para perfil Cliente)', tipo: 'select', opcoes: Object.fromEntries(clientes.map((c) => [String(c.id), c.nome])), valor: String(clienteId ?? clientes[0]?.id ?? '') },
-  ], async (d) => {
-    if (d.perfil !== 'cliente') delete d.cliente_id;
-    await api.post('/agencia/usuarios', d);
-    fechar();
-    toast('Acesso criado.');
-    ctx.recarregar();
-  }, { cancelar: fechar, botao: 'Criar acesso' }));
+  const perfis = ctx.admin
+    ? { equipe: 'Equipe da agência', cliente: 'Cliente (portal do cliente)', admin: 'Administração (aprova dinheiro)' }
+    : { cliente: 'Cliente (portal do cliente)' };
+  const inicial = clienteId || !ctx.admin ? 'cliente' : 'equipe';
+  modal('Novo usuário', (fechar) => {
+    const form = formulario([
+      { nome: 'nome', rotulo: 'Nome', obrigatorio: true, meia: true },
+      { nome: 'email', rotulo: 'E-mail (login)', tipo: 'email', obrigatorio: true, meia: true },
+      { nome: 'senha', rotulo: 'Senha inicial', tipo: 'password', autocomplete: 'new-password', obrigatorio: true, meia: true, ajuda: 'Mínimo de 8 caracteres.' },
+      { nome: 'perfil', rotulo: 'Tipo de usuário', tipo: 'select', opcoes: perfis, valor: inicial, meia: true },
+      { nome: 'cliente_id', rotulo: 'De qual cliente', tipo: 'select', opcoes: Object.fromEntries(clientes.map((c) => [String(c.id), c.nome])), valor: String(clienteId ?? clientes[0]?.id ?? '') },
+    ], async (d) => {
+      if (d.perfil !== 'cliente') delete d.cliente_id;
+      else if (!d.cliente_id) throw new Error('Cadastre o cliente primeiro (menu Clientes).');
+      await api.post('/agencia/usuarios', d);
+      fechar();
+      toast('Usuário criado. Passe o e-mail e a senha inicial para a pessoa.');
+      ctx.recarregar();
+    }, { cancelar: fechar, botao: 'Criar usuário' });
+    // "De qual cliente" só aparece para usuário do tipo Cliente.
+    const perfil = form.querySelector('[name=perfil]');
+    const campoCliente = form.querySelector('[name=cliente_id]').closest('.campo');
+    const ajustar = () => { campoCliente.style.display = perfil.value === 'cliente' ? '' : 'none'; };
+    perfil.addEventListener('change', ajustar);
+    ajustar();
+    return form;
+  });
 }
 
 export async function telaUsuarios(ctx) {
   const [{ usuarios }, { clientes }] = await Promise.all([api.get('/agencia/usuarios'), api.get('/agencia/clientes')]);
   const PERFIS = { admin: 'Administração', equipe: 'Equipe', cliente: 'Cliente' };
   return h('div', { class: 'pilha' },
-    h('div', { class: 'cabecalho-tela' }, h('h1', {}, 'Acessos'), h('button', { class: 'btn btn-primario', disabled: !clientes.length && !ctx.admin, onclick: () => novoUsuario(ctx, clientes) }, 'Novo acesso')),
+    h('div', { class: 'cabecalho-tela' }, h('h1', {}, 'Usuários'), h('button', { class: 'btn btn-primario', disabled: !clientes.length && !ctx.admin, onclick: () => novoUsuario(ctx, clientes) }, 'Novo usuário')),
     cartao(null, tabela([
       { titulo: 'Nome', valor: (u) => h('strong', {}, u.nome) },
       { titulo: 'E-mail', valor: (u) => u.email },

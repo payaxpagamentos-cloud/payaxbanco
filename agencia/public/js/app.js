@@ -67,7 +67,7 @@ async function desenhar() {
   if (u.perfil === 'cliente') {
     itens = MENU_CLIENTE.map(([k, t]) => [`#/${k}`, t, (r.partes[0] ?? 'painel') === k]);
   } else {
-    itens = [['#/visao', 'Visão geral'], ['#/sala', 'Sala de Operação'], ['#/aprovacoes', 'Aprovações do portal'], ['#/clientes', 'Clientes'], ['#/usuarios', 'Acessos'],
+    itens = [['#/visao', 'Visão geral'], ['#/sala', 'Sala de Operação'], ['#/aprovacoes', 'Aprovações do portal'], ['#/clientes', 'Clientes'], ['#/usuarios', 'Usuários'],
       ...(admin ? [['#/config', 'Configurações'], ['#/auditoria', 'Atividades']] : [])].map(([k, t]) => [k, t, r.tipo === 'agencia' && `#/${r.partes[0] ?? 'visao'}` === k]);
     if (r.tipo === 'cliente') clienteAberto = MENU_CLIENTE.map(([k, t]) => [`${r.rota}${k}`, t, (r.partes[0] ?? 'painel') === k]);
   }
