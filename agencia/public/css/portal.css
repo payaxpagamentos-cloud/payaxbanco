@@ -309,3 +309,6 @@ details summary { cursor: pointer; font-weight: 700; color: var(--text-2); }
 .texto-entrega hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
 .texto-entrega .tabela { margin-bottom: 8px; }
 .bloco-codigo { white-space: pre-wrap; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: .8rem; margin: 0 0 8px; }
+
+.btn-perigo { color: var(--erro); border-color: color-mix(in srgb, var(--erro) 45%, transparent); }
+.btn-perigo:hover { background: var(--erro-bg); }

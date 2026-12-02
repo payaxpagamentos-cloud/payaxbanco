@@ -100,6 +100,23 @@ test('pedido na sala vai para a fila do robô; o robô trabalha, avisa o andamen
   assert.match(d.atividades.map((a) => a.mensagem).join('\n'), /Rui concluiu "Relatório da semana"/);
 });
 
+test('reprovar tira da lista, grava "descartado" e o robô não refaz', async () => {
+  escrever('interno/2026-12-02-ruim/peca.md', { cliente: 'interno', tipo: 'post', titulo: 'Peça ruim', data: '2026-12-02', status: 'aguardando-aprovacao', agente: 'criativos' });
+  await esperar();
+  const item = (await sala()).tarefas.find((x) => x.titulo === 'Peça ruim');
+  assert.equal((await t.post(`/agencia/sala/tarefas/${item.id}/reprovar`, {}, equipe)).status, 403);
+  const r = await t.post(`/agencia/sala/tarefas/${item.id}/reprovar`, { comentario: 'Não é o que pedi' }, admin);
+  assert.equal(r.dados.tarefa.status, 'cancelada');
+  const texto = fs.readFileSync(path.join(DIR, item.arquivo), 'utf8');
+  assert.match(texto, /status: descartado/);
+  assert.match(texto, /reprovado_motivo: Não é o que pedi/);
+  const d = await sala();
+  assert.ok(!d.tarefas.some((x) => x.id === item.id && x.status === 'aguardando_aprovacao'));
+  assert.match(d.atividades.map((a) => a.mensagem).join('\n'), /reprovou "Peça ruim": Não é o que pedi/);
+  const fila = (await t.req('GET', '/integracao/sala/tarefas?status=fila,ajustes,trabalhando', undefined, null, KEY)).dados.tarefas;
+  assert.ok(!fila.some((x) => x.id === item.id));
+});
+
 test('pedido novo chama os robôs na hora', async () => {
   await new Promise((r) => setTimeout(r, 3100)); // intervalo mínimo entre chamadas
   const r = await t.post('/agencia/sala/tarefas', { funcionario: 'social-media', cliente_slug: 'interno', titulo: 'Posts urgentes' }, admin);

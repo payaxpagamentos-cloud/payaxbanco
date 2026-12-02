@@ -5,7 +5,7 @@ import { h, fmt, cartao, selo, modal, formulario, toast } from './ui.js';
 
 const ESTADOS = { trabalhando: ['Trabalhando', 'ok'], esperando: ['Esperando você', 'aviso'], com_fila: ['Com tarefas', 'info'], livre: ['Livre', 'neutro'] };
 const COLUNAS = [['fila', 'Fila'], ['trabalhando', 'Trabalhando'], ['ajustes', 'Em ajustes'], ['feito', 'Feito (7 dias)']];
-const TIPOS_ATIV = { entrega: '📦', aprovacao: '✅', ajustes: '✏️', pedido: '📝', inicio: '▶️', status: '🔄', progresso: '⏳', sinal: '💬' };
+const TIPOS_ATIV = { entrega: '📦', aprovacao: '✅', ajustes: '✏️', reprovar: '⛔', pedido: '📝', inicio: '▶️', status: '🔄', progresso: '⏳', sinal: '💬' };
 
 /** "interno" = trabalho da própria agência (Konquiste); os demais aparecem como @perfil. */
 const nomeCliente = (slug) => (!slug ? null : slug === 'interno' ? 'Interno' : `@${slug}`);
@@ -128,7 +128,8 @@ function aprovacoes(ctx, itens, funcionario, atualizar) {
         t.imagens?.length ? miniaturas(t.imagens) : null,
         ctx.admin ? h('div', { class: 'linha-botoes' },
           h('button', { class: 'btn btn-pequeno btn-primario', onclick: () => decidir(t, 'aprovar', null, atualizar) }, 'Aprovar'),
-          h('button', { class: 'btn btn-pequeno', onclick: () => pedirAjustes(t, atualizar) }, 'Pedir ajustes')) : null))));
+          h('button', { class: 'btn btn-pequeno', onclick: () => pedirAjustes(t, atualizar) }, 'Pedir ajustes'),
+          h('button', { class: 'btn btn-pequeno btn-perigo', onclick: () => reprovar(t, atualizar) }, 'Reprovar')) : null))));
   }));
 }
 
@@ -150,6 +151,21 @@ function pedirAjustes(t, atualizar, depois) {
     toast('Ajustes enviados ao funcionário.');
     await atualizar();
   }, { cancelar: fechar, botao: 'Enviar ajustes' }));
+}
+
+/** Reprovar: o item sai de "Esperando você" e fica registrado como reprovado; a equipe não refaz. */
+function reprovar(t, atualizar, depois) {
+  modal(`Reprovar "${t.titulo}"`, (fechar) => h('div', { class: 'pilha' },
+    h('p', { class: 'sub' }, 'O item sai da lista e fica registrado como reprovado. A equipe não refaz. Se quiser uma versão melhor, use "Pedir ajustes".'),
+    formulario([
+      { nome: 'comentario', rotulo: 'Motivo (opcional)', tipo: 'textarea', linhas: 3, placeholder: 'Ex.: não é o que pedi; o cliente desistiu' },
+    ], async (d) => {
+      await api.post(`/agencia/sala/tarefas/${t.id}/reprovar`, d);
+      fechar();
+      depois?.();
+      toast('Item reprovado.');
+      await atualizar();
+    }, { cancelar: fechar, botao: 'Reprovar' })));
 }
 
 function aprovarVarios(lista, atualizar) {
@@ -279,6 +295,7 @@ async function verTarefa(ctx, id, atualizar) {
     d.imagens?.length ? galeria(d.imagens) : null,
     d.conteudo ? textoFormatado(d.conteudo.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\s*/, '')) : null,
     ctx.admin && t.status === 'aguardando_aprovacao' ? h('div', { class: 'form-acoes' },
+      h('button', { class: 'btn btn-perigo', onclick: () => reprovar(t, atualizar, fechar) }, 'Reprovar'),
       h('button', { class: 'btn', onclick: () => pedirAjustes(t, atualizar, fechar) }, 'Pedir ajustes'),
       h('button', { class: 'btn btn-primario', onclick: async () => { fechar(); await decidir(t, 'aprovar', null, atualizar); } }, 'Aprovar')) : null,
     ['fila', 'trabalhando', 'ajustes'].includes(t.status) && t.origem !== 'arquivo' ? h('div', { class: 'form-acoes' },

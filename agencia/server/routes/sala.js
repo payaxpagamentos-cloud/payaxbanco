@@ -61,6 +61,7 @@ module.exports = (db) => {
     res.status(201).json({ tarefa: novo, robos_chamados: sala.chamarRobos('pedido') });
   });
 
+  r.post('/tarefas/:id/reprovar', admin, (req, res) => res.json({ tarefa: sala.decidir(db, req.usuario, Number(req.params.id), 'reprovar', req.body?.comentario) }));
   r.post('/tarefas/:id/aprovar', admin, (req, res) => res.json({ tarefa: sala.decidir(db, req.usuario, Number(req.params.id), 'aprovar') }));
   r.post('/tarefas/:id/ajustes', admin, (req, res) => {
     const tarefa = sala.decidir(db, req.usuario, Number(req.params.id), 'ajustes', req.body?.comentario);

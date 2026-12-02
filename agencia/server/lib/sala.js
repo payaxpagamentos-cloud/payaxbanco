@@ -223,19 +223,32 @@ function decidir(db, usuario, id, acao, comentario) {
   if (!t) throw new ErroNegocio('Tarefa não encontrada.', 404);
   if (t.status !== 'aguardando_aprovacao') throw new ErroNegocio(`Esta tarefa está ${NOME_STATUS[t.status]}, não aguardando aprovação.`, 409);
   if (acao === 'ajustes' && !String(comentario ?? '').trim()) throw new ErroNegocio('Diga o que precisa mudar.', 422);
-  const novo = acao === 'aprovar' ? 'aprovada' : 'ajustes';
-  const nota = acao === 'ajustes' ? String(comentario).trim().slice(0, 1000) : null;
+  // aprovar → aprovada; ajustes → volta para o robô refazer; reprovar → descartado (o robô não refaz).
+  const novo = { aprovar: 'aprovada', ajustes: 'ajustes', reprovar: 'cancelada' }[acao];
+  if (!novo) throw new ErroNegocio('Decisão inválida.', 422);
+  const nota = acao === 'aprovar' ? null : (String(comentario ?? '').trim().slice(0, 1000) || null);
   if (t.arquivo) {
     const abs = caminhoSeguro(t.arquivo);
     const texto = fs.readFileSync(abs, 'utf8');
-    fs.writeFileSync(abs, gravarCabecalho(texto, { status: PARA_ARQUIVO[novo], ajustes: nota, aprovado_por: acao === 'aprovar' ? usuario.nome : null, aprovado_em: acao === 'aprovar' ? hoje() : null }));
+    fs.writeFileSync(abs, gravarCabecalho(texto, {
+      status: PARA_ARQUIVO[novo],
+      ajustes: acao === 'ajustes' ? nota : null,
+      reprovado_motivo: acao === 'reprovar' ? (nota ?? 'sem motivo informado') : null,
+      aprovado_por: acao === 'aprovar' ? usuario.nome : null,
+      aprovado_em: acao === 'aprovar' ? hoje() : null,
+    }));
   }
   const mtime = t.arquivo ? fs.statSync(caminhoSeguro(t.arquivo)).mtimeMs : null;
   db.prepare('UPDATE tarefas SET status = ?, comentario = ?, decidida_por = ?, decidida_em = ?, arquivo_mtime = COALESCE(?, arquivo_mtime), atualizado_em = ? WHERE id = ?')
     .run(novo, nota, usuario.id, agora(), mtime, agora(), t.id);
-  registrarNoArquivoDeAprovacoes(t, acao === 'aprovar' ? 'conteúdo aprovado' : 'ajustes pedidos', usuario, nota);
-  registrarAtividade(db, { funcionario: t.funcionario, tarefa_id: t.id, cliente_slug: t.cliente_slug, tipo: acao === 'aprovar' ? 'aprovacao' : 'ajustes', usuario_id: usuario.id,
-    mensagem: acao === 'aprovar' ? `${usuario.nome} aprovou "${t.titulo}"` : `${usuario.nome} pediu ajustes em "${t.titulo}": ${nota}` });
+  const ACAO = { aprovar: 'conteúdo aprovado', ajustes: 'ajustes pedidos', reprovar: 'reprovado' };
+  registrarNoArquivoDeAprovacoes(t, ACAO[acao], usuario, nota);
+  const MSG = {
+    aprovar: `${usuario.nome} aprovou "${t.titulo}"`,
+    ajustes: `${usuario.nome} pediu ajustes em "${t.titulo}": ${nota}`,
+    reprovar: `${usuario.nome} reprovou "${t.titulo}"${nota ? `: ${nota}` : ''}`,
+  };
+  registrarAtividade(db, { funcionario: t.funcionario, tarefa_id: t.id, cliente_slug: t.cliente_slug, tipo: acao === 'aprovar' ? 'aprovacao' : acao, usuario_id: usuario.id, mensagem: MSG[acao] });
   return db.prepare('SELECT * FROM tarefas WHERE id = ?').get(t.id);
 }
 
