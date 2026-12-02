@@ -35,7 +35,7 @@ Você aparece na Sala de Operação do Portal da Agência como **Caio (criativos
   Para Reels: `--reels --queimar --modelo medium`. Salve o `.srt` e o vídeo legendado junto da entrega em `entregas/` e revise o texto antes de pedir aprovação.
 
 ## Imagens: prompt da imagem
-A dona gera as imagens numa ferramenta de imagem. Em todo post, capa de Reels, carrossel ou arte, inclua uma seção:
+Foto, cenário, pessoas e ilustração a dona gera numa ferramenta de imagem; logo e arte com texto (capa, lâmina, story) são montados na conversa com a dona sobre essa imagem. Em todo post, capa de Reels, carrossel ou arte, inclua uma seção:
 
 ```
 ### Prompt da imagem
