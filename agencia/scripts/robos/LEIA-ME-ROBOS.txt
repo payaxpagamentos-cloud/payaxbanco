@@ -25,7 +25,7 @@ Requisito: o portal já instalado em ~/agencia (pacote agencia.zip) e rodando.
 
 4) AUTOMÁTICO (já fica ligado pelo instalar.sh)
    - O portal chama a equipe assim que chega um pedido ou um pedido de ajustes.
-   - E a fila é conferida a cada 2 minutos (com a fila vazia não chama ninguém e não gasta nada).
+   - E a fila é conferida a cada minuto, 24 horas por dia (com a fila vazia não chama ninguém e não gasta nada).
    - Um expediente por vez; cada um tem limite de 30 minutos.
    - Modelo rápido por padrão. Para o mais caprichado (mais lento), coloque AGENCIA_MODELO=opus em ~/robos/.robos.env.
    Para parar o automático:   crontab -e   e apague a linha do expediente.sh

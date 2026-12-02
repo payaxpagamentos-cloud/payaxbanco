@@ -14,7 +14,7 @@ flock -n 9 || exit 0   # já tem um expediente rodando: o pedido novo entra no p
 # Sem nada na fila (pedidos, ajustes ou trabalho interrompido), não gasta nada.
 FILA="$(curl -s -m 10 "$AGENCIA_URL/api/integracao/sala/tarefas?status=fila,ajustes,trabalhando" -H "X-Api-Key: $AGENCIA_API_KEY")"
 case "$FILA" in
-  *'"tarefas":[]'*) exit 0 ;;   # fila vazia: sai sem registrar nada (o automático confere a cada 2 minutos)
+  *'"tarefas":[]'*) exit 0 ;;   # fila vazia: sai sem registrar nada (o automático confere a cada minuto)
   *'"tarefas"'*) ;;
   *) echo "$(date '+%F %T') portal não respondeu: $FILA" >> "$LOG"; exit 1 ;;
 esac

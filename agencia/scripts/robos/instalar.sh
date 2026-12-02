@@ -44,13 +44,13 @@ else
 fi
 command -v pm2 >/dev/null && pm2 restart agencia --update-env >/dev/null 2>&1 && echo "Portal reiniciado: os robôs começam assim que chega um pedido."
 
-# 5. Automático de 2 em 2 minutos, para ajustes e pedidos que chegam enquanto a equipe trabalha
+# 5. Automático a cada minuto, 24h, para ajustes e pedidos que chegam enquanto a equipe trabalha
 #    (com a fila vazia, não chama ninguém e não gasta nada). Troca o agendamento antigo, se houver.
-( crontab -l 2>/dev/null | grep -v 'robos/expediente.sh'; echo "*/2 * * * * $DIR/expediente.sh" ) | crontab -
-echo "Automático: confere a fila a cada 2 minutos."
+( crontab -l 2>/dev/null | grep -v 'robos/expediente.sh'; echo "* * * * * $DIR/expediente.sh" ) | crontab -
+echo "Automático: confere a fila a cada minuto, 24 horas por dia."
 echo
 echo "Pronto. Falta:"
 echo "  1) Entrar na sua conta do Claude (uma vez):   cd $DIR && claude"
 echo "     (siga o link que aparecer, entre com a conta da agência e depois digite /exit)"
 echo "  2) Testar um expediente:                        $DIR/expediente.sh"
-echo "  3) Pronto: os robôs começam sozinhos quando chega um pedido (e conferem a fila a cada 2 minutos)."
+echo "  3) Pronto: os robôs começam sozinhos quando chega um pedido (e conferem a fila a cada minuto, 24h)."
