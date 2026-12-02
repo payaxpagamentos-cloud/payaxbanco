@@ -11,8 +11,8 @@ LOG="$DIR/expediente.log"
 exec 9>"$DIR/.expediente.lock"
 flock -n 9 || { echo "$(date '+%F %T') já existe um expediente rodando" >> "$LOG"; exit 0; }
 
-# Sem nada na fila (pedidos ou ajustes), não gasta nada.
-FILA="$(curl -s -m 10 "$AGENCIA_URL/api/integracao/sala/tarefas?status=fila,ajustes" -H "X-Api-Key: $AGENCIA_API_KEY")"
+# Sem nada na fila (pedidos, ajustes ou trabalho interrompido), não gasta nada.
+FILA="$(curl -s -m 10 "$AGENCIA_URL/api/integracao/sala/tarefas?status=fila,ajustes,trabalhando" -H "X-Api-Key: $AGENCIA_API_KEY")"
 case "$FILA" in
   *'"tarefas":[]'*) echo "$(date '+%F %T') fila vazia" >> "$LOG"; exit 0 ;;
   *'"tarefas"'*) ;;
