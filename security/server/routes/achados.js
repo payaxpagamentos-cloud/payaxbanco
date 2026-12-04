@@ -68,7 +68,7 @@ module.exports = (db, extras = {}) => {
     const a = buscar(req);
     if (!a) throw naoEncontrado('Achado');
     const alvo = db.prepare('SELECT * FROM alvos WHERE id = ?').get(a.alvo_id);
-    const id = enfileirar(db, req, { alvo, nivel: 'passivo', motivo: 'reteste' }, extras.fila);
+    const id = enfileirar(db, req, { alvo, nivel: 'passivo', motivo: 'reteste' }, extras.fila, extras.relogio);
     res.status(201).json({ scan_id: id });
   });
 

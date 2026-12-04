@@ -15,11 +15,12 @@ function dentroDaJanela(a, fuso, quando = new Date()) {
 }
 
 /**
- * A regra que separa a ferramenta legítima de uma arma: sem domínio verificado e sem autorização vigente para o alvo
- * e o nível pedido (dentro da vigência, não revogada e, para o teste ativo, dentro da janela horária), nenhum scan roda.
- * Devolve a autorização usada; lança erro com o motivo em português.
+ * Elegibilidade (sem olhar a janela horária): domínio verificado e autorização vigente para o alvo e o nível pedido.
+ * Devolve { autorizacao, naJanela, janela } — naJanela diz se AGORA está dentro da janela autorizada (para teste ativo).
+ * Lança erro em português quando falta verificação ou autorização. NÃO lança por estar fora da janela: quem chama decide
+ * (rodar já ou agendar para a janela). janela = { inicio, fim } quando há janela horária definida, senão null.
  */
-function exigirLiberacao(db, { alvo, nivel, fuso, quando = new Date() }) {
+function avaliarLiberacao(db, { alvo, nivel, fuso, quando = new Date() }) {
   if (!alvo.ativo) throw new ErroNegocio('O alvo está desativado.', 422);
   if (!alvo.verificado_em) throw new ErroNegocio('Verifique o dono do domínio antes de rodar o scan (registro TXT ou arquivo).', 422);
   if (!verificacaoVigente(alvo)) throw new ErroNegocio('A verificação do domínio venceu. Verifique de novo antes de rodar o scan.', 422);
@@ -34,15 +35,23 @@ function exigirLiberacao(db, { alvo, nivel, fuso, quando = new Date() }) {
       ? 'Não há autorização de teste ATIVO vigente para este alvo. Registre o contrato com o cliente (alvos, janela e intensidade).'
       : 'Não há autorização vigente para este alvo. Registre o contrato ou o aceite do cliente antes do scan.', 422);
   }
-  if (nivel === 'ativo') {
-    const naJanela = candidatas.find((a) => dentroDaJanela(a, fuso, quando));
-    if (!naJanela) {
-      const a = candidatas[0];
-      throw new ErroNegocio(`Fora da janela autorizada para teste ativo (${a.janela_inicio}–${a.janela_fim}).`, 422);
-    }
-    return naJanela;
-  }
-  return candidatas[0];
+  // O teste passivo (só leitura) não depende de janela; o ativo respeita a janela horária quando houver.
+  if (nivel !== 'ativo') return { autorizacao: candidatas[0], naJanela: true, janela: null };
+  const naJanela = candidatas.find((a) => dentroDaJanela(a, fuso, quando));
+  const a = naJanela || candidatas[0];
+  const janela = a.janela_inicio && a.janela_fim ? { inicio: a.janela_inicio, fim: a.janela_fim } : null;
+  return { autorizacao: a, naJanela: Boolean(naJanela), janela };
 }
 
-module.exports = { exigirLiberacao, dentroDaJanela, horaLocal };
+/**
+ * A regra que separa a ferramenta legítima de uma arma: exige elegibilidade E, para teste ativo, estar DENTRO da janela
+ * agora. Lança erro se fora da janela. Use quando o teste precisa rodar na hora (ex.: análise profunda sob demanda).
+ * Para enfileirar respeitando a janela (agendar para a madrugada), use avaliarLiberacao.
+ */
+function exigirLiberacao(db, args) {
+  const r = avaliarLiberacao(db, args);
+  if (!r.naJanela) throw new ErroNegocio(`Fora da janela autorizada para teste ativo (${r.janela.inicio}–${r.janela.fim}).`, 422);
+  return r.autorizacao;
+}
+
+module.exports = { exigirLiberacao, avaliarLiberacao, dentroDaJanela, horaLocal };

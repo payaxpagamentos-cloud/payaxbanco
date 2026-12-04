@@ -23,6 +23,8 @@ async function iniciar() {
     getIp: async () => ({ erro: 'recusado' }),
     semTls: true,
     aguardarAnalise: true,
+    // Relógio controlável: os testes de janela horária fixam global.__AGORA__ (ISO) para "viajar no tempo".
+    relogio: () => (global.__AGORA__ ? new Date(global.__AGORA__) : new Date()),
   };
   const fila = new Fila(db, deps);
   const extras = { ...deps, fila };

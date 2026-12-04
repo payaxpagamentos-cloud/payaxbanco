@@ -301,6 +301,18 @@ CREATE TABLE repositorios (
 );
 `,
   },
+  {
+    versao: 3,
+    nome: 'agendamento_janela',
+    sql: `
+-- Scan agendado: fica na fila esperando a janela horária autorizada (ex.: madrugada) e dispara sozinho quando ela abre.
+-- aguardando_janela = 1 enquanto espera; a fila reavalia e, ao entrar na janela, roda. janela_* é um retrato para exibir.
+ALTER TABLE scans ADD COLUMN aguardando_janela INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE scans ADD COLUMN janela_inicio TEXT;
+ALTER TABLE scans ADD COLUMN janela_fim TEXT;
+CREATE INDEX idx_scans_espera ON scans(status, aguardando_janela);
+`,
+  },
 ];
 
 const agora = () => new Date().toISOString();

@@ -30,9 +30,18 @@ export async function telaScans(root) {
       h('td', {}, [h('span', { class: `selo ${s.nivel === 'ativo' ? 'sev-alta' : 'baixa'}`, text: s.nivel })]),
       h('td', {}, resumoCurto(s)),
       h('td', { style: 'font-size:13px;color:var(--suave)', text: haQuanto(s.concluido_em || s.solicitado_em) }),
-      h('td', {}, pontoStatus(s.status)),
+      h('td', {}, estadoScan(s)),
     ]))),
   ]));
+}
+
+// Estado visual do scan: "Agendado · 02:00–05:00" quando está esperando a janela; senão o status normal.
+function estadoScan(s) {
+  if (s.status === 'na_fila' && s.aguardando_janela) {
+    return h('span', {}, [h('span', { class: 'ponto amarelo', style: 'margin-right:7px' }),
+      s.janela_inicio ? `Agendado · ${s.janela_inicio}–${s.janela_fim}` : 'Agendado']);
+  }
+  return pontoStatus(s.status);
 }
 
 function resumoCurto(s) {
@@ -67,10 +76,11 @@ export async function telaScanDetalhe(root, id) {
       ]),
     ]));
 
+    const agendado = s.status === 'na_fila' && s.aguardando_janela;
     // Barra de status
     const statusCartao = h('div', { class: 'cartao pad', style: 'margin-bottom:16px' }, [
       h('div', { style: 'display:flex; gap:14px; align-items:center; flex-wrap:wrap' }, [
-        h('div', { style: 'font-size:16px; font-weight:600' }, pontoStatus(s.status)),
+        h('div', { style: 'font-size:16px; font-weight:600' }, estadoScan(s)),
         h('div', { class: 'linha-info', style: 'flex:1' }, [
           h('div', {}, [h('span', { text: 'Nível' }), h('b', { text: s.nivel === 'ativo' ? 'Ativo' : 'Passivo' })]),
           h('div', {}, [h('span', { text: 'Autorização' }), h('b', { text: `#${s.autorizacao_id} · ${s.signatario_nome || '—'}` })]),
@@ -78,13 +88,17 @@ export async function telaScanDetalhe(root, id) {
           s.concluido_em ? h('div', {}, [h('span', { text: 'Concluído' }), h('b', { text: fmtData(s.concluido_em, fuso()) })]) : null,
         ]),
       ]),
-      emCurso ? h('div', { class: 'barra' }, [h('i', { style: `width:${s.status === 'executando' ? (s.progresso || 30) : 8}%` })]) : null,
-      emCurso ? h('p', { style: 'color:var(--suave); font-size:13px; margin:8px 0 0', text: 'O scan está rodando. Esta página atualiza sozinha.' }) : null,
+      agendado ? h('div', { class: 'aviso-legal', style: 'margin-top:10px; background:var(--media-bg); border-color:#ecd9a6; color:#6f5713' }, [
+        h('div', { html: icones.alerta }),
+        h('div', { text: `Agendado. O scan ${s.nivel === 'ativo' ? 'ativo ' : ''}roda sozinho dentro da janela autorizada (${s.janela_inicio}–${s.janela_fim}, fuso do cliente). Você pode cancelar enquanto ele espera.` }),
+      ]) : null,
+      (emCurso && !agendado) ? h('div', { class: 'barra' }, [h('i', { style: `width:${s.status === 'executando' ? (s.progresso || 30) : 8}%` })]) : null,
+      (emCurso && !agendado) ? h('p', { style: 'color:var(--suave); font-size:13px; margin:8px 0 0', text: 'O scan está rodando. Esta página atualiza sozinha.' }) : null,
       s.erro ? h('div', { class: 'aviso-legal', style: 'margin-top:10px', text: s.erro }) : null,
     ]);
     root.append(statusCartao);
 
-    if (emCurso) { polling = setInterval(() => { if (location.hash.includes(`scans/${id}`)) desenhar(); else clearInterval(polling); }, 2800); return; }
+    if (emCurso) { polling = setInterval(() => { if (location.hash.includes(`scans/${id}`)) desenhar(); else clearInterval(polling); }, agendado ? 30000 : 2800); return; }
     clearInterval(polling);
     if (s.status !== 'concluido') return;
 

@@ -174,7 +174,9 @@ export async function telaAlvos(root) {
             ev.target.disabled = true;
             try {
               const s = await api.post('scans', { alvo_id: a.id, nivel: nivel.value });
-              m.fechar(); toast('Scan na fila.', 'ok'); irPara(`scans/${s.id}`);
+              m.fechar();
+              toast(s.aguardando_janela ? `Scan agendado: roda sozinho na janela ${s.janela_inicio}–${s.janela_fim}.` : 'Scan na fila.', 'ok');
+              irPara(`scans/${s.id}`);
             } catch (e) { toast(e.message, 'erro'); ev.target.disabled = false; }
           },
         }),

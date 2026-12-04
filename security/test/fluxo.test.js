@@ -192,6 +192,46 @@ test('escudo: configura Cloudflare, adiciona site e gera Caddyfile + firewall', 
   });
 });
 
+test('scan agendado: respeita a janela horária e dispara sozinho na madrugada', async (t) => {
+  const api = await iniciar();
+  t.after(() => { api.fechar(); delete global.__AGORA__; delete global.__TOKEN__; });
+  const tk = await api.login();
+  const cliente = (await api.post('/clientes', { nome: 'Cliente Janela', segmento: 'empresa' }, tk)).dados;
+  const alvo = (await api.post('/alvos', { cliente_id: cliente.id, url: api.falso.BASE, tipo: 'site' }, tk)).dados;
+  global.__TOKEN__ = alvo.token_verificacao;
+  await api.post(`/alvos/${alvo.id}/verificar`, {}, tk);
+  // Vigência ampla e fixa, cobrindo as duas horas falsas usadas abaixo. Janela de madrugada 02:00–05:00 (America/Sao_Paulo).
+  const aut = await api.post('/autorizacoes', { cliente_id: cliente.id, tipo: 'contrato', nivel: 'ativo', signatario_nome: 'Dono',
+    assinado_em: '2026-01-01T00:00:00Z', inicio: '2026-01-01T00:00:00Z', fim: '2027-12-31T00:00:00Z', intensidade: 'baixa',
+    documento_referencia: 'C1', janela_inicio: '02:00', janela_fim: '05:00', alvos: [alvo.id] }, tk);
+  assert.equal(aut.status, 201);
+
+  // 15:00 em São Paulo (18:00Z) — FORA da janela: o scan ativo é AGENDADO, não recusado.
+  global.__AGORA__ = '2026-06-15T18:00:00Z';
+  const criado = await api.post('/scans', { alvo_id: alvo.id, nivel: 'ativo' }, tk);
+  assert.equal(criado.status, 201, JSON.stringify(criado.dados));
+  const scanId = criado.dados.id;
+
+  await t.test('fora da janela: fica agendado, não roda', async () => {
+    assert.equal(criado.dados.status, 'na_fila');
+    assert.equal(criado.dados.aguardando_janela, 1);
+    assert.equal(criado.dados.janela_inicio, '02:00');
+    await api.fila.processar();
+    const s = (await api.get(`/scans/${scanId}`, tk)).dados;
+    assert.equal(s.status, 'na_fila');
+    assert.equal(s.aguardando_janela, 1);
+  });
+
+  await t.test('ao entrar na janela: dispara sozinho e conclui', async () => {
+    global.__AGORA__ = '2026-06-15T06:00:00Z'; // 03:00 em São Paulo — DENTRO da janela
+    await api.fila.esvaziar();
+    const s = (await api.get(`/scans/${scanId}`, tk)).dados;
+    assert.equal(s.status, 'concluido');
+    assert.equal(s.aguardando_janela, 0);
+    assert.ok(s.achados.length > 0);
+  });
+});
+
 test('isolamento entre organizações', async (t) => {
   const api = await iniciar();
   t.after(() => api.fechar());

@@ -134,6 +134,7 @@ export async function telaAutorizacoes(root) {
             h('label', { class: 'campo' }, ['Fim *', f('fim', { type: 'date', value: daqui90 })])]),
           h('div', { class: 'dupla' }, [h('label', { class: 'campo' }, ['Janela — início', f('janela_inicio', { type: 'time' })]),
             h('label', { class: 'campo' }, ['Janela — fim', f('janela_fim', { type: 'time' })])]),
+          h('p', { style: 'margin:0; font-size:12.5px; color:var(--suave)', text: 'Janela horária (fuso do cliente) em que o teste ATIVO pode rodar — ex.: 02:00–05:00 para só mexer de madrugada. Um scan pedido fora dela fica agendado e dispara sozinho quando a janela abre. Deixe em branco para liberar a qualquer hora.' }),
         ]),
         h('fieldset', {}, [h('legend', { text: 'Documento' }),
           h('label', { class: 'campo' }, ['Referência (onde está o contrato)', f('documento_referencia', { maxlength: 300, placeholder: 'Ex.: Contrato 2026-014, pasta Jurídico' })]),
