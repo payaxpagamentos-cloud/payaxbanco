@@ -56,6 +56,28 @@ module.exports = {
     token: process.env.TV_TMDB_TOKEN || '',
     idioma: process.env.TV_TMDB_IDIOMA || 'pt-BR',
   },
+  // Grade de programação (EPG): as fontes que a plataforma usa quando a operação ainda não
+  // cadastrou nenhuma em Configurações. São arquivos XMLTV públicos e gratuitos, com a grade dos
+  // canais brasileiros; a plataforma baixa todos, junta e liga cada canal ao que tem o mesmo nome
+  // (ver lib/epg.js). Nenhum cobre tudo sozinho — por isso são vários, um completando o outro.
+  // Não há contrato com esses serviços: se um sair do ar, a grade fica com o que os outros têm.
+  // A grade oficial do fornecedor do sinal, quando houver, entra no lugar pelo painel.
+  // TV_GRADE_PADRAO=0 desliga (nos testes fica desligado: teste não sai para a internet);
+  // TV_GRADE_FONTES troca a lista (endereços separados por espaço).
+  grade: {
+    fontesPadrao: (process.env.TV_GRADE_PADRAO ? process.env.TV_GRADE_PADRAO !== '0' : process.env.NODE_ENV !== 'test')
+      ? (process.env.TV_GRADE_FONTES || [
+        'https://epgshare01.online/epgshare01/epg_ripper_BR1.xml.gz',
+        'https://epgshare01.online/epgshare01/epg_ripper_BR2.xml.gz',
+        'https://www.open-epg.com/files/brazil1.xml.gz',
+        'https://www.open-epg.com/files/brazil2.xml.gz',
+        'https://www.open-epg.com/files/brazil3.xml.gz',
+        'https://www.open-epg.com/files/brazil4.xml.gz',
+      ].join(' ')).split(/\s+/).filter(Boolean)
+      : [],
+    // De quantas em quantas horas a grade é buscada de novo.
+    atualizarHoras: Number(process.env.TV_GRADE_HORAS) || 6,
+  },
   // Conversão automática das versões menores (Full HD, HD e SD) a partir do arquivo enviado.
   ffmpeg: process.env.TV_FFMPEG || 'ffmpeg',
   ffprobe: process.env.TV_FFPROBE || 'ffprobe',

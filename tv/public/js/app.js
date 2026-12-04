@@ -534,10 +534,23 @@ async function telaCanais(params) {
 
 async function telaGuia(diaPedido) {
   // Sem dia escolhido, o servidor devolve a partir de agora (independe do fuso do aparelho).
-  const { canais, dia } = await api.get(diaPedido ? `/tv/guia?dia=${diaPedido}` : '/tv/guia');
-  const dias = Array.from({ length: 7 }, (_, i) => somarDias(dia, i));
+  const guia = await api.get(diaPedido ? `/tv/guia?dia=${diaPedido}` : '/tv/guia');
+  const { canais, dia } = guia;
+  const hojeDoServidor = guia.hoje ?? dia;
+  // Só os dias que têm grade (o servidor diz quais): os que já passaram e os que vêm.
+  const dias = guia.dias?.length ? guia.dias : Array.from({ length: 7 }, (_, i) => somarDias(dia, i));
+  const nomeDoDia = (d) => (d === hojeDoServidor ? 'Hoje'
+    : d === somarDias(hojeDoServidor, -1) ? 'Ontem'
+      : d === somarDias(hojeDoServidor, 1) ? 'Amanhã' : diaSemana(d));
+  const ehHoje = dia === hojeDoServidor;
+  // Hoje, todo canal aparece: o que não tem grade divulgada continua no ar e a fileira leva a
+  // ele. Nos outros dias a tela é só a programação — canal que ainda não tem a grade daquele dia
+  // não ganha uma fileira em branco; um aviso no fim diz quantos ficaram de fora.
+  // (Programa que só termina nesse dia — o filme da véspera que passa da meia-noite — não conta.)
+  const daTela = ehHoje ? canais : canais.filter((c) => c.programas.some((p) => !guia.de || p.inicio >= guia.de));
+  const semGradeNoDia = canais.length - daTela.length;
 
-  const linhas = canais.map((c) => el('div', { class: 'guia-linha' },
+  const linhas = daTela.map((c) => el('div', { class: 'guia-linha' },
     (() => {
       const b = el('button', { class: 'guia-canal' },
         el('div', { class: 'logo' }, arte(c.logo) ? el('img', { src: arte(c.logo, 160), alt: '', loading: 'lazy' }) : String(c.numero)),
@@ -575,20 +588,38 @@ async function telaGuia(diaPedido) {
         ]));
         return b;
       })
-      : el('div', { class: 'cartao fundo pequeno mudo' }, 'Sem grade publicada para este dia.'))));
+      // Canal sem grade divulgada: continua no ar, 24 horas — a fileira diz isso e leva ao canal,
+      // em vez de um aviso que parece defeito.
+      : ehHoje
+        ? (() => {
+          const b = el('button', { class: 'guia-programa agora sem-grade' },
+            el('div', { class: 'hora' }, 'No ar agora'),
+            el('div', { style: 'font-weight:700;font-size:13.5px' }, 'Programação ao vivo, 24 horas'),
+            el('div', { class: 'mini apagado', style: 'margin-top:4px' }, 'Toque para assistir. A grade deste canal não é divulgada.'));
+          b.addEventListener('click', () => tocarCanal(c));
+          return b;
+        })()
+        : null)));
 
   limpar(conteudo, el('div', { class: 'secao' },
     el('h1', {}, 'Guia de programação'),
-    el('div', { class: 'linha', style: 'margin-bottom:16px' }, dias.map((d, i) => el('button', {
-      class: `btn pequeno${(i === 0 ? !diaPedido : d === diaPedido) ? ' primario' : ' vazio'}`,
-      onclick: () => ir(i === 0 ? '#/guia' : `#/guia?dia=${d}`),
-    }, i === 0 ? 'Hoje' : diaSemana(d)))),
-    el('div', { class: 'guia' }, linhas.length ? linhas : vazio('Nenhum canal disponível.'))));
+    el('div', { class: 'guia-dias' }, dias.map((d) => el('button', {
+      class: `btn pequeno${d === dia ? ' primario' : ' vazio'}`,
+      onclick: () => ir(d === hojeDoServidor ? '#/guia' : `#/guia?dia=${d}`),
+    }, nomeDoDia(d)))),
+    el('div', { class: 'guia' }, linhas.length ? linhas
+      : vazio(canais.length ? 'A grade deste dia ainda não foi divulgada.' : 'Nenhum canal disponível.')),
+    semGradeNoDia && linhas.length ? el('p', { class: 'pequeno mudo guia-nota' },
+      `${semGradeNoDia === 1 ? '1 canal ainda não tem' : `${semGradeNoDia} canais ainda não têm`} a grade deste dia divulgada.`) : null));
   // Cada fileira começa no programa que está no ar (ou no começo do dia, se for outro dia).
   for (const faixa of conteudo.querySelectorAll('.guia-programas')) {
     const noAr = faixa.querySelector('.guia-programa.agora');
     if (noAr) faixa.scrollLeft = Math.max(0, noAr.offsetLeft - faixa.offsetLeft - 8);
   }
+  // Com dias para trás na fila, o dia escolhido pode ficar fora da tela no celular.
+  const escolhido = conteudo.querySelector('.guia-dias .btn.primario');
+  const fila = escolhido?.parentElement;
+  if (fila) fila.scrollLeft = Math.max(0, escolhido.offsetLeft - fila.offsetLeft - 8);
 }
 
 // ---------------------------------------------------------------- Catálogo

@@ -155,6 +155,9 @@ CREATE TABLE IF NOT EXISTS canais (
   id_publico TEXT,
   -- Identificador do canal no XMLTV da grade (varia conforme o provedor de EPG).
   id_epg TEXT,
+  -- 1 quando foi a importação da grade que ligou o canal pelo nome (e pode ligar de novo a uma
+  -- fonte melhor); 0 quando a operação preencheu o identificador à mão, e ele não é trocado.
+  id_epg_auto INTEGER NOT NULL DEFAULT 0,
   plano_minimo_id INTEGER REFERENCES planos(id),
   classificacao INTEGER NOT NULL DEFAULT 0 CHECK (classificacao IN (0,10,12,14,16,18)),
   regiao TEXT,
@@ -481,6 +484,9 @@ const CONFIG_PADRAO = {
   // uma vez por dia (o provedor é escolhido pela operação).
   epg_url: '',
   epg_importado_em: '',
+  // '1' depois que as fontes públicas de grade foram postas em `epg_url` pela primeira vez: se a
+  // operação apagar o endereço depois, ele não volta sozinho.
+  epg_padrao_aplicado: '',
   // Quantos canais ao vivo ficam sempre ligados: '' (o padrão do servidor), um número (os N
   // mais assistidos) ou 'todos'. Fica aqui, e não só no .env, para a operação mudar pelo painel.
   canais_quentes: '',
@@ -571,6 +577,7 @@ function migrar(db) {
   if (!colunas.includes('cabecalhos')) db.exec('ALTER TABLE canais ADD COLUMN cabecalhos TEXT');
   if (!colunas.includes('id_publico')) db.exec('ALTER TABLE canais ADD COLUMN id_publico TEXT');
   if (!colunas.includes('id_epg')) db.exec('ALTER TABLE canais ADD COLUMN id_epg TEXT');
+  if (!colunas.includes('id_epg_auto')) db.exec('ALTER TABLE canais ADD COLUMN id_epg_auto INTEGER NOT NULL DEFAULT 0');
   if (!colunas.includes('logo_luz')) db.exec('ALTER TABLE canais ADD COLUMN logo_luz REAL');
   // Codecs que a origem entrega, guardados no último teste de sinal. Servem para a conversão
   // escolher o que fazer com cada canal sem abrir uma segunda conexão na origem (muito
@@ -668,6 +675,7 @@ function lerConfig(db) {
     aviso_home: c.aviso_home ?? '',
     epg_url: c.epg_url ?? '',
     epg_importado_em: c.epg_importado_em ?? '',
+    epg_padrao_aplicado: c.epg_padrao_aplicado ?? '',
     // Quantos canais ficam sempre ligados: '' (o padrão do servidor), um número, ou 'todos'.
     canais_quentes: c.canais_quentes ?? '',
     srt_atraso_ms: c.srt_atraso_ms ?? '',

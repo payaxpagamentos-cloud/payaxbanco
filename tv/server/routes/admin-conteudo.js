@@ -136,8 +136,10 @@ module.exports = (db) => {
     const atual = achar('canais', req.params.id, 'Canal');
     const c = dadosCanal({ ...atual, ...req.body }, atual.id);
     db.prepare(`UPDATE canais SET numero = ?, nome = ?, slug = ?, descricao = ?, categoria = ?, fonte = ?, url_hls = ?, url_embed = ?, observacao = ?,
-        id_epg = ?, relay = ?, logo_midia_id = ?, plano_minimo_id = ?, classificacao = ?, regiao = ?, melhoria = ?, atracoes = ?, ordem = ?, ativo = ?, atualizado_em = ? WHERE id = ?`)
-      .run(c.numero, c.nome, c.slug, c.descricao, c.categoria, c.fonte, c.url_hls, c.url_embed, c.observacao, c.id_epg, c.relay, c.logo_midia_id,
+        id_epg = ?, id_epg_auto = ?, relay = ?, logo_midia_id = ?, plano_minimo_id = ?, classificacao = ?, regiao = ?, melhoria = ?, atracoes = ?, ordem = ?, ativo = ?, atualizado_em = ? WHERE id = ?`)
+      // Identificador da grade trocado pela operação passa a ser "à mão": a importação não mexe mais.
+      .run(c.numero, c.nome, c.slug, c.descricao, c.categoria, c.fonte, c.url_hls, c.url_embed, c.observacao, c.id_epg,
+        (c.id_epg ?? '') === (atual.id_epg ?? '') ? (atual.id_epg_auto ?? 0) : 0, c.relay, c.logo_midia_id,
         c.plano_minimo_id, c.classificacao, c.regiao, c.melhoria, c.atracoes, c.ordem, c.ativo, agora(), atual.id);
     // Trocou o endereço do sinal: o cache da lista antiga não serve mais.
     if (atual.url_hls && c.url_hls !== atual.url_hls) relay.cacheLista.delete(atual.url_hls);

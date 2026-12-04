@@ -110,11 +110,31 @@ module.exports = (db) => {
   r.get('/guia', (req, res) => {
     const diaPedido = req.query.dia ? v.data(req.query.dia, 'o dia') : null;
     const dia = diaPedido ?? hoje();
-    const de = req.query.de ? v.instante(req.query.de, 'o início')
-      : diaPedido ? inicioDia(diaPedido) : new Date(Date.now() - 2 * 3600_000).toISOString();
+    // "Hoje" é o dia inteiro, desde a meia-noite — o que já passou também aparece, e a tela
+    // abre no programa que está no ar — mais a madrugada seguinte, para quem olha o guia às 23h
+    // ver o que vem depois da meia-noite. Outro dia qualquer é o dia cheio.
+    const de = req.query.de ? v.instante(req.query.de, 'o início') : inicioDia(dia);
     const ate = req.query.ate ? v.instante(req.query.ate, 'o fim')
-      : diaPedido ? inicioDia(somarDias(diaPedido, 1)) : new Date(Date.now() + 36 * 3600_000).toISOString();
+      : diaPedido ? inicioDia(somarDias(diaPedido, 1))
+        : new Date(Date.parse(inicioDia(somarDias(dia, 1))) + 6 * 3600_000).toISOString();
     const montar = () => {
+      // Os dias que têm grade, de três dias atrás até daqui a uma semana: a tela só oferece
+      // esses. Antes ela oferecia sempre sete dias, e os últimos abriam vazios, canal por canal
+      // com "sem grade" — a grade pública cobre uns quatro dias à frente.
+      // "Ter grade" é boa parte dos canais ter a programação do dia de verdade: programas que
+      // começam nele e cobrem pelo menos meio dia. O filme de domingo que acaba na madrugada de
+      // segunda não faz a segunda "ter grade", nem as três últimas horas da véspera da primeira
+      // importação — esses dias abririam quase em branco, e ficam de fora.
+      const canaisNoDia = db.prepare(`SELECT COUNT(*) AS n FROM (SELECT canal_id FROM programas WHERE inicio >= ? AND inicio < ?
+        GROUP BY canal_id HAVING (julianday(MAX(fim)) - julianday(MIN(inicio))) * 24 >= 12)`);
+      const atual = hoje();
+      const noDia = (d) => canaisNoDia.get(inicioDia(d), inicioDia(somarDias(d, 1))).n;
+      const minimo = Math.max(1, Math.ceil(noDia(atual) * 0.3));
+      const dias = [];
+      for (let i = -3; i <= 7; i += 1) {
+        const d = somarDias(atual, i);
+        if (i === 0 || noDia(d) >= minimo) dias.push(d);
+      }
       const canais = catalogo.canaisAoVivo(db, req.perfilView, req.acesso);
       // Agrupa numa passada. Antes cada canal filtrava a lista inteira de programas: com 116
       // canais e ~6 mil programas na janela, eram quase 700 mil comparações por pedido.
@@ -128,7 +148,7 @@ module.exports = (db) => {
           classificacao: p.classificacao, categoria: p.categoria, ao_vivo: Boolean(p.ao_vivo), andamento: epg.andamento(p),
         });
       }
-      return JSON.stringify({ dia, de, ate, canais: canais.map((c) => ({ ...c, programas: porCanal.get(c.id) ?? [] })) });
+      return JSON.stringify({ dia, hoje: atual, dias, de, ate, canais: canais.map((c) => ({ ...c, programas: porCanal.get(c.id) ?? [] })) });
     };
     // O guia é a resposta mais pesada da plataforma (mais de 1 MB antes de comprimir) e sai
     // igual para todo mundo que tem a mesma faixa etária e o mesmo plano. Guardado já em texto,

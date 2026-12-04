@@ -284,32 +284,47 @@ Para conferir o que está valendo:  `grep TV_AO_VIVO /opt/playtechvip/.env`
 
 ### O que ficou em aberto
 
-**Grade de programação (EPG).** Não há fonte configurada, então todo canal mostra
-"Programação ao vivo" em vez do nome do programa, e a aba Guia fica vazia de conteúdo. A
-plataforma importa XMLTV e casa os canais sozinha (`scripts/epg-mapear.js`), mas o endereço do
-arquivo é escolha da operação — o projeto não embute nenhum de propósito.
+**Grade de programação (EPG).** A partir da versão 2026.12.04-3 a plataforma publica a grade
+sozinha. Servidor que não tem endereço de grade cadastrado ganha, ao subir, seis arquivos XMLTV
+públicos e gratuitos (epgshare01 e open-epg, grade dos canais brasileiros), baixa todos, junta e
+liga cada canal ao de mesmo nome que tiver a programação mais cheia. A busca se repete de 6 em 6
+horas; importação que falha não apaga nada.
 
-O caminho natural é **pedir ao fornecedor do sinal**: quem licencia os canais normalmente
-entrega a grade junto, e é a fonte que corresponde exatamente ao que está sendo transmitido.
-Fonte pública de terceiros não foi indicada aqui porque não houve como testar cobertura,
-atualização nem licença — e grade de emissora retransmitida sem autorização é problema jurídico,
-não técnico.
+Medido no banco com os 116 canais: **102 ficam com a grade completa** (TV aberta inteira, esportes,
+filmes, séries, notícias, infantis), de hoje à meia-noite até uns quatro dias à frente. O que já
+passou fica guardado por sete dias, então o Guia vai ganhando "Ontem" e os dias anteriores com o
+servidor no ar. Ficam sem grade os canais que nenhuma fonte pública traz: os canais próprios em
+laço (Chaves, Chapolin, Animes, Clássicos, Reality, câmeras de A Fazenda) e os que as fontes dão
+como "canal não disponível" (Comedy Central, Nickelodeon, Nick Jr., MTV, MTV Pop, Baby TV). No
+Guia eles aparecem como "Programação ao vivo, 24 horas", e o toque abre o canal.
 
-Com a URL em mãos, o caminho mais curto é o painel: **Configurações → Grade dos canais abertos
-(EPG)**, colar o endereço e tocar em **Importar a grade agora**. A importação liga os canais à
-grade pelo nome, sozinha (o que foi preenchido à mão em "identificador na grade" não é trocado), e
-o aviso diz quantos programas entraram e em quantos canais. Canal que não casou pelo nome recebe o
-identificador à mão, em Canais → editar.
+O que é bom saber sobre essas fontes:
 
-Pela linha de comando, para ver antes o que o arquivo traz:
+- **Não há contrato com elas.** São serviços de terceiros, mantidos por voluntários. Podem sair do
+  ar, mudar de endereço ou vir com um canal vazio num dia — por isso são várias, e a plataforma
+  troca o canal de fonte sozinha quando a dele vem vazia. Uma fonte que estava com os horários
+  deslocados no dia do teste (epg.pw anunciava o jornal da manhã às quatro da tarde) ficou de fora.
+- **A grade oficial do fornecedor do sinal continua sendo o melhor caminho**: é a que corresponde
+  exatamente ao que está sendo transmitido. Quando ele entregar o endereço, é só trocar em
+  **Configurações → Grade de programação (EPG)** — um endereço por linha — e tocar em **Importar a
+  grade agora**. Dá para manter as públicas embaixo, completando o que a oficial não trouxer.
+- Apagar os endereços desliga a busca; eles não voltam sozinhos. `TV_GRADE_PADRAO=0` no `.env`
+  impede que sejam cadastrados num servidor novo, `TV_GRADE_FONTES` troca a lista e
+  `TV_GRADE_HORAS` muda o intervalo.
+
+A importação liga os canais à grade pelo nome (o que foi preenchido à mão em "identificador na
+grade" não é trocado enquanto esse identificador trouxer programas), e o aviso diz quantos
+programas entraram e em quantos canais. Canal que não casou pelo nome recebe o identificador à
+mão, em Canais → editar; a grade de um canal também pode ser digitada no painel, programa por
+programa.
+
+Pela linha de comando, para ver o que um arquivo traz:
 
 ```bash
 cd /opt/playtechvip
 sudo docker compose exec app node scripts/epg-mapear.js --listar <url>   # ver o que o arquivo traz
 sudo docker compose exec app node scripts/epg-mapear.js <url>            # casar e importar
 ```
-
-Depois disso a importação diária passa a casar sozinha, e o guia enche.
 
 **Com a grade no ar, o carrossel da tela inicial muda sozinho**: em vez dos programas em
 destaque, passa a anunciar o que cada canal está passando naquele momento ("Jornal Hoje · Globo ·

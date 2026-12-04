@@ -427,17 +427,21 @@ async function telaConfig(c) {
     el('div', { class: 'duas' },
       campo('Créditos finais (segundos) — marca como assistido', { name: 'creditos_s', type: 'number', min: 0, max: 1800, value: config.creditos_s }),
       campo('Voltar quantos segundos ao retomar', { name: 'retomar_folga_s', type: 'number', min: 0, max: 120, value: config.retomar_folga_s })),
-    el('h2', { style: 'margin-top:18px' }, 'Grade dos canais abertos (EPG)'),
-    campo('Endereço do arquivo XMLTV', { name: 'epg_url', maxlength: 1000, value: config.epg_url ?? '', placeholder: 'https://provedor-de-grade.exemplo/br.xml.gz' },
-      'A plataforma busca este arquivo uma vez por dia e preenche a programação dos canais — é ela que faz o carrossel da tela inicial mostrar o que está no ar agora. Os canais são ligados à grade pelo nome, sozinhos. Aceita .xml e .xml.gz. O provedor é escolhido por vocês (a emissora, a afiliada ou um serviço de grade).'),
+    el('h2', { style: 'margin-top:18px' }, 'Grade de programação (EPG)'),
+    el('label', { class: 'campo' }, 'Endereços dos arquivos XMLTV (um por linha)',
+      el('textarea', { name: 'epg_url', maxlength: 1000, rows: 7, placeholder: 'https://provedor-de-grade.exemplo/br.xml.gz', style: 'font-size:13px' },
+        (config.epg_url ?? '').split(/\s+/).filter(Boolean).join('\n')),
+      el('span', { class: 'mini apagado' },
+        'A plataforma busca estes arquivos de poucas em poucas horas, junta e preenche a programação dos canais — o Guia do app e o carrossel da tela inicial saem daqui. Os canais são ligados à grade pelo nome, sozinhos. Aceita .xml e .xml.gz. Os endereços que já vêm preenchidos são fontes públicas e gratuitas: cobrem quase todos os canais, mas não têm contrato com vocês e podem falhar num canal ou outro. Se o fornecedor do sinal entregar a grade oficial, é só trocar pelo endereço dele.')),
     el('div', { class: 'linha' },
       (() => {
         const b = el('button', { type: 'button', class: 'btn pequeno' }, 'Importar a grade agora');
         b.addEventListener('click', () => acao(b, async () => {
-          const url = f.querySelector('input[name=epg_url]').value.trim();
+          const url = f.querySelector('textarea[name=epg_url]').value.trim().split(/\s+/).filter(Boolean).join(' ');
           if (!url) throw new Error('Cadastre o endereço do XMLTV primeiro.');
           const r = await api.post('/admin/epg/importar-url', { url });
-          toast(`${r.importados} programa(s) importados em ${r.canais} canal(is).${r.casados ? ` ${r.casados} canal(is) ligados à grade pelo nome.` : ''}`);
+          const falhas = (r.fontes ?? []).filter((x) => !x.ok).length;
+          toast(`${r.importados} programa(s) importados em ${r.canais} canal(is).${r.casados ? ` ${r.casados} canal(is) ligados à grade pelo nome.` : ''}${falhas ? ` ${falhas} endereço(s) não responderam.` : ''}`);
         }));
         return b;
       })(),

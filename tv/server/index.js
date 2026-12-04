@@ -7,7 +7,7 @@ const { encerrarSessoesMortas } = require('./lib/player');
 const { rodarCobranca } = require('./lib/assinaturas');
 const { verificarSinais } = require('./lib/relay');
 const aovivo = require('./lib/aovivo');
-const { atualizarGradeAutomatica, limparAntigos } = require('./lib/epg');
+const { atualizarGradeAutomatica, limparAntigos, aplicarFontesPadrao } = require('./lib/epg');
 const transcodificar = require('./lib/transcodificar');
 
 const db = abrir();
@@ -46,15 +46,22 @@ cada(15 * 60_000, 'verificação de sinal', () => { verificarSinais(db).catch(()
 // esta volta de 30 em 30 segundos é quem desliga o que ninguém está mais assistindo e quem
 // derruba a conversão de um canal que a operação tirou do ar.
 cada(30_000, 'canais ao vivo', () => aovivo.sincronizar(db));
-// Grade dos canais abertos: busca o XMLTV cadastrado e limpa o que já passou.
+// Grade de programação: busca os XMLTV cadastrados e limpa o que passou há mais de uma semana.
+// De poucas em poucas horas, e não uma vez por dia: as fontes públicas têm dia em que um canal
+// vem vazio de manhã e cheio à tarde, e a importação seguinte é quem conserta. Importação que
+// falha não apaga nada — a grade fica como estava.
 const cuidarDaGrade = () => {
   const removidos = limparAntigos(db, 7);
   if (removidos) console.log(`[${config.marca}] Grade: ${removidos} programa(s) antigo(s) removido(s).`);
   return atualizarGradeAutomatica(db)
-    .then((r) => r && console.log(`[${config.marca}] Grade atualizada: ${r.importados} programa(s).`))
+    .then((r) => {
+      if (!r) return;
+      console.log(`[${config.marca}] Grade atualizada: ${r.importados} programa(s) em ${r.canais} canal(is).`);
+      for (const f of r.fontes ?? []) if (!f.ok) console.warn(`[${config.marca}] Grade: a fonte ${f.url} não respondeu (${f.erro}).`);
+    })
     .catch((err) => console.error(`[${config.marca}] Falha ao atualizar a grade:`, err.message));
 };
-cada(24 * 60 * 60_000, 'atualização da grade', cuidarDaGrade);
+cada(config.grade.atualizarHoras * 60 * 60_000, 'atualização da grade', cuidarDaGrade);
 
 setTimeout(() => {
   try { rodarCobranca(db); } catch (err) { console.error(`[${config.marca}] Falha na cobrança:`, err.message); }
@@ -69,11 +76,14 @@ setTimeout(() => {
   // Conversões que ficaram pela metade num reinício voltam para a fila.
   const retomadas = transcodificar.retomar(db);
   if (retomadas) console.log(`[${config.marca}] ${retomadas} conversão(ões) retomada(s).`);
-  // Num servidor que reinicia todo dia, a atualização de 24 em 24 horas nunca chegaria a rodar:
-  // ao subir, põe a grade em dia se a última importação já passou de 12 horas.
+  // Num servidor que reinicia todo dia, a atualização periódica nunca chegaria a rodar: ao subir,
+  // põe a grade em dia se a última importação já passou do intervalo. Servidor que nunca teve
+  // endereço de grade ganha antes as fontes públicas — é o que faz o guia aparecer preenchido
+  // sem ninguém precisar cadastrar nada.
   try {
+    if (aplicarFontesPadrao(db)) console.log(`[${config.marca}] Grade: fontes públicas cadastradas (${config.grade.fontesPadrao.length}). Dá para trocar em Configurações.`);
     const { epg_importado_em: ultima } = lerConfig(db);
-    const velha = !ultima || Date.now() - new Date(ultima).getTime() > 12 * 60 * 60_000;
+    const velha = !ultima || Date.now() - new Date(ultima).getTime() > config.grade.atualizarHoras * 60 * 60_000;
     if (velha) cuidarDaGrade();
   } catch (err) { console.error(`[${config.marca}] Falha ao conferir a grade:`, err.message); }
 }, 3000).unref();
