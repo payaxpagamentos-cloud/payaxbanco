@@ -808,3 +808,46 @@ test('descanso: sem ninguém usando, os sempre ligados desligam (até os marcado
   Date.now = () => agora() + 999 * 60_000;
   assert.deepEqual(aovivo.canaisQuentes(canais, s.db).map((c) => c.numero).sort(), [76, 77]);
 });
+
+test('zapear não deixa rastro: canal por onde a pessoa só passou cai em segundos, o assistido fica', async (t) => {
+  const s = await iniciar();
+  t.after(async () => { await aovivo.desligarTudo(); await s.fechar(); });
+  const admin = await s.adminLogin();
+  const antes = { ...config.aoVivo };
+  t.after(() => { Object.assign(config.aoVivo, antes); delete config.aoVivo.recursosFixos; });
+  Object.assign(config.aoVivo, { recursosFixos: { memoriaLivreMB: 8000, nucleos: 4 }, quentes: [], quentesAutomaticos: 0,
+    ociosoSegundos: 900, aquecidoSegundos: 45, relanceSegundos: 30 });
+
+  const ids = [];
+  for (let n = 1; n <= 3; n += 1) {
+    ids.push((await s.post('/admin/canais', { numero: 500 + n, nome: `Zap ${n}`, fonte: 'rtmp', url_hls: `rtmp://origem.interna/live/z${n}` }, admin)).dados.canal.id);
+  }
+  const c = await s.assinante('zapeia@exemplo.com.br', { plano: 2 });
+  const outro = await s.assinante('assiste@exemplo.com.br', { plano: 2 });
+  const abrir = async (id, quem = c) => {
+    const r = await s.post('/play/abrir', { tipo: 'canal', canal_id: id }, quem.token, quem.comPerfil);
+    assert.equal(r.status, 201, JSON.stringify(r.dados));
+    return r.dados;
+  };
+  const fechar = (tela, quem = c) => s.post('/play/fechar', { sessao_id: tela.sessao_id }, quem.token);
+
+  // 1º canal: abriu e saiu em seguida (deslizou para o próximo).
+  await fechar(await abrir(ids[0]));
+  // 2º canal: assistiu cinco minutos e fechou.
+  const assistido = await abrir(ids[1]);
+  s.db.prepare('UPDATE sessoes_player SET iniciada_em = ? WHERE id = ?').run(new Date(Date.now() - 300_000).toISOString(), assistido.sessao_id);
+  await fechar(assistido);
+  // 3º canal: a pessoa passou de relance, mas outro assinante está com ele aberto — em pausa,
+  // sem pedir a lista: é a tela aberta dele que segura o canal.
+  await abrir(ids[2], outro);
+  await fechar(await abrir(ids[2]));
+
+  for (const id of ids) assert.equal(aovivo.situacao(id).convertendo, true, 'logo depois de fechar, todos ainda de pé (voltar é na hora)');
+
+  // Passados os 45 s (aqui o prazo vira 44 s para não esperar): só o canal da passagem cai.
+  config.aoVivo.ociosoSegundos = 44;
+  aovivo.limparOciosos();
+  assert.equal(aovivo.situacao(ids[0]).convertendo, false, 'canal só de passagem desliga logo');
+  assert.equal(aovivo.situacao(ids[1]).convertendo, true, 'canal assistido de verdade continua morno');
+  assert.equal(aovivo.situacao(ids[2]).convertendo, true, 'canal com outra pessoa assistindo não cai');
+});

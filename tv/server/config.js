@@ -200,6 +200,12 @@ module.exports = {
     // só por este tempo se ninguém abrir de fato. Curto de propósito: quem passeia pela lista
     // não pode deixar um rastro de canais convertendo.
     aquecidoSegundos: Number(process.env.TV_AO_VIVO_AQUECIDO_S) || 45,
+    // Tela de canal que fechou antes deste tempo foi só uma passagem: a pessoa estava zapeando
+    // (no player dá para trocar de canal deslizando o dedo). O canal por onde ela passou não
+    // fica os 15 minutos de `ociosoSegundos` convertendo — cai em `aquecidoSegundos`, como o
+    // canal aquecido e não aberto. Sem isto, uma zapeada por vinte canais deixava vinte
+    // conversões de pé por um quarto de hora, e o servidor tem dois núcleos.
+    relanceSegundos: Number(process.env.TV_AO_VIVO_RELANCE_S) || 30,
     // Quanto o assinante espera, ao abrir um canal frio, antes de a plataforma desistir.
     //
     // Precisa caber a conversão dos três pedaços iniciais, que ficam prontos lá pelos 12s: um

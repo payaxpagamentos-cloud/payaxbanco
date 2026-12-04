@@ -295,7 +295,13 @@ Fonte pública de terceiros não foi indicada aqui porque não houve como testar
 atualização nem licença — e grade de emissora retransmitida sem autorização é problema jurídico,
 não técnico.
 
-Com a URL em mãos:
+Com a URL em mãos, o caminho mais curto é o painel: **Configurações → Grade dos canais abertos
+(EPG)**, colar o endereço e tocar em **Importar a grade agora**. A importação liga os canais à
+grade pelo nome, sozinha (o que foi preenchido à mão em "identificador na grade" não é trocado), e
+o aviso diz quantos programas entraram e em quantos canais. Canal que não casou pelo nome recebe o
+identificador à mão, em Canais → editar.
+
+Pela linha de comando, para ver antes o que o arquivo traz:
 
 ```bash
 cd /opt/playtechvip
@@ -304,6 +310,12 @@ sudo docker compose exec app node scripts/epg-mapear.js <url>            # casar
 ```
 
 Depois disso a importação diária passa a casar sozinha, e o guia enche.
+
+**Com a grade no ar, o carrossel da tela inicial muda sozinho**: em vez dos programas em
+destaque, passa a anunciar o que cada canal está passando naquele momento ("Jornal Hoje · Globo ·
+até 14:45"), com o botão "Assista agora" abrindo o canal. A TV aberta vai na frente. A foto é a
+do programa de mesmo nome em Destaques e home → Fotos dos programas; sem foto, o quadro leva o
+logo do canal. Sem grade, o carrossel continua como era.
 
 **Dimensionamento para a base inteira.** A máquina atual (7 GB de RAM, 4 núcleos) atende um
 piloto de algumas centenas de assinantes simultâneos. O limite não é o processador nem a

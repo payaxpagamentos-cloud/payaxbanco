@@ -429,7 +429,7 @@ async function telaConfig(c) {
       campo('Voltar quantos segundos ao retomar', { name: 'retomar_folga_s', type: 'number', min: 0, max: 120, value: config.retomar_folga_s })),
     el('h2', { style: 'margin-top:18px' }, 'Grade dos canais abertos (EPG)'),
     campo('Endereço do arquivo XMLTV', { name: 'epg_url', maxlength: 1000, value: config.epg_url ?? '', placeholder: 'https://provedor-de-grade.exemplo/br.xml.gz' },
-      'A plataforma busca este arquivo uma vez por dia e preenche a programação dos canais. Aceita .xml e .xml.gz. O provedor é escolhido por vocês (a emissora, a afiliada ou um serviço de grade).'),
+      'A plataforma busca este arquivo uma vez por dia e preenche a programação dos canais — é ela que faz o carrossel da tela inicial mostrar o que está no ar agora. Os canais são ligados à grade pelo nome, sozinhos. Aceita .xml e .xml.gz. O provedor é escolhido por vocês (a emissora, a afiliada ou um serviço de grade).'),
     el('div', { class: 'linha' },
       (() => {
         const b = el('button', { type: 'button', class: 'btn pequeno' }, 'Importar a grade agora');
@@ -437,7 +437,7 @@ async function telaConfig(c) {
           const url = f.querySelector('input[name=epg_url]').value.trim();
           if (!url) throw new Error('Cadastre o endereço do XMLTV primeiro.');
           const r = await api.post('/admin/epg/importar-url', { url });
-          toast(`${r.importados} programa(s) importados em ${r.canais} canal(is).`);
+          toast(`${r.importados} programa(s) importados em ${r.canais} canal(is).${r.casados ? ` ${r.casados} canal(is) ligados à grade pelo nome.` : ''}`);
         }));
         return b;
       })(),

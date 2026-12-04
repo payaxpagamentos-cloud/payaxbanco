@@ -808,7 +808,7 @@ async function telaGrade(c, canalIdPedido) {
       if (!entrada.files[0]) throw new Error('Escolha o arquivo XMLTV.');
       const xml = await lerTexto(entrada.files[0]);
       const r = await api.post(`/admin/epg/xmltv${soEsteCanal.checked ? `?canal_id=${canal.id}` : ''}`, xml, { tipo: 'application/xml' });
-      toast(`${r.importados} programa(s) importados em ${r.canais} canal(is).`);
+      toast(`${r.importados} programa(s) importados em ${r.canais} canal(is).${r.casados ? ` ${r.casados} canal(is) ligados à grade pelo nome.` : ''}`);
       fechar('importado');
     }));
     return [

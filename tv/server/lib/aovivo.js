@@ -570,6 +570,25 @@ function marcarUso(id) {
   ultimaAtividade = Date.now();
 }
 
+/**
+ * A tela deste canal fechou depois de poucos segundos: a pessoa só passou por ele, zapeando.
+ *
+ * O canal passa a contar como "usado há muito tempo", de modo que a limpeza de ociosos o
+ * desligue em `aquecidoSegundos` (45 s) em vez de em `ociosoSegundos` (15 min). Quem voltar
+ * nele dentro desse tempo ainda entra na hora.
+ *
+ * Quem chama (a rota de fechar a tela) só faz isto quando não há outra tela aberta no canal. E,
+ * de todo modo, cada pedido de lista de um player marca o uso de novo, e canal sempre ligado nem
+ * passa pela limpeza de ociosos.
+ */
+function passouDeRelance(id) {
+  const e = vivos.get(id);
+  if (!e) return false;
+  const limite = Math.min(Date.now(), Date.now() - (config.aoVivo.ociosoSegundos - config.aoVivo.aquecidoSegundos) * 1000);
+  if ((e.ultimoUso ?? 0) > limite) e.ultimoUso = limite;
+  return true;
+}
+
 // ---------------------------------------------------------------- descanso
 //
 // Sem ninguém usando a plataforma por `config.aoVivo.descansoMin`, os canais sempre ligados
@@ -1008,7 +1027,7 @@ module.exports = {
   pedacosNaLista, resumoDaLista, daParaAssistir, maisVistos, canaisQuentes, partidas, recursos, cabeMaisUm, alvoDeQuentes,
   resumoDosQuentes: () => ({ ...resumoDosQuentes }),
   aquecer, comAtrasoSrt, medirProcessador, processadorEmUso,
-  garantir, marcarUso, limparOciosos, registrarAtividade,
+  garantir, marcarUso, passouDeRelance, limparOciosos, registrarAtividade,
   // Os canais com conversão de pé agora (o Monitoramento olha a lista de cada um).
   idsConvertendo: () => [...vivos.keys()].filter((id) => vivos.get(id)?.processo),
   // Quanto cada conversão está gastando agora (núcleos; null = acabou de ligar, sem medida ainda).

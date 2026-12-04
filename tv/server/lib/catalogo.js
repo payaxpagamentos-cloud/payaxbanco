@@ -158,7 +158,7 @@ function canaisAoVivo(db, perfil, acesso, { limite = 500 } = {}) {
   // servidor. Agora é calculado uma vez a cada 20 s por faixa etária.
   // A versão dos canais entra na chave: mexeu num canal pelo painel, vale na hora.
   const base = memoriaCanais(db).obter(`${limiteIdade(perfil)}|${limite}|${embed.versaoAtual()}`, () => baseDosCanais(db, limiteIdade(perfil), limite));
-  return base.map(({ canal: c, agora: p, depois }) => ({
+  return base.map(({ canal: c, agora: p, arteAgora, depois }) => ({
     ...c,
     relay: Boolean(c.relay),
     bloqueado: Boolean((c.nivel_minimo && acesso.nivel < c.nivel_minimo) || !acesso.canais_ao_vivo),
@@ -166,7 +166,7 @@ function canaisAoVivo(db, perfil, acesso, { limite = 500 } = {}) {
     // O andamento é calculado na hora, não guardado: é o que faz a barra andar entre uma
     // atualização e outra.
     agora: p ? { id: p.id, titulo: p.titulo, subtitulo: p.subtitulo, descricao: p.descricao, inicio: p.inicio, fim: p.fim,
-      classificacao: p.classificacao, ao_vivo: Boolean(p.ao_vivo), andamento: epg.andamento(p) } : null,
+      classificacao: p.classificacao, ao_vivo: Boolean(p.ao_vivo), andamento: epg.andamento(p), arte: arteAgora } : null,
     depois,
   }));
 }
@@ -198,7 +198,16 @@ function baseDosCanais(db, idadeMaxima, limite) {
   const fotos = atracaoArtes.fotosPorChave(db);
   return canais.map((c) => {
     const atracoes = lerProgramas(c.atracoes);
-    return { canal: { ...c, atracoes, atracoes_arte: atracaoArtes.fotosDoCanal(fotos, atracoes) }, agora: noAr.get(c.id) ?? null, depois: depoisDe.get(c.id) ?? null };
+    // O programa que está no ar e o seguinte levam a foto de quem tem (a da atração de mesmo
+    // nome): é a imagem do quadro "no ar agora" da vitrine.
+    const agora = noAr.get(c.id) ?? null;
+    const depois = depoisDe.get(c.id) ?? null;
+    return {
+      canal: { ...c, atracoes, atracoes_arte: atracaoArtes.fotosDoCanal(fotos, atracoes) },
+      agora,
+      arteAgora: agora ? atracaoArtes.fotoDoPrograma(fotos, agora.titulo) : null,
+      depois: depois ? { ...depois, arte: atracaoArtes.fotoDoPrograma(fotos, depois.titulo) } : null,
+    };
   });
 }
 

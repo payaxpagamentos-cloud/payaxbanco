@@ -163,7 +163,7 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
   aoAbrir?.();
 
   // Canal que vem pelo player oficial da emissora: não é o nosso <video>, é o player dela.
-  if (dados.fonte.tipo === 'embed') return tocarNoPlayerDaEmissora(dados, { aoFechar });
+  if (dados.fonte.tipo === 'embed') return tocarNoPlayerDaEmissora(dados, { aoFechar, aoTrocar, canalId });
 
   // Dentro do app nativo da Android TV (TCL, Google TV), quem toca é o ExoPlayer do aparelho.
   if (temPonteAndroid()) return tocarNativoAndroid(dados, { aoFechar });
@@ -270,7 +270,8 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
   // Veio de outro canal que estava em tela cheia (Android, computador): tenta continuar nela.
   // Sem alarde se o navegador não deixar — a pessoa ainda tem o botão de tela cheia.
   if (vindoDeOutroCanal?.telaCheia && caixa.requestFullscreen) {
-    caixa.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* fica na janela */ });
+    // Em navegador antigo (TVs de alguns anos) a chamada não devolve promessa: daí o `?.`.
+    try { caixa.requestFullscreen({ navigationUI: 'hide' })?.catch?.(() => { /* fica na janela */ }); } catch { /* fica na janela */ }
   }
   // Teclas de mídia do controle remoto e botão Voltar da TV.
   window.playtechvipPlayer = {
@@ -757,12 +758,45 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
     esconder = setTimeout(() => { if (!video.paused && !menuAberto) caixa.classList.add('limpo'); }, 3500);
   }
   caixa.addEventListener('pointermove', mostrarControles);
+
+  // ---------- Toque na tela ----------
+  // Com o DEDO (celular e tablet), um toque só mostra ou esconde os controles; pausar e voltar a
+  // tocar é com DOIS toques seguidos. Antes um toque já pausava — e quem encosta na tela quase
+  // sempre quer ver os botões ou está começando a deslizar para trocar de canal: o canal parava
+  // sem a pessoa pedir. Com o MOUSE continua o costume de todo player: um clique pausa e dois
+  // cliques abrem a tela cheia.
+  const DUPLO_TOQUE_MS = 350;
+  const DUPLO_TOQUE_PX = 56;       // os dois toques têm de cair perto um do outro
+  let dedoEm = 0;                  // quando o dedo encostou: diz se o clique veio do toque
+  let estavaLimpo = false;         // os controles estavam escondidos quando o dedo encostou?
+  let toqueAnterior = null;
+  caixa.addEventListener('touchstart', () => {
+    dedoEm = Date.now();
+    // Guardado aqui porque o próprio toque já mexe o ponteiro, e isso mostra os controles antes
+    // de o clique chegar — sem esta memória, o toque mostraria e esconderia na mesma hora.
+    estavaLimpo = caixa.classList.contains('limpo');
+  }, { passive: true });
+  const veioDoDedo = () => Date.now() - dedoEm < 1000;
   caixa.addEventListener('click', (e) => {
     if (menuAberto) return fecharMenu();
-    if (e.target === video || e.target === cobertura) return alternar();
+    if (e.target !== video && e.target !== cobertura) return undefined;
+    if (!veioDoDedo()) return alternar();
+    const em = Date.now();
+    const duplo = toqueAnterior && em - toqueAnterior.em <= DUPLO_TOQUE_MS
+      && Math.hypot(e.clientX - toqueAnterior.x, e.clientY - toqueAnterior.y) <= DUPLO_TOQUE_PX;
+    if (duplo) {
+      toqueAnterior = null;
+      mostrarControles();
+      return alternar();
+    }
+    toqueAnterior = { em, x: e.clientX, y: e.clientY };
+    // Pausado, os controles ficam sempre à vista: é por eles (ou com dois toques) que se volta a tocar.
+    if (estavaLimpo || video.paused) mostrarControles();
+    else { clearTimeout(esconder); caixa.classList.add('limpo'); }
     return undefined;
   });
-  video.addEventListener('dblclick', () => telaCheia());
+  // Dois toques do dedo já pausam (acima): a tela cheia por duplo clique é só do mouse.
+  video.addEventListener('dblclick', () => { if (!veioDoDedo()) telaCheia(); });
   mostrarControles();
   if (document.body.classList.contains('tv')) requestAnimationFrame(() => btnTocar.focus({ preventScroll: true }));
 
@@ -807,20 +841,7 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
   async function trocarDeCanal(passo) {
     if (tipo !== 'canal' || trocando || fechado) return;
     trocando = true;
-    let lista = copia.ler('/tv/canais')?.canais;
-    if (!lista?.length) {
-      try { lista = (await buscarEGuardar('/tv/canais')).canais; } catch { lista = []; }
-    }
-    // Até três candidatos na mesma direção: se o primeiro estiver fora do ar, a troca segue para
-    // o seguinte em vez de devolver a pessoa para a lista.
-    const candidatos = [];
-    let de = canalId;
-    for (let n = 0; n < 3; n += 1) {
-      const c = vizinho(lista, de, passo);
-      if (!c || Number(c.id) === Number(canalId) || candidatos.some((x) => x.id === c.id)) break;
-      candidatos.push({ id: c.id, nome: c.nome, numero: c.numero });
-      de = c.id;
-    }
+    const candidatos = await candidatosDeTroca(canalId, passo);
     if (!candidatos.length || fechado) { trocando = false; return; }
     const telaCheia = Boolean(document.fullscreenElement ?? document.webkitFullscreenElement);
     const cortina = cortinaDeTroca(candidatos[0]);
@@ -891,6 +912,27 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
 const rotuloDoCanal = (c) => (c.numero ? `${c.numero} · ${c.nome}` : c.nome);
 
 /**
+ * Para onde a troca de canal pode ir: até três canais na mesma direção, na ordem da lista. Três,
+ * e não um, para a troca seguir adiante quando o primeiro estiver fora do ar, em vez de devolver
+ * a pessoa para a lista. Só o necessário de cada canal — a lista inteira não fica guardada.
+ */
+async function candidatosDeTroca(canalId, passo) {
+  let lista = copia.ler('/tv/canais')?.canais;
+  if (!lista?.length) {
+    try { lista = (await buscarEGuardar('/tv/canais')).canais; } catch { lista = []; }
+  }
+  const candidatos = [];
+  let de = canalId;
+  for (let n = 0; n < 3; n += 1) {
+    const c = vizinho(lista, de, passo);
+    if (!c || Number(c.id) === Number(canalId) || candidatos.some((x) => x.id === c.id)) break;
+    candidatos.push({ id: c.id, nome: c.nome, numero: c.numero });
+    de = c.id;
+  }
+  return candidatos;
+}
+
+/**
  * O que cobre a tela entre um canal e o outro: fundo preto (para a lista de canais não piscar
  * por baixo) e o número e o nome do canal que vem, como numa TV.
  */
@@ -954,7 +996,7 @@ function dicaDoDeslize() {
     if (localStorage.getItem(CHAVE)) return;
     localStorage.setItem(CHAVE, '1');
   } catch { return; }
-  setTimeout(() => toast('Deslize para o lado para trocar de canal'), 1800);
+  setTimeout(() => toast('Deslize para o lado para trocar de canal. Dois toques na tela pausam.'), 1800);
 }
 
 /**
@@ -1013,8 +1055,26 @@ async function tocarNativoAndroid(dados, { aoFechar }) {
  * com os anúncios dela — por isso aqui não há controles nossos
  * (quem manda no vídeo é o player da emissora). A tela continua contando para o limite do plano.
  */
-function tocarNoPlayerDaEmissora(dados, { aoFechar }) {
+function tocarNoPlayerDaEmissora(dados, { aoFechar, aoTrocar, canalId }) {
   let fechado = false;
+  let trocando = false;
+  // Aqui não há deslize (quem recebe o toque é o player da emissora, dentro do quadro): a troca
+  // de canal é pelas setas do topo e pelas teclas de canal do controle.
+  const trocarDeCanal = async (passo) => {
+    if (trocando || fechado) return;
+    trocando = true;
+    const candidatos = await candidatosDeTroca(canalId, passo);
+    if (!candidatos.length || fechado) { trocando = false; return; }
+    const telaCheia = Boolean(document.fullscreenElement ?? document.webkitFullscreenElement);
+    const cortina = cortinaDeTroca(candidatos[0]);
+    await fechar({ silencioso: true });
+    abrirOutroCanal({ candidatos, cortina, telaCheia, aoFechar, aoTrocar, encerrando: Promise.resolve() });
+  };
+  const seta = (nomeIcone, rotulo, passo) => {
+    const b = el('button', { class: 'pbtn', title: rotulo, 'aria-label': rotulo }, icone(nomeIcone));
+    b.addEventListener('click', () => trocarDeCanal(passo));
+    return b;
+  };
   const quadro = el('iframe', {
     src: dados.fonte.url,
     allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
@@ -1039,6 +1099,8 @@ function tocarNoPlayerDaEmissora(dados, { aoFechar }) {
             el('span', { class: 'etiqueta vivo' }, 'AO VIVO'),
             dados.info.classificacao !== undefined ? etiquetaIdade(dados.info.classificacao) : null,
             el('span', { class: 'etiqueta', title: 'A transmissão é do player oficial da emissora' }, 'Player da emissora'))),
+        canalId ? seta('voltar', 'Canal anterior', -1) : null,
+        canalId ? seta('adiante', 'Próximo canal', 1) : null,
         (() => {
           const b = el('button', { class: 'btn pequeno vazio' }, icone('tela'), 'Tela cheia');
           // Aqui o conteúdo é o player da emissora dentro de um quadro: não há <video> nosso
@@ -1061,12 +1123,17 @@ function tocarNoPlayerDaEmissora(dados, { aoFechar }) {
     }
   }, 30_000);
 
-  const teclas = (e) => { if (e.key === 'Escape' && !document.fullscreenElement) fechar(); };
+  const teclas = (e) => {
+    if (e.key === 'Escape' && !document.fullscreenElement) fechar();
+    if (!canalId) return;
+    if (e.key === 'PageUp' || e.key === 'ChannelUp' || e.keyCode === 427) trocarDeCanal(1);
+    if (e.key === 'PageDown' || e.key === 'ChannelDown' || e.keyCode === 428) trocarDeCanal(-1);
+  };
   document.addEventListener('keydown', teclas);
 
   let resolverFim;
   const fim = new Promise((r) => { resolverFim = r; });
-  async function fechar() {
+  async function fechar({ silencioso = false } = {}) {
     if (fechado) return;
     fechado = true;
     clearInterval(ping);
@@ -1076,7 +1143,7 @@ function tocarNoPlayerDaEmissora(dados, { aoFechar }) {
     caixa.remove();
     document.body.style.overflow = '';
     window.playtechvipPlayer = null;
-    aoFechar?.();
+    if (!silencioso) aoFechar?.();
     resolverFim({ titulo_id: null });
   }
   return fim;

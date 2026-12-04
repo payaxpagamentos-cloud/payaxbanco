@@ -1251,6 +1251,9 @@ body.tv .topo::before{ background: var(--bg-2); }
 .vitrine-pontos{ position: absolute; left: clamp(20px, 3.2vw, 48px); bottom: 14px; display: flex; gap: 6px; }
 .vitrine-pontos i{ display: block; width: 16px; height: 5px; border-radius: 99px; cursor: pointer; background: rgba(255,255,255,.3); transition: width .3s, background .3s; }
 .vitrine-pontos i.on{ width: 34px; background: #fff; }
+.vitrine-pontos.muitos{ gap: 5px; }
+.vitrine-pontos.muitos i{ width: 9px; }
+.vitrine-pontos.muitos i.on{ width: 24px; }
 /* Área de toque maior que o tracinho, sem mudar o desenho. */
 .vitrine-pontos i{ position: relative; }
 .vitrine-pontos i::after{ content: ''; position: absolute; inset: -12px -3px; }
@@ -1265,6 +1268,21 @@ body.tv .topo::before{ background: var(--bg-2); }
     radial-gradient(60% 110% at 0% 100%, rgba(var(--cor-rgb), .34), transparent 60%); }
 .vitrine.com-fundo .vitrine-fundo::before{ display: none; }
 .vitrine-credito{ position: absolute; right: 14px; bottom: 7px; font-size: 10px; letter-spacing: .02em; color: rgba(255,255,255,.6); text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+
+/* ---------- O quadro "no ar agora" ----------
+   O programa que a grade diz que o canal está passando. O título vem da grade e pode ser comprido
+   ("Sessão da Tarde - O Diário da Princesa 2"): fica em até três linhas e o resto vira reticências,
+   para o botão "Assista agora" nunca sair da tela. A barrinha mostra quanto do programa já passou. */
+.vitrine.no-ar h1{ display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; padding-bottom: .08em; }
+.vitrine.no-ar .vitrine-apoio{ display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.vitrine-andamento{ max-width: min(340px, 78%); height: 4px; border-radius: 99px; margin: -8px 0 20px; }
+.vitrine-andamento > span{ border-radius: 99px; }
+@media (max-width: 760px){
+  /* No celular o logo do canal já está na linha do canal: o quadro grande dele só repetiria. */
+  .vitrine.no-ar .vitrine-logos{ display: none; }
+  .vitrine.no-ar .vitrine-texto{ padding-bottom: 40px; }
+  .vitrine-andamento{ margin: -4px 0 16px; }
+}
 
 /* ---------- O quadro de programa ----------
    Sem a cor do tema: moldura discreta, título branco e, embaixo, o canal (logo, nome, número).

@@ -133,18 +133,79 @@ function classificacaoXmltv(bloco) {
 }
 
 /**
+ * Nome de canal como o provedor de grade escreve, sem a praça e sem os marcadores:
+ * "São Paulo/SP  Globo HD" vira "Globo".
+ */
+const limparNomeDeGrade = (nome) => String(nome ?? '')
+  .replace(/^[A-Za-zÀ-ÿ\s]+\/[A-Za-z]{2}\s+/, '')
+  .replace(/\b(HD|FHD|SD|4K|UHD|espelho|alternativo)\b/gi, '')
+  .replace(/[¹²³]/g, '')
+  .replace(/\(\s*\)/g, '')
+  .trim();
+
+/**
+ * Liga os canais cadastrados aos canais do arquivo de grade PELO NOME, para quem importa pelo
+ * painel não precisar preencher o "identificador na grade" canal por canal (são 116).
+ *
+ * Só mexe em canal que ainda não está ligado a um canal DESTE arquivo: o que a operação
+ * preencheu à mão no painel vale e não é trocado. A comparação é a mesma regra da busca de
+ * logos, que não deixa "Rede Brasil" virar "TV Brasil"; entre dois candidatos, vence o nome
+ * idêntico e, depois, o que traz a grade mais cheia.
+ *
+ * Roda dentro da transação de quem chama. Devolve quantos canais ligou.
+ */
+function casarPeloNome(db, texto) {
+  const { mesmoCanal, chaveDoNome } = require('./listas-publicas');
+  const doArquivo = [];
+  for (const m of texto.matchAll(/<channel\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/channel>/gi)) {
+    const nomes = [...m[2].matchAll(/<display-name\b[^>]*>([\s\S]*?)<\/display-name>/gi)].map((n) => limparNomeDeGrade(semTags(n[1]))).filter(Boolean);
+    if (nomes.length) doArquivo.push({ id: semTags(m[1]), nomes });
+  }
+  if (!doArquivo.length) return 0;
+  const programas = new Map();
+  for (const m of texto.matchAll(/<programme\b[^>]*\bchannel="([^"]+)"/gi)) {
+    const id = semTags(m[1]);
+    programas.set(id, (programas.get(id) ?? 0) + 1);
+  }
+  const idsDoArquivo = new Set(doArquivo.map((c) => c.id));
+  const nossos = db.prepare('SELECT id, nome, slug, numero, id_epg FROM canais ORDER BY ordem, numero').all();
+  // Um canal do arquivo serve a um canal nosso só: os que já estão em uso ficam de fora.
+  const emUso = new Set(nossos.map((c) => c.id_epg).filter((id) => id && idsDoArquivo.has(id)));
+  const gravar = db.prepare('UPDATE canais SET id_epg = ?, atualizado_em = ? WHERE id = ?');
+  let casados = 0;
+  for (const nosso of nossos) {
+    if (nosso.id_epg && idsDoArquivo.has(nosso.id_epg)) continue;
+    // Já casa sem ajuda (o provedor usa o nosso número ou o nosso endereço como identificador).
+    if (idsDoArquivo.has(String(nosso.slug)) || idsDoArquivo.has(String(nosso.numero))) continue;
+    const alvo = chaveDoNome(nosso.nome);
+    const identico = (c) => c.nomes.some((n) => chaveDoNome(n) === alvo);
+    const escolhido = doArquivo
+      .filter((c) => !emUso.has(c.id) && programas.get(c.id) && c.nomes.some((n) => mesmoCanal(n, nosso.nome)))
+      .sort((a, b) => identico(b) - identico(a) || programas.get(b.id) - programas.get(a.id) || a.id.localeCompare(b.id))[0];
+    if (!escolhido) continue;
+    gravar.run(escolhido.id.slice(0, 120), agora(), nosso.id);
+    emUso.add(escolhido.id);
+    casados += 1;
+  }
+  return casados;
+}
+
+/**
  * Importa um XMLTV. Os canais são casados pelo atributo `channel` do programa: a operação
  * informa de qual canal é a grade (um arquivo por canal) ou deixa o mapa `porIdExterno`
- * ligando o id do XMLTV ao canal cadastrado.
+ * ligando o id do XMLTV ao canal cadastrado. Canal que ainda não tem o identificador da grade
+ * é ligado pelo nome antes (ver casarPeloNome).
  */
-function importarXmltv(db, xml, { canalId = null, porIdExterno = {}, substituir = true } = {}) {
+function importarXmltv(db, xml, { canalId = null, porIdExterno = {}, substituir = true, casarNomes = true } = {}) {
   const texto = String(xml ?? '');
   v.exigir(/<tv\b/i.test(texto) && /<programme\b/i.test(texto), 'Arquivo XMLTV inválido (não encontrei <tv> com <programme>).');
   const blocos = texto.match(/<programme\b[\s\S]*?<\/programme>/gi) ?? [];
   v.exigir(blocos.length, 'O arquivo não tem programas.');
-  const resultado = { importados: 0, ignorados: 0, removidos: 0, canais: new Set(), avisos: [] };
+  const resultado = { importados: 0, ignorados: 0, removidos: 0, casados: 0, canais: new Set(), avisos: [] };
 
   transacao(db, () => {
+    // Se a importação falhar adiante, a transação desfaz também as ligações feitas aqui.
+    if (!canalId && casarNomes) resultado.casados = casarPeloNome(db, texto);
     const cadastrados = db.prepare('SELECT id, numero, slug, nome, id_epg FROM canais').all();
     const porNumero = new Map(cadastrados.map((c) => [String(c.numero), c]));
     const porSlug = new Map(cadastrados.map((c) => [c.slug, c]));
@@ -263,5 +324,5 @@ async function atualizarGradeAutomatica(db) {
   return importarDeUrl(db, url);
 }
 
-module.exports = { agoraEmTodos, noAr, aSeguir, grade, andamento, salvarPrograma, limparAntigos, dataXmltv, importarXmltv,
+module.exports = { agoraEmTodos, noAr, aSeguir, grade, andamento, salvarPrograma, limparAntigos, dataXmltv, importarXmltv, casarPeloNome,
   importarDeUrl, atualizarGradeAutomatica, programa, gradeMudou };

@@ -296,6 +296,9 @@ const feicao = (home, canais) => JSON.stringify([
   (canais ?? []).map((c) => [c.id, c.nome, c.numero, c.logo, c.logo_luz, c.categoria, c.bloqueado, c.atracoes, c.atracoes_arte, c.agora?.titulo]),
 ]);
 
+/** A lista de canais buscada de novo (a vitrine pede quando um programa "no ar agora" termina). */
+const canaisDeNovo = () => buscarEGuardar('/tv/canais').then((r) => r.canais ?? []);
+
 /**
  * Tela inicial: desenha na hora com a cópia guardada (quando há) e busca a atual por trás. Se a
  * atual trouxer novidade, redesenha — mas só se a pessoa ainda estiver no topo da tela inicial;
@@ -333,7 +336,7 @@ function desenharHome(home, canais) {
   //    canal. A primeira versão dava prioridade aos "destaques do topo" do painel — e o servidor
   //    do cliente tinha os destaques de demonstração da instalação cadastrados: a tela nova
   //    subiu com o destaque velho em cima. Os destaques do painel só entram quando não há canal.
-  const vitrineNova = vitrineDeCanais(canais, { aoAssistir: tocarCanal, aoVerTema: verTema, registrarParada: (parar) => { pararTela = parar; } });
+  const vitrineNova = vitrineDeCanais(canais, { aoAssistir: tocarCanal, aoVerTema: verTema, registrarParada: (parar) => { pararTela = parar; }, renovar: canaisDeNovo });
   const vitrine = vitrineNova ?? (home.destaques?.length ? heroEl(home.destaques) : null);
   if (vitrine) partes.push(vitrine);
 
@@ -504,6 +507,7 @@ async function telaCanais(params) {
     aoAssistir: tocarCanal,
     aoVerTema: () => corpo.scrollIntoView({ behavior: 'smooth', block: 'start' }),
     registrarParada: (parar) => paradas.push(parar),
+    renovar: canaisDeNovo,
   });
   conteudo.classList.toggle('home-tv', Boolean(vitrine));
   // Na página de uma categoria: vitrine, botões das outras categorias e os canais. Em "todos os

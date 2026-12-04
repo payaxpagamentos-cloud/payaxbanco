@@ -56,6 +56,27 @@ function fotosDoCanal(fotos, atracoes) {
   return saida;
 }
 
+/**
+ * A foto do programa que está NO AR (o título vem da grade), para o quadro "no ar agora" da
+ * vitrine. É a mesma foto da atração de mesmo nome — em qualquer canal: a foto é do programa.
+ *
+ * A grade costuma escrever mais do que o nome: "Chicago Fire: Heróis Contra o Fogo", "MasterChef
+ * Brasil - Reprise", "Jornal Nacional (ao vivo)". Então vale o título inteiro e, não achando, o
+ * que vem antes do primeiro separador. Nada de "parecido": foto de outro programa é pior que
+ * foto nenhuma, e sem foto o quadro mostra o logo do canal.
+ */
+function fotoDoPrograma(fotos, titulo) {
+  const inteiro = String(titulo ?? '').trim();
+  if (!inteiro) return null;
+  const cabeca = inteiro.split(/\s[-–—|]\s|[:(|]/)[0];
+  for (const nome of [inteiro, cabeca]) {
+    const chave = chaveDoNome(nome);
+    // Chave curta demais ("A", "Jô") casaria com qualquer coisa parecida: fica sem foto.
+    if (chave.length >= 4 && fotos.has(chave)) return fotos.get(chave);
+  }
+  return null;
+}
+
 function gravar(db, nome, midiaId, origem) {
   const chave = chaveDoNome(nome);
   if (!chave) throw new ErroNegocio('Diga de qual programa é a foto.', 422);
@@ -241,4 +262,4 @@ async function guardarToken(db, token) {
   db.prepare('INSERT INTO configuracoes (chave, valor) VALUES (?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor').run(CHAVE_DO_TOKEN, novo);
 }
 
-module.exports = { listar, fotosPorChave, fotosDoCanal, definir, buscarQueFaltam, buscarEmSegundoPlano, buscaLigada, parecido, carregarToken, guardarToken };
+module.exports = { listar, fotosPorChave, fotosDoCanal, fotoDoPrograma, definir, buscarQueFaltam, buscarEmSegundoPlano, buscaLigada, parecido, carregarToken, guardarToken };

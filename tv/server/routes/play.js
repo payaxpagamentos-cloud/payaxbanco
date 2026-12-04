@@ -205,7 +205,24 @@ module.exports = (db, autenticado, comPerfil) => {
     res.status(201).json(monitoramento.registrar(db, { sessao, segundos, rede, fechou: Boolean(req.body.fechou) }));
   });
 
-  r.post('/fechar', autenticado, (req, res) => res.json(player.fechar(db, req.usuario.id, v.inteiro(req.body.sessao_id, 'a tela', { min: 1 }), req.body.motivo ?? 'fim')));
+  r.post('/fechar', autenticado, (req, res) => {
+    const sessaoId = v.inteiro(req.body.sessao_id, 'a tela', { min: 1 });
+    const tela = db.prepare('SELECT tipo, canal_id, iniciada_em FROM sessoes_player WHERE id = ? AND usuario_id = ? AND encerrada_em IS NULL')
+      .get(sessaoId, req.usuario.id);
+    const resposta = player.fechar(db, req.usuario.id, sessaoId, req.body.motivo ?? 'fim');
+    // Tela de canal que durou poucos segundos: a pessoa estava zapeando. O canal por onde ela só
+    // passou não fica 15 minutos convertendo à toa (ver `aovivo.passouDeRelance`).
+    // Só quando não há mais ninguém com este canal aberto: quem está assistindo (mesmo em
+    // pausa, quando o player para de pedir a lista) não perde o canal porque outro passou por ele.
+    if (resposta.encerrada && tela?.tipo === 'canal' && tela.canal_id
+      && Date.now() - Date.parse(tela.iniciada_em) < config.aoVivo.relanceSegundos * 1000) {
+      const corte = new Date(Date.now() - config.sessaoPlayerSegundos * 1000).toISOString();
+      const outras = db.prepare('SELECT COUNT(*) AS n FROM sessoes_player WHERE encerrada_em IS NULL AND ultimo_ping >= ? AND canal_id = ?')
+        .get(corte, tela.canal_id).n;
+      if (!outras) aovivo.passouDeRelance(tela.canal_id);
+    }
+    res.json(resposta);
+  });
 
   // ---------- O que o player busca sozinho (token na URL) ----------
 

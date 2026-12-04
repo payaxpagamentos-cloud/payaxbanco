@@ -1,5 +1,6 @@
 import { arte } from './api.js';
 import { el, limpar, icone, repetir, hora, CATEGORIAS_CANAL, ORDEM_CATEGORIAS } from './ui.js';
+import { programaNoAr, andamentoDoPrograma, canaisNoAr } from './no-ar.js';
 
 /**
  * A tela inicial no formato de "tela inicial de TV": uma vitrine grande em cima, uma faixa de
@@ -247,12 +248,23 @@ const girarLista = (lista, passo) => (lista.length ? lista.map((_, k) => lista[(
 /**
  * Os quadros da vitrine, na ordem em que passam.
  *
- * Primeiro os PROGRAMAS: cada canal que tem atrações cadastradas (painel → Canais → "Programas em
- * destaque") anuncia uma delas — "Chicago Fire · Universal TV". Canal de série vai na frente, que
- * é o que a operação pediu em destaque; os demais entram intercalados. A cada dia o canal anuncia
- * a atração seguinte da lista dele, para a tela não ser sempre a mesma.
+ * Havendo GRADE, a vitrine anuncia o que está NO AR AGORA: um quadro por canal, com o programa
+ * que a grade diz que ele está passando neste instante ("Jornal Hoje · Globo · até 14:45") e o
+ * botão "Assista agora", que abre o canal. A TV aberta vai na frente; depois, um canal de cada
+ * tema (ver canaisNoAr em no-ar.js).
+ *
+ * Sem grade (ou com grade em poucos canais), entram os PROGRAMAS: cada canal que tem atrações
+ * cadastradas (painel → Canais → "Programas em destaque") anuncia uma delas — "Chicago Fire ·
+ * Universal TV". Canal de série vai na frente; os demais entram intercalados. A cada dia o canal
+ * anuncia a atração seguinte da lista dele, para a tela não ser sempre a mesma.
  * Depois, a plataforma inteira e os temas.
  */
+/** Os quadros "no ar agora" de uma lista de canais. O programa é lido na hora de pintar. */
+const quadrosNoAr = (canais, opcoes) => canaisNoAr(canais, opcoes).map((c) => ({ tipo: 'noar', tema: c.categoria, canal: c }));
+/** Gira de hora em hora os canais fechados que ganham quadro: não é sempre o primeiro de cada tema. */
+const vezDaHora = () => Math.floor(Date.now() / 3_600_000);
+/** Com menos quadros "no ar" do que isto, os anúncios de programa completam a vitrine. */
+const NO_AR_BASTANTE = 4;
 /**
  * Os canais com as atrações que podem ganhar quadro na vitrine. Programa sem foto não ganha: o
  * quadro dele ficava só com o nome escrito e o fundo escuro, com cara de tela vazia (foi o que
@@ -283,10 +295,15 @@ function montarQuadros(base, dia, tema = null) {
   // Tudo o que há para anunciar, para os cartazes ao lado de cada quadro.
   const todosOsProgramas = comPrograma.flatMap((c) => c.atracoes_vitrine.map((programa) => ({ canal: c, programa })));
 
+  // O que está no ar agora, pela grade. Com a grade cobrindo poucos canais (só os abertos, por
+  // exemplo), os anúncios de programa completam até sete quadros.
+  const noAr = quadrosNoAr(base, { maximo: 10, passo: vezDaHora() });
+  const naFrente = [...noAr, ...(noAr.length >= NO_AR_BASTANTE ? [] : programas.slice(0, 7 - noAr.length))];
+
   const temas = [{ tipo: 'tema', tema: 'todos', canais: base }];
   for (const tema of temasComCanal(base)) temas.push({ tipo: 'tema', tema, canais: base.filter((c) => c.categoria === tema) });
   // Com programas na frente, bastam a plataforma e dois temas; sem nenhum, a vitrine é dos temas.
-  return { quadros: [...programas, ...temas.slice(0, programas.length ? 3 : 6)], todosOsProgramas };
+  return { quadros: [...naFrente, ...temas.slice(0, naFrente.length ? 3 : 6)], todosOsProgramas };
 }
 
 /**
@@ -302,6 +319,9 @@ function quadrosDoTema(doTema, tema) {
       if (c.atracoes_vitrine[k] && programas.length < 8) programas.push({ tipo: 'programa', tema, canal: c, programa: c.atracoes_vitrine[k] });
     }
   }
+  // Havendo grade nos canais deste tema, o lugar dos programas é do que está no ar agora.
+  const noAr = quadrosNoAr(doTema, { maximo: 8, abertas: 8, passo: vezDaHora() });
+  if (noAr.length) programas.splice(0, programas.length, ...noAr);
   const fotos = FOTOS_DO_TEMA[tema];
   const quadrosDeTema = doTema.length
     ? (fotos ?? [null]).map((_, n) => ({ tipo: 'tema', tema, canais: doTema, qualFoto: fotos ? n : null }))
@@ -321,9 +341,11 @@ function quadrosDoTema(doTema, tema) {
  * Com `tema`, é a vitrine da página daquele tema: só os canais e os programas dele.
  *
  * @param {object[]} canais  todos os canais que o perfil enxerga
- * @param {{ aoAssistir: (canal) => void, aoVerTema: (tema: string) => void, registrarParada: (fn) => void }} acoes
+ * @param {{ aoAssistir: (canal) => void, aoVerTema: (tema: string) => void, registrarParada: (fn) => void,
+ *   renovar?: () => Promise<object[]> }} acoes  `renovar` busca a lista de canais de novo: é chamada
+ *   quando um programa anunciado como "no ar agora" termina com a tela aberta.
  */
-export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada, tema = null }) {
+export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada, tema = null, renovar = null }) {
   const livres = canais.filter((c) => !c.bloqueado);
   const base = livres.length ? livres : canais;
   if (!base.length) return null;
@@ -331,9 +353,14 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
   const { quadros, todosOsProgramas } = montarQuadros(base, Math.floor(Date.now() / 86_400_000), tema);
   if (!quadros.length) return null;
   // As imagens de cada quadro: a foto do programa e o logo do canal; nos temas, as fotos de fundo.
-  const imagensDoQuadro = (q) => (q.tipo === 'programa'
-    ? [fotoDaAtracao(q.canal, q.programa), arte(q.canal.logo, LOGO_PEQUENO)]
-    : (FOTOS_DO_TEMA[q.tema] ?? []).map((f) => new URL(`../img/temas/${f.arquivo}`, import.meta.url).href));
+  const fotosDeFundo = (qualTema) => (FOTOS_DO_TEMA[qualTema] ?? []).map((f) => new URL(`../img/temas/${f.arquivo}`, import.meta.url).href);
+  const imagensDoQuadro = (q) => {
+    if (q.tipo === 'programa') return [fotoDaAtracao(q.canal, q.programa), arte(q.canal.logo, LOGO_PEQUENO)];
+    if (q.tipo !== 'noar') return fotosDeFundo(q.tema);
+    // No ar agora: a foto do programa quando há; sem ela, o fundo do tema e o logo grande do canal.
+    const foto = arte(programaNoAr(q.canal)?.arte, FOTO_GRANDE);
+    return foto ? [foto, arte(q.canal.logo, LOGO_PEQUENO)] : [fotosDeFundo(q.tema)[0], arte(q.canal.logo, LOGO_DE_ATALHO), arte(q.canal.logo, LOGO_PEQUENO)];
+  };
   // A do primeiro quadro já; as outras um instante depois, para não disputarem a rede com ela.
   adiantar(imagensDoQuadro(quadros[0]));
   setTimeout(() => adiantar(quadros.slice(1).flatMap(imagensDoQuadro)), 1200);
@@ -344,6 +371,40 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
 
   /** O que muda de um quadro para o outro: os textos, quem toca e o mosaico da direita. */
   const conteudoDoQuadro = (q) => {
+    if (q.tipo === 'noar') {
+      const c = q.canal;
+      // Lido na hora de pintar: se o programa virou desde a última busca, o quadro acompanha.
+      const p = programaNoAr(c);
+      if (!p) {
+        // A grade deste canal acabou enquanto a tela estava aberta: o quadro continua levando ao
+        // canal, só não promete um programa que ninguém sabe qual é.
+        return {
+          fundo: fotoDoTema(c.categoria),
+          selo: [nomeDoTema(c.categoria), `Canal ${c.numero}`],
+          titulo: [c.nome],
+          comprido: c.nome.length > 22,
+          apoio: (CHAMADAS[c.categoria] ?? CHAMADAS.todos)[2],
+          tocar: c,
+          rotuloTocar: 'Assista agora',
+          mosaico: [{ canal: c }],
+        };
+      }
+      const foto = arte(p.arte, FOTO_GRANDE);
+      return {
+        canal: c,
+        foto,
+        // Sem foto do programa: a foto do tema ao fundo e, à direita, o logo do canal em grande.
+        fundo: foto ? null : fotoDoTema(c.categoria),
+        mosaico: foto ? null : [{ canal: c }],
+        selo: [nomeDoTema(c.categoria)],
+        titulo: [p.titulo],
+        comprido: p.titulo.length > 22,
+        apoio: `No ar agora${p.fim ? ` · até ${hora(p.fim)}` : ''}.${p.depois?.titulo ? ` A seguir: ${p.depois.titulo}.` : ''}`,
+        andamento: andamentoDoPrograma(p),
+        tocar: c,
+        rotuloTocar: 'Assista agora',
+      };
+    }
     if (q.tipo === 'programa') {
       const c = q.canal;
       const outros = c.atracoes.filter((p) => p !== q.programa);
@@ -378,7 +439,7 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
       titulo: [linha1, linha2],
       apoio: noAr ? `No ar agora no canal ${noAr.nome}: ${noAr.agora.titulo}${noAr.agora.fim ? ` · até ${hora(noAr.agora.fim)}` : ''}.` : apoio,
       tocar: noAr ?? destaque[0],
-      rotuloTocar: 'Assistir agora',
+      rotuloTocar: 'Assista agora',
       mosaico: destaque.map((canal) => ({ canal })),
     };
   };
@@ -390,7 +451,10 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
     assistir.addEventListener('click', () => aoAssistir(v.tocar));
 
     caixa.setAttribute('style', estiloDaCor(q.tema));
-    caixa.classList.toggle('programa', q.tipo === 'programa');
+    // O quadro "no ar agora" com foto se desenha como o de programa (foto inteira à direita);
+    // sem foto, como o de tema (fundo do tema), com o logo do canal no lugar do mosaico.
+    caixa.classList.toggle('programa', q.tipo === 'programa' || (q.tipo === 'noar' && Boolean(v.foto)));
+    caixa.classList.toggle('no-ar', q.tipo === 'noar');
     caixa.classList.toggle('com-foto', Boolean(v.foto));
     caixa.classList.toggle('com-fundo', Boolean(v.fundo));
     // No quadro de programa, embaixo do título vai o canal: o logo dele (quando há), o nome e o número.
@@ -416,21 +480,29 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
         el('div', { class: 'vitrine-selo' },
           el('span', { class: 'ponto-vivo' }), 'AO VIVO',
           v.selo.filter(Boolean).map((t) => [el('span', { class: 'sep' }, '·'), t])),
-        el('h1', { class: v.comprido ? 'comprido' : '' }, v.titulo[0], v.titulo[1] ? [' ', el('em', {}, v.titulo[1])] : null),
+        el('h1', { class: v.comprido ? 'comprido' : '', title: q.tipo === 'noar' ? v.titulo[0] : null }, v.titulo[0], v.titulo[1] ? [' ', el('em', {}, v.titulo[1])] : null),
         linhaDoCanal,
         el('p', { class: 'vitrine-apoio' }, v.apoio),
+        // Quanto do programa já passou (só quando a grade traz os dois horários).
+        typeof v.andamento === 'number'
+          ? el('div', { class: 'barra-progresso vivo vitrine-andamento', role: 'presentation' }, el('span', { style: `width:${v.andamento}%` })) : null,
         el('div', { class: 'linha', style: 'gap:10px;flex-wrap:wrap' },
           assistir,
           el('button', { class: 'btn grande vitrine-mais', onclick: () => aoVerTema(q.tema) },
             q.tema === 'todos' ? 'Ver todos os canais' : tema ? 'Ver os canais' : `Ver ${nomeDoTema(q.tema)}`))),
       direita,
       quadros.length > 1 ? pontos : null);
+    // Muitos quadros (a grade enche a vitrine): os tracinhos encolhem para caberem ao lado do
+    // crédito da foto, no celular.
+    pontos.classList.toggle('muitos', quadros.length > 9);
 
     // Os pontinhos são para o dedo e o mouse. Não são botões de propósito: na TV, o foco do
     // controle remoto parava neles a caminho das categorias, e a vitrine já gira sozinha.
     limpar(pontos, quadros.map((x, j) => el('i', {
       class: j === i ? 'on' : '',
-      title: x.tipo === 'programa' ? `${x.programa} · ${x.canal.nome}` : x.tema === 'todos' ? 'Todos os canais' : nomeDoTema(x.tema),
+      title: x.tipo === 'programa' ? `${x.programa} · ${x.canal.nome}`
+        : x.tipo === 'noar' ? `No ar agora · ${x.canal.nome}`
+          : x.tema === 'todos' ? 'Todos os canais' : nomeDoTema(x.tema),
       onclick: () => { i = j; pintar(); },
     })));
   };
@@ -444,10 +516,30 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
   if (quadros.length > 1) {
     let ponteiro = false;
     let primeira = true; // repetir() chama na hora; o primeiro quadro tem direito aos seus 7 s
+    // A tela inicial pode ficar aberta por horas (a TV da sala parada nela). Quando um programa
+    // anunciado termina, a vitrine busca a grade de novo — no máximo uma vez por minuto, e só
+    // nesse caso. Até a resposta chegar, o quadro mostra o "a seguir", que já está na mão.
+    let renovando = false;
+    let renovadoEm = Date.now();
+    const venceu = (q) => q.tipo === 'noar' && q.canal.agora?.fim && Date.parse(q.canal.agora.fim) <= Date.now();
+    const renovarSePreciso = () => {
+      if (!renovar || renovando || Date.now() - renovadoEm < 60_000 || !quadros.some(venceu)) return;
+      renovando = true;
+      Promise.resolve().then(renovar).then((novos) => {
+        const porId = new Map((Array.isArray(novos) ? novos : []).map((c) => [c.id, c]));
+        for (const q of quadros) {
+          const novo = q.tipo === 'noar' ? porId.get(q.canal.id) : null;
+          // Só o programa muda; o quadro continua sendo do mesmo canal. Vale na próxima pintura.
+          if (novo) q.canal = { ...q.canal, agora: novo.agora ?? null, depois: novo.depois ?? null };
+        }
+      }).catch(() => { /* sem rede: fica o que está, e tenta de novo daqui a um minuto */ })
+        .finally(() => { renovando = false; renovadoEm = Date.now(); });
+    };
     caixa.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') ponteiro = true; });
     caixa.addEventListener('pointerleave', () => { ponteiro = false; });
     registrarParada(repetir(() => {
       if (primeira) { primeira = false; return; }
+      renovarSePreciso();
       if (ponteiro || document.hidden) return;
       const foco = document.activeElement;
       const dentro = caixa.contains(foco);
