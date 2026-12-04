@@ -1,10 +1,11 @@
-import { api, BASE, ErroApi, absoluto } from './api.js';
+import { api, BASE, ErroApi, absoluto, copia, buscarEGuardar } from './api.js';
 import { el, icone, relogio, duracao, toast, modal, acao, nomeDoAparelho, etiquetaIdade, QUALIDADES, LINHAS_QUALIDADE } from './ui.js';
 import { temPonteAndroid, criarVideoTizen, tocarNoAndroidTV } from './motor-nativo.js';
 import { vigiarReproducao } from './vigia.js';
 import { cuidarDaReserva } from './ritmo.js';
 import { iniciarReproducao } from './autoplay.js';
 import { botaoTransmitir } from './transmitir.js';
+import { vizinho, ligarDeslize } from './zapear.js';
 
 /**
  * Player da PLAY TECH VIP: canais ao vivo (HLS pelo hls.js, com reserva para o HLS nativo do Safari)
@@ -81,7 +82,7 @@ const PASSO = 10;
  * tinha ligado o canal. Quem repetia o pedido era a pessoa. Agora é o aplicativo, com a tela
  * dizendo o que está acontecendo e um botão para desistir.
  */
-async function abrirNoServidor(corpo) {
+async function abrirNoServidor(corpo, { rotulo = null } = {}) {
   const PRAZO_MS = 45_000;
   const ENTRE_MS = 1500;
   // O próprio servidor já segura o primeiro pedido enquanto a conversão sobe. Sem este aviso,
@@ -100,6 +101,8 @@ async function abrirNoServidor(corpo) {
     // demanda; precisa saber que o canal está vindo.
     espera = el('div', { class: 'aquecendo' },
       el('div', { class: 'rodinha' }),
+      // Trocando de canal sem sair do player: a espera diz PARA ONDE está indo.
+      rotulo ? el('div', { class: 'canal-espera' }, rotulo) : null,
       el('div', { class: 'titulo-espera' }, 'Entrando no ar…'),
       el('button', { class: 'btn vazio', style: 'margin-top:20px', onclick: () => { desistiu = true; } }, 'Cancelar'));
     document.body.append(espera);
@@ -131,10 +134,11 @@ async function abrirNoServidor(corpo) {
 }
 
 /** Abre a tela cheia de reprodução. Devolve uma promessa que resolve quando o player fecha. */
-export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, episodio_id: episodioId, aoFechar, aoTrocar }) {
+export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, episodio_id: episodioId, aoFechar, aoTrocar, aoAbrir, vindoDeOutroCanal = null }) {
   let dados;
   try {
-    dados = await abrirNoServidor({ tipo, canal_id: canalId, titulo_id: tituloId, episodio_id: episodioId, dispositivo: nomeDoAparelho() });
+    dados = await abrirNoServidor({ tipo, canal_id: canalId, titulo_id: tituloId, episodio_id: episodioId, dispositivo: nomeDoAparelho() },
+      { rotulo: vindoDeOutroCanal?.rotulo ?? null });
     if (!dados) return null;          // a pessoa cancelou a espera
   } catch (err) {
     // 409 com as telas em uso: o assinante decide qual parar.
@@ -150,10 +154,13 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
       ]);
       if (!liberar) return null;
       await api.post('/conta/telas/encerrar', {});
-      return tocar({ tipo, canal_id: canalId, titulo_id: tituloId, episodio_id: episodioId, aoFechar, aoTrocar });
+      return tocar({ tipo, canal_id: canalId, titulo_id: tituloId, episodio_id: episodioId, aoFechar, aoTrocar, aoAbrir, vindoDeOutroCanal });
     }
     throw err;
   }
+  // O servidor abriu: quem estava cobrindo a tela durante a troca de canal pode sair. Daqui até
+  // o player entrar na página não há espera nenhuma, então a tela de baixo não chega a aparecer.
+  aoAbrir?.();
 
   // Canal que vem pelo player oficial da emissora: não é o nosso <video>, é o player dela.
   if (dados.fonte.tipo === 'embed') return tocarNoPlayerDaEmissora(dados, { aoFechar });
@@ -226,6 +233,9 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
     ? botaoTransmitir({ video: video.elemento ?? video, ordem: ordemParaTv, aoEnviar: () => fechar(), criarBotao: btn })
     : null;
   const btnProximo = dados.proximo_episodio ? btn('proximo', 'Próximo episódio', () => irParaProximo()) : null;
+  // Trocar de canal sem sair do player: setas dos lados (e, no celular, o deslize; ver zapear.js).
+  const btnCanalAntes = tipo === 'canal' ? btn('voltar', 'Canal anterior (←)', () => trocarDeCanal(-1), 'lado') : null;
+  const btnCanalDepois = tipo === 'canal' ? btn('adiante', 'Próximo canal (→)', () => trocarDeCanal(1), 'lado') : null;
   const btnVivo = aoVivo ? el('button', { class: 'btn pequeno vazio', onclick: (e) => { e.stopPropagation(); voltarAoVivo(); } }, 'Voltar ao vivo') : null;
 
   const avisoCentro = el('div', { class: 'centro-aviso' }, el('div', { class: 'rodinha' }));
@@ -237,6 +247,7 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
       btn('voltar', 'Voltar (Esc)', () => fechar(), ''),
       el('div', { class: 'info' }, titulo, subtitulo, selos),
       dados.download ? el('a', { class: 'btn pequeno vazio', href: dados.download, download: '', onclick: (e) => e.stopPropagation() }, icone('baixar'), 'Baixar') : null),
+    btnCanalAntes ? el('div', { class: 'p-meio' }, btnCanalAntes, btnCanalDepois) : null,
     el('div', { class: 'p-base' },
       el('div', { class: 'tempo-barra' }, agora, trilho, total),
       el('div', { class: 'botoes' },
@@ -256,6 +267,11 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
   const caixa = el('div', { class: 'player' }, video.elemento ?? video, cobertura, avisoCentro, caixaErro, caixaProximo);
   document.body.append(caixa);
   document.body.style.overflow = 'hidden';
+  // Veio de outro canal que estava em tela cheia (Android, computador): tenta continuar nela.
+  // Sem alarde se o navegador não deixar — a pessoa ainda tem o botão de tela cheia.
+  if (vindoDeOutroCanal?.telaCheia && caixa.requestFullscreen) {
+    caixa.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* fica na janela */ });
+  }
   // Teclas de mídia do controle remoto e botão Voltar da TV.
   window.playtechvipPlayer = {
     fechar: () => fechar(),
@@ -628,6 +644,7 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
   trilho.addEventListener('pointermove', (e) => { if (arrastando) buscar(e); });
   trilho.addEventListener('pointerup', () => { arrastando = false; });
   trilho.addEventListener('keydown', (e) => {
+    if (tipo === 'canal') return; // no canal ao vivo as setas trocam de canal (ver `teclas`)
     if (e.key === 'ArrowLeft') { pular(-PASSO); e.preventDefault(); }
     if (e.key === 'ArrowRight') { pular(PASSO); e.preventDefault(); }
   });
@@ -761,6 +778,15 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
       ArrowDown: () => { video.volume = Math.max(0, video.volume - 0.1); },
       Escape: () => (document.fullscreenElement ? document.exitFullscreen() : fechar()),
     };
+    // Canal ao vivo: as setas de lado (que no ao vivo não tinham o que avançar) e as teclas de
+    // canal do controle remoto trocam de canal.
+    if (tipo === 'canal') {
+      const proximo = () => trocarDeCanal(1);
+      const anterior = () => trocarDeCanal(-1);
+      Object.assign(mapa, { ArrowRight: proximo, ArrowLeft: anterior, PageUp: proximo, PageDown: anterior, ChannelUp: proximo, ChannelDown: anterior });
+      if (e.keyCode === 427) mapa[e.key] = proximo;      // Samsung: canal +
+      if (e.keyCode === 428) mapa[e.key] = anterior;     // Samsung: canal −
+    }
     const fn = mapa[e.key] ?? (/^[0-9]$/.test(e.key) && !aoVivo
       ? () => { const d = duracaoAtual(); if (d) video.currentTime = (Number(e.key) / 10) * d; }
       : null);
@@ -771,13 +797,51 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
   };
   document.addEventListener('keydown', teclas);
 
+  // ---------- Trocar de canal sem sair do player ----------
+  let trocando = false;
+  /**
+   * Vai para o canal vizinho na ordem da lista (a mesma da tela "Canais ao vivo").
+   * Este player fecha e o seguinte abre por conta própria (`abrirOutroCanal`, fora daqui): o que
+   * fica para trás não segura vídeo nem lista na memória, por mais que a pessoa zapeie.
+   */
+  async function trocarDeCanal(passo) {
+    if (tipo !== 'canal' || trocando || fechado) return;
+    trocando = true;
+    let lista = copia.ler('/tv/canais')?.canais;
+    if (!lista?.length) {
+      try { lista = (await buscarEGuardar('/tv/canais')).canais; } catch { lista = []; }
+    }
+    // Até três candidatos na mesma direção: se o primeiro estiver fora do ar, a troca segue para
+    // o seguinte em vez de devolver a pessoa para a lista.
+    const candidatos = [];
+    let de = canalId;
+    for (let n = 0; n < 3; n += 1) {
+      const c = vizinho(lista, de, passo);
+      if (!c || Number(c.id) === Number(canalId) || candidatos.some((x) => x.id === c.id)) break;
+      candidatos.push({ id: c.id, nome: c.nome, numero: c.numero });
+      de = c.id;
+    }
+    if (!candidatos.length || fechado) { trocando = false; return; }
+    const telaCheia = Boolean(document.fullscreenElement ?? document.webkitFullscreenElement);
+    const cortina = cortinaDeTroca(candidatos[0]);
+    await fechar({ silencioso: true });
+    abrirOutroCanal({ candidatos, cortina, telaCheia, aoFechar, aoTrocar, encerrando });
+  }
+  const pararDeslize = tipo === 'canal' ? ligarDeslize(caixa, (passo) => trocarDeCanal(passo)) : () => {};
+  if (tipo === 'canal' && !vindoDeOutroCanal) dicaDoDeslize();
+
   // ---------- Fechar ----------
   let resolverFim;
   const fim = new Promise((r) => { resolverFim = r; });
+  // O aviso de "fechei" ao servidor, que corre por trás. A troca de canal espera por ele antes
+  // de abrir o canal seguinte: no plano de uma tela, abrir antes de o servidor saber que a tela
+  // anterior fechou daria "telas em uso" a cada deslize.
+  let encerrando = Promise.resolve();
 
   async function fechar({ silencioso = false } = {}) {
     if (fechado) return;
     fechado = true;
+    pararDeslize();
     // O vigia sai PRIMEIRO. Ele religa a fonte sozinho quando o vídeo não anda, e um player que
     // está saindo tem o vídeo parado por definição: deixá-lo correr durante o encerramento
     // reabriria a conversão de um canal que ninguém está mais vendo.
@@ -809,7 +873,7 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
     resolverFim({ titulo_id: dados.info.titulo_id ?? null });
 
     // Agora sim, sem ninguém esperando.
-    (async () => {
+    encerrando = (async () => {
       if (!aoVivo && dados.info.titulo_id && posicao > 5) {
         try {
           await api.post('/play/ping', { sessao_id: dados.sessao_id, segundos: posicao, posicao, duracao });
@@ -822,6 +886,75 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
   aplicarPreferencia();
   await ligarFonte();
   return fim;
+}
+
+const rotuloDoCanal = (c) => (c.numero ? `${c.numero} · ${c.nome}` : c.nome);
+
+/**
+ * O que cobre a tela entre um canal e o outro: fundo preto (para a lista de canais não piscar
+ * por baixo) e o número e o nome do canal que vem, como numa TV.
+ */
+function cortinaDeTroca(canal) {
+  const texto = el('strong', {}, rotuloDoCanal(canal));
+  const fundo = el('div', { class: 'troca-fundo' });
+  const selo = el('div', { class: 'troca-canal', role: 'status' }, el('span', { class: 'pequeno' }, 'Canal'), texto);
+  document.body.append(fundo, selo);
+  return {
+    mostrar: (c) => { texto.textContent = rotuloDoCanal(c); },
+    tirar: () => { fundo.remove(); selo.remove(); },
+  };
+}
+
+/**
+ * Abre o canal para onde a pessoa deslizou, depois que o player anterior saiu.
+ *
+ * Fica fora do `tocar` de propósito: assim nada do player que fechou (vídeo, hls.js, a tela
+ * dele) continua preso na memória enquanto o canal novo toca.
+ */
+async function abrirOutroCanal({ candidatos, cortina, telaCheia, aoFechar, aoTrocar, encerrando }) {
+  // Espera o servidor saber que a tela anterior fechou — mas não para sempre: com a rede ruim,
+  // quatro segundos e segue (no pior caso, o aviso de "telas em uso" aparece e a pessoa decide).
+  await Promise.race([encerrando, new Promise((r) => { setTimeout(r, 4000); })]);
+  for (let i = 0; i < candidatos.length; i += 1) {
+    const canal = candidatos[i];
+    cortina.mostrar(canal);
+    try {
+      const saida = await tocar({
+        tipo: 'canal', canal_id: canal.id, aoFechar, aoTrocar,
+        aoAbrir: () => cortina.tirar(),
+        vindoDeOutroCanal: { rotulo: rotuloDoCanal(canal), telaCheia },
+      });
+      cortina.tirar();
+      // null: a pessoa cancelou a espera (ou deixou as telas como estavam). O player anterior já
+      // saiu sem avisar a tela de baixo; avisa agora, para ela se redesenhar.
+      if (saida === null) aoFechar?.();
+      else aoTrocar?.(saida);
+      return;
+    } catch (err) {
+      const foraDoAr = err instanceof ErroApi && err.detalhes?.motivo === 'fora_do_ar';
+      if (foraDoAr && i + 1 < candidatos.length) {
+        toast(`${canal.nome} está fora do ar. Indo para o próximo…`, true);
+        continue;
+      }
+      cortina.tirar();
+      // Assinatura vencida e PIN do perfil têm tela própria, que já foi chamada: não redesenha por cima.
+      if (err?.status === 402 || err?.status === 423) return;
+      toast(err?.message || 'Não foi possível trocar de canal agora.', true);
+      aoFechar?.();
+      return;
+    }
+  }
+}
+
+/** Uma vez por aparelho de toque: conta que dá para trocar de canal deslizando. */
+function dicaDoDeslize() {
+  const CHAVE = 'playtechvip.dica-deslize';
+  try {
+    if (document.body.classList.contains('tv') || !window.matchMedia?.('(pointer: coarse)').matches) return;
+    if (localStorage.getItem(CHAVE)) return;
+    localStorage.setItem(CHAVE, '1');
+  } catch { return; }
+  setTimeout(() => toast('Deslize para o lado para trocar de canal'), 1800);
 }
 
 /**
