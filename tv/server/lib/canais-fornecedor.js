@@ -224,6 +224,8 @@ const NOMES = {
   'CURTA!': 'Curta!',
   E: 'E!',
   OFF: 'Canal OFF',
+  // O sinal que o fornecedor chama de REALITY é o GNT.
+  REALITY: 'GNT',
   USA: 'USA Network',
   SPACE_HD: 'Space',
   GLOBO_PLAY_NOVELAS: 'Globoplay Novelas',

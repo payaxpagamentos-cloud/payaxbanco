@@ -15,6 +15,11 @@ const db = abrir();
 // um) e procura, sem segurar a subida, as fotos que ainda faltam.
 const atracaoArtes = require('./lib/atracao-artes');
 atracaoArtes.carregarToken(db);
+// Canal que a importação da lista do fornecedor deixou com o nome errado: corrige, uma vez.
+try {
+  const corrigidos = require('./lib/correcoes-canais').aplicar(db);
+  if (corrigidos.length) console.log(`[${config.marca}] Canais corrigidos: ${corrigidos.join(', ')}.`);
+} catch (err) { console.error(`[${config.marca}] Falha ao corrigir o cadastro dos canais:`, err.message); }
 // Logos salvos antes de a medição reconhecer "fundo branco próprio": mede de novo, uma vez.
 require('./lib/logos').medirDeNovoSeARegraMudou(db);
 // As versões menores das fotos e dos logos (o que o app pede para a tela inicial) ficam prontas

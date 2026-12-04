@@ -290,11 +290,11 @@ públicos e gratuitos (epgshare01 e open-epg, grade dos canais brasileiros), bai
 liga cada canal ao de mesmo nome que tiver a programação mais cheia. A busca se repete de 6 em 6
 horas; importação que falha não apaga nada.
 
-Medido no banco com os 116 canais: **102 ficam com a grade completa** (TV aberta inteira, esportes,
+Medido no banco com os 116 canais: **103 ficam com a grade completa** (TV aberta inteira, esportes,
 filmes, séries, notícias, infantis), de hoje à meia-noite até uns quatro dias à frente. O que já
 passou fica guardado por sete dias, então o Guia vai ganhando "Ontem" e os dias anteriores com o
 servidor no ar. Ficam sem grade os canais que nenhuma fonte pública traz: os canais próprios em
-laço (Chaves, Chapolin, Animes, Clássicos, Reality, câmeras de A Fazenda) e os que as fontes dão
+laço (Chaves, Chapolin, Animes, Clássicos, câmeras de A Fazenda) e os que as fontes dão
 como "canal não disponível" (Comedy Central, Nickelodeon, Nick Jr., MTV, MTV Pop, Baby TV). No
 Guia eles aparecem como "Programação ao vivo, 24 horas", e o toque abre o canal.
 

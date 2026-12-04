@@ -37,7 +37,6 @@ const MAPA = {
   '04-a-fazenda-camera-1.png': 'A Fazenda · Câmera 1',
   '05-a-fazenda-camera-2.png': 'A Fazenda · Câmera 2',
   '06-a-fazenda-camera-3.png': 'A Fazenda · Câmera 3',
-  '07-reality.png': 'Reality',
   '08-classicos.png': 'Clássicos',
   '09-animes.png': 'Animes',
   '10-sabor-e-arte.png': 'Sabor & Arte',
@@ -46,6 +45,7 @@ const MAPA = {
   '13-rede-tv.png': 'RedeTV!',
   '14-sbt.png': 'SBT',
   '15-band.png': 'Band',
+  '16-gnt.png': 'GNT',
 };
 
 const PASTA = path.join(__dirname, '..', 'logos-canais');

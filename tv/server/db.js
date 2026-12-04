@@ -487,6 +487,8 @@ const CONFIG_PADRAO = {
   // '1' depois que as fontes públicas de grade foram postas em `epg_url` pela primeira vez: se a
   // operação apagar o endereço depois, ele não volta sozinho.
   epg_padrao_aplicado: '',
+  // Correções de cadastro de canais já aplicadas neste banco (lib/correcoes-canais.js).
+  correcoes_canais: '',
   // Quantos canais ao vivo ficam sempre ligados: '' (o padrão do servidor), um número (os N
   // mais assistidos) ou 'todos'. Fica aqui, e não só no .env, para a operação mudar pelo painel.
   canais_quentes: '',
@@ -676,6 +678,7 @@ function lerConfig(db) {
     epg_url: c.epg_url ?? '',
     epg_importado_em: c.epg_importado_em ?? '',
     epg_padrao_aplicado: c.epg_padrao_aplicado ?? '',
+    correcoes_canais: c.correcoes_canais ?? '',
     // Quantos canais ficam sempre ligados: '' (o padrão do servidor), um número, ou 'todos'.
     canais_quentes: c.canais_quentes ?? '',
     srt_atraso_ms: c.srt_atraso_ms ?? '',

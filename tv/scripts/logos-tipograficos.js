@@ -43,7 +43,6 @@ const MARCAS = [
   { nome: 'Chaves',               linhas: ['CHAVES'],          cor: '#F2B705' },
   { nome: 'Chapolin',             linhas: ['CHAPOLIN'],        cor: '#E54B17' },
   { nome: 'Sabor & Arte',         linhas: ['SABOR', '& ARTE'], cor: '#E50914' },
-  { nome: 'Reality',              linhas: ['REALITY'],         cor: '#EC4899' },
   { nome: 'MTV Pop',              linhas: ['MTV', 'POP'],      cor: '#D946EF' },
   { nome: 'A Fazenda · Câmera 1', linhas: ['FAZENDA', '1'],    cor: '#2FA84F' },
   { nome: 'A Fazenda · Câmera 2', linhas: ['FAZENDA', '2'],    cor: '#2FA84F' },
