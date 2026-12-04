@@ -997,9 +997,18 @@ function secaoFotosDosProgramas({ busca_ligada: buscaLigada, tmdb_ligado: tmdbLi
     return el('tr', {},
       td(a.arte ? el('img', { class: 'prev-arte deitada', src: arte(a.arte), alt: '', style: 'width:120px;margin:0' })
         : el('span', { class: 'etiqueta' }, a.origem === 'removida' ? 'sem foto (tirada)' : 'sem foto')),
-      td(el('strong', {}, a.nome)),
+      td(el('strong', {}, a.nome),
+        // Foto achada pela busca, de programa de TV aberta, notícias ou esportes: fica guardada e
+        // só vai para o app depois que alguém olha e confirma que é a atual.
+        a.a_conferir ? el('div', { class: 'mini', style: 'margin-top:4px;color:#FFC46B;max-width:36ch' },
+          'Foto da busca automática: ainda não aparece no app. Confira se as pessoas da foto ainda estão no programa.') : null),
       td(el('span', { class: 'mini apagado' }, a.canais.join(', '))),
       td(el('div', { class: 'linha', style: 'gap:6px' }, entrada,
+        a.a_conferir ? botao('Usar esta foto', 'primario', async () => {
+          await api.put('/admin/atracoes/arte', { nome: a.nome, midia_id: a.arte });
+          toast(`Foto de "${a.nome}" conferida: já aparece no app.`);
+          ir('home');
+        }) : null,
         botao(a.arte ? 'Trocar foto' : 'Enviar foto', 'vazio', () => entrada.click()),
         a.arte ? botao('Tirar', 'perigo', async () => { await api.put('/admin/atracoes/arte', { nome: a.nome, midia_id: null }); ir('home'); }) : null), true));
   };
@@ -1026,7 +1035,8 @@ function secaoFotosDosProgramas({ busca_ligada: buscaLigada, tmdb_ligado: tmdbLi
     el('p', { class: 'mini apagado', style: 'margin:0 0 12px;max-width:70ch' },
       'A vitrine da tela inicial anuncia os programas de cada canal (cadastrados em Canais → Editar → "Programas em destaque"). '
       + `Com foto, o anúncio ocupa a vitrine inteira; sem foto, aparece só o nome sobre a cor do tema. ${comFoto} de ${atracoes.length} programa(s) com foto. `
-      + 'Use imagem de divulgação que o canal ou a programadora autoriza (formato deitado, de preferência 1280×720 ou maior).'),
+      + 'Use imagem de divulgação que o canal ou a programadora autoriza (formato deitado, de preferência 1280×720 ou maior). '
+      + 'Programas de TV aberta, notícias e esportes mudam de apresentador: para eles, a foto da busca automática só vai para o app depois de conferida aqui ("Usar esta foto") — ou envie a foto atual.'),
     buscaLigada ? el('div', { class: 'linha', style: 'gap:8px;margin-bottom:12px' }, buscar,
       el('span', { class: 'mini apagado' }, 'A plataforma já procura sozinha quando um programa é cadastrado; o botão repete a busca agora.')) : null,
     // O token do TMDB é opcional: sem ele a busca usa uma base pública de séries, que acha as

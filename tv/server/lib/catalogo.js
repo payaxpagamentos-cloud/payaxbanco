@@ -195,13 +195,16 @@ function baseDosCanais(db, idadeMaxima, limite) {
   }
   // A lista de atrações sai do banco como texto (uma por linha) e vai para o app já como lista,
   // com a foto de cada uma que tem foto (atracoes_arte: { 'Chicago Fire': id da imagem }).
-  const fotos = atracaoArtes.fotosPorChave(db);
+  // Em canal aberto, de notícias e de esportes só vale foto conferida pela operação (lá o
+  // apresentador muda e a foto automática fica velha); nos demais, também a da busca.
+  const fotosDe = atracaoArtes.fotosPorCategoria(db);
   return canais.map((c) => {
     const atracoes = lerProgramas(c.atracoes);
     // O programa que está no ar e o seguinte levam a foto de quem tem (a da atração de mesmo
     // nome): é a imagem do quadro "no ar agora" da vitrine.
     const agora = noAr.get(c.id) ?? null;
     const depois = depoisDe.get(c.id) ?? null;
+    const fotos = fotosDe(c.categoria);
     return {
       canal: { ...c, atracoes, atracoes_arte: atracaoArtes.fotosDoCanal(fotos, atracoes) },
       agora,

@@ -138,6 +138,8 @@ test('servidor: a foto do programa no ar é a da atração de mesmo nome, nunca 
 
 const { iniciar } = require('./helpers');
 
+const iso0 = (minutos) => new Date(Date.now() + minutos * 60_000).toISOString();
+
 /** Data no formato do XMLTV, em UTC. */
 const xmltv = (minutos) => `${new Date(Date.now() + minutos * 60_000).toISOString().replace(/[-:T]/g, '').slice(0, 14)} +0000`;
 
@@ -204,4 +206,54 @@ test('grade que não casa com canal nenhum: a importação falha e nenhum canal 
   assert.equal(r.status, 422, JSON.stringify(r.dados));
   const depois = (await s.get('/admin/canais', admin)).dados.canais.find((c) => c.id === canal.id);
   assert.equal(depois.id_epg ?? null, null, 'a ligação foi desfeita junto com a importação que falhou');
+});
+
+test('foto da busca automática não vai para o app em canal aberto, de notícias ou de esportes sem ser conferida', async (t) => {
+  const s = await iniciar();
+  t.after(s.fechar);
+  const admin = await s.adminLogin();
+  const novo = async (numero, nome, categoria, atracoes) => (await s.post('/admin/canais',
+    { numero, nome, categoria, url_hls: `https://origem.test/${numero}.m3u8`, atracoes }, admin)).dados.canal;
+  const globo = await novo(5, 'Globo', 'aberta', 'Jornal Nacional');
+  const universal = await novo(46, 'Universal TV', 'series', 'Chicago Fire');
+  const sportv = await novo(39, 'SporTV', 'esportes', 'Troca de Passes');
+  await s.post(`/admin/canais/${globo.id}/programas`, { titulo: 'Jornal Nacional', inicio: iso0(-10), fim: iso0(40) }, admin);
+  await s.post(`/admin/canais/${universal.id}/programas`, { titulo: 'Chicago Fire: Heróis Contra o Fogo', inicio: iso0(-10), fim: iso0(40) }, admin);
+
+  // As três fotos chegam como a busca automática grava: origem "busca".
+  const { chaveDoNome } = require('../server/lib/programas-canal');
+  const fotoDe = {};
+  for (const nome of ['Jornal Nacional', 'Chicago Fire', 'Troca de Passes']) {
+    fotoDe[nome] = await s.enviarImagem(admin);
+    s.db.prepare("INSERT INTO atracao_artes (chave, nome, midia_id, origem, tentado_em, criado_em) VALUES (?, ?, ?, 'busca', ?, ?)")
+      .run(chaveDoNome(nome), nome, fotoDe[nome], iso0(0), iso0(0));
+  }
+  require('../server/lib/embed').invalidar();
+
+  const c = await s.assinante('cuidado@exemplo.com.br', { plano: 2 });
+  const canais = async () => Object.fromEntries((await s.get('/tv/canais', c.token, c.comPerfil)).dados.canais.map((x) => [x.nome, x]));
+  let lista = await canais();
+  assert.deepEqual(lista.Globo.atracoes_arte, {}, 'telejornal de TV aberta: foto automática fica de fora');
+  assert.equal(lista.Globo.agora.arte, null, 'e o quadro "no ar agora" também não usa');
+  assert.deepEqual(lista.SporTV.atracoes_arte, {}, 'programa de esportes: idem');
+  assert.deepEqual(lista['Universal TV'].atracoes_arte, { 'Chicago Fire': fotoDe['Chicago Fire'] }, 'série: a arte da obra continua valendo');
+  assert.equal(lista['Universal TV'].agora.arte, fotoDe['Chicago Fire']);
+
+  // No painel, a foto aparece marcada para conferir.
+  const painel = async () => Object.fromEntries((await s.get('/admin/atracoes', admin)).dados.atracoes.map((a) => [a.nome, a]));
+  let fotos = await painel();
+  assert.equal(fotos['Jornal Nacional'].a_conferir, true);
+  assert.equal(fotos['Jornal Nacional'].arte, fotoDe['Jornal Nacional'], 'a foto continua guardada, para a operação olhar');
+  assert.equal(fotos['Troca de Passes'].a_conferir, true);
+  assert.equal(fotos['Chicago Fire'].a_conferir, false);
+
+  // "Usar esta foto": a operação conferiu — passa a valer no app.
+  const ok = await s.put('/admin/atracoes/arte', { nome: 'Jornal Nacional', midia_id: fotoDe['Jornal Nacional'] }, admin);
+  assert.equal(ok.status, 200, JSON.stringify(ok.dados));
+  lista = await canais();
+  assert.deepEqual(lista.Globo.atracoes_arte, { 'Jornal Nacional': fotoDe['Jornal Nacional'] });
+  assert.equal(lista.Globo.agora.arte, fotoDe['Jornal Nacional']);
+  fotos = await painel();
+  assert.equal(fotos['Jornal Nacional'].a_conferir, false);
+  assert.equal(fotos['Jornal Nacional'].origem, 'painel');
 });

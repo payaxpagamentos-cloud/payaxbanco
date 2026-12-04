@@ -23,6 +23,22 @@ const tmdb = require('./tmdb');
 const midia = require('./midia');
 const { baixarImagem } = require('./baixar');
 
+/**
+ * Canais em que a foto achada pela BUSCA AUTOMÁTICA não vai para o app sem alguém conferir.
+ *
+ * Programa de TV aberta, de notícias, de esportes e de canal local ou religioso é feito por
+ * gente que muda: o apresentador sai, a bancada troca — e a foto que as bases públicas guardam
+ * continua sendo a antiga. Foi o que apareceu: o telejornal anunciado com a foto de um
+ * apresentador que já não está nele. A plataforma não tem como saber quem está na imagem; então,
+ * nesses canais, só vale a foto que a operação enviou ou conferiu no painel (Destaques e home →
+ * Fotos dos programas → "Usar esta foto"). Sem foto conferida, o quadro leva o logo do canal.
+ *
+ * Série, filme, desenho e documentário seguem com a foto automática: é a arte da obra, que não
+ * envelhece do mesmo jeito.
+ */
+const SO_FOTO_CONFERIDA = new Set(['aberta', 'noticias', 'esportes', 'local', 'religioso']);
+const pedeFotoConferida = (categoria) => SO_FOTO_CONFERIDA.has(categoria);
+
 /** De quantos em quantos dias vale procurar de novo uma atração que o TMDB não tinha. */
 const TENTAR_DE_NOVO_DIAS = 7;
 
@@ -30,20 +46,40 @@ const TENTAR_DE_NOVO_DIAS = 7;
 function listar(db) {
   const artes = new Map(db.prepare('SELECT chave, midia_id, origem FROM atracao_artes').all().map((a) => [a.chave, a]));
   const porChave = new Map();
-  for (const canal of db.prepare("SELECT nome, atracoes FROM canais WHERE atracoes IS NOT NULL AND atracoes <> '' ORDER BY ordem, numero").all()) {
+  for (const canal of db.prepare("SELECT nome, categoria, atracoes FROM canais WHERE atracoes IS NOT NULL AND atracoes <> '' ORDER BY ordem, numero").all()) {
     for (const nome of lerProgramas(canal.atracoes)) {
       const chave = chaveDoNome(nome);
       if (!chave) continue;
-      if (!porChave.has(chave)) porChave.set(chave, { chave, nome, canais: [], arte: artes.get(chave)?.midia_id ?? null, origem: artes.get(chave)?.origem ?? null });
-      porChave.get(chave).canais.push(canal.nome);
+      if (!porChave.has(chave)) {
+        porChave.set(chave, { chave, nome, canais: [], arte: artes.get(chave)?.midia_id ?? null, origem: artes.get(chave)?.origem ?? null, a_conferir: false });
+      }
+      const a = porChave.get(chave);
+      a.canais.push(canal.nome);
+      // Foto da busca automática num canal que pede foto conferida: está guardada, mas não vai
+      // para o app enquanto a operação não disser "usar esta foto" (ou enviar outra).
+      if (a.arte && a.origem !== 'painel' && pedeFotoConferida(canal.categoria)) a.a_conferir = true;
     }
   }
   return [...porChave.values()];
 }
 
-/** nome da atração (como está escrito no canal) → id da imagem. Só as que têm foto. */
-function fotosPorChave(db) {
-  return new Map(db.prepare('SELECT chave, midia_id FROM atracao_artes WHERE midia_id IS NOT NULL').all().map((a) => [a.chave, a.midia_id]));
+/**
+ * nome da atração (como está escrito no canal) → id da imagem. Só as que têm foto.
+ * Com `soConferidas`, só as que a operação enviou ou conferiu no painel.
+ */
+function fotosPorChave(db, { soConferidas = false } = {}) {
+  return new Map(db.prepare(`SELECT chave, midia_id FROM atracao_artes WHERE midia_id IS NOT NULL${soConferidas ? " AND origem = 'painel'" : ''}`)
+    .all().map((a) => [a.chave, a.midia_id]));
+}
+
+/**
+ * As fotos que valem para cada canal, conforme o tema dele (ver SO_FOTO_CONFERIDA).
+ * @returns {(categoria: string) => Map<string, number>}
+ */
+function fotosPorCategoria(db) {
+  const todas = fotosPorChave(db);
+  const conferidas = fotosPorChave(db, { soConferidas: true });
+  return (categoria) => (pedeFotoConferida(categoria) ? conferidas : todas);
 }
 
 /** Para a lista de canais do app: { 'Chicago Fire': 12 } com as atrações deste canal que têm foto. */
@@ -262,4 +298,4 @@ async function guardarToken(db, token) {
   db.prepare('INSERT INTO configuracoes (chave, valor) VALUES (?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor').run(CHAVE_DO_TOKEN, novo);
 }
 
-module.exports = { listar, fotosPorChave, fotosDoCanal, fotoDoPrograma, definir, buscarQueFaltam, buscarEmSegundoPlano, buscaLigada, parecido, carregarToken, guardarToken };
+module.exports = { listar, fotosPorChave, fotosPorCategoria, pedeFotoConferida, fotosDoCanal, fotoDoPrograma, definir, buscarQueFaltam, buscarEmSegundoPlano, buscaLigada, parecido, carregarToken, guardarToken };
