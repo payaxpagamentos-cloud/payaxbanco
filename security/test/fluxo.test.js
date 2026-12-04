@@ -106,6 +106,12 @@ test('scan completo acha as vulnerabilidades do site falso', async (t) => {
   await t.test('sem escudo detectado', () => {
     assert.ok(porVerif.sem_escudo);
   });
+  await t.test('tomada de subdomínio comprovada (CNAME órfão para GitHub Pages)', () => {
+    assert.ok(porVerif.subdominio_takeover, 'subdominio_takeover');
+    assert.equal(porVerif.subdominio_takeover.comprovado, 1);
+    assert.match(porVerif.subdominio_takeover.evidencia.provedor, /GitHub/);
+    assert.match(porVerif.subdominio_takeover.evidencia.cname, /github\.io/);
+  });
   await t.test('resiliência: aponta falta de limite de requisições (sem provar ausência)', () => {
     assert.ok(porVerif.dos_sem_rate_limit, 'dos_sem_rate_limit');
     assert.equal(porVerif.dos_sem_rate_limit.comprovado, 0, 'nunca comprovado: não geramos carga');

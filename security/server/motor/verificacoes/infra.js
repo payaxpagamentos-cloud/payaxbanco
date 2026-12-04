@@ -57,6 +57,44 @@ async function subdominios(ctx) {
   }
 }
 
+/*
+ * Tomada de subdomínio (subdomain takeover): um subdomínio aponta (CNAME) para um serviço externo que não
+ * tem mais nada publicado. A detecção é passiva e COMPROVÁVEL: o provedor responde com uma marca de "recurso
+ * não reivindicado". Não reivindicamos nada — só lemos a página pública e confirmamos o CNAME órfão.
+ */
+const TAKEOVER = [
+  { nome: 'GitHub Pages', cname: /\.github\.io$/i, marca: /there isn't a github pages site here|404.{0,6}not found/i },
+  { nome: 'Heroku', cname: /\.herok(?:uapp|udns)\.com$/i, marca: /no such app/i },
+  { nome: 'Amazon S3', cname: /s3[.-][\w-]*\.?amazonaws\.com$/i, marca: /nosuchbucket|the specified bucket does not exist/i },
+  { nome: 'Netlify', cname: /\.netlify\.(?:app|com)$/i, marca: /not found[\s\S]{0,40}request id/i },
+  { nome: 'Fastly', cname: /\.fastly\.net$/i, marca: /fastly error: unknown domain/i },
+  { nome: 'Shopify', cname: /\.myshopify\.com$/i, marca: /sorry, this shop is currently unavailable/i },
+  { nome: 'Surge.sh', cname: /\.surge\.sh$/i, marca: /project not found/i },
+  { nome: 'Pantheon', cname: /\.pantheonsite\.io$/i, marca: /404 unknown site|the gods are wise/i },
+  { nome: 'Cargo', cname: /\.cargocollective\.com$/i, marca: /404 not found/i },
+];
+
+async function takeover(ctx) {
+  for (const s of ctx.subdominios ?? []) {
+    let cname = '';
+    try { cname = (await ctx.dns.resolveCname(s.nome))[0] ?? ''; } catch { continue; }
+    const prov = TAKEOVER.find((p) => p.cname.test(cname));
+    if (!prov) continue;
+    const r = await ctx.get(`https://${s.nome}`);
+    if (r.erro) {
+      ctx.achar({ verificacao: 'subdominio_takeover', chave: s.nome, local: s.nome, comprovado: false, severidade: 'media',
+        titulo: `${s.nome} aponta para ${prov.nome} sem resposta (possível tomada)`,
+        evidencia: { resumo: `${s.nome} tem CNAME para ${cname} (${prov.nome}), que não respondeu — o recurso pode estar livre para ser reivindicado`, subdominio: s.nome, cname, provedor: prov.nome, erro: r.erro } });
+      continue;
+    }
+    if (prov.marca.test(r.corpo ?? '')) {
+      ctx.achar({ verificacao: 'subdominio_takeover', chave: s.nome, local: s.nome, comprovado: true, severidade: 'alta',
+        titulo: `Tomada de subdomínio possível: ${s.nome} (${prov.nome})`,
+        evidencia: { resumo: `${s.nome} aponta (CNAME) para ${cname} em ${prov.nome}, que respondeu "recurso não reivindicado" — um atacante pode criar o recurso e servir conteúdo no subdomínio do cliente`, subdominio: s.nome, cname, provedor: prov.nome, status: r.status } });
+    }
+  }
+}
+
 /** Atrás de um escudo, procura o IP real: subdomínios fora do escudo que respondem o MESMO site quando chamados pelo IP. */
 async function origem(ctx) {
   if (ctx.escudo === 'nenhum' || ctx.escudo === 'outro') return;
@@ -111,4 +149,4 @@ async function email(ctx) {
   if (!(await txt(`_dmarc.${base}`)).some((t) => /^v=DMARC1\b/i.test(t))) ctx.achar({ verificacao: 'email_dmarc', local: `_dmarc.${base}`, comprovado: true, evidencia: { resumo: `${base} não tem registro DMARC` } });
 }
 
-module.exports = { escudo, subdominios, origem, portas, email, ehCloudflare, CLOUDFLARE_V4, CLOUDFLARE_V6 };
+module.exports = { escudo, subdominios, takeover, origem, portas, email, ehCloudflare, CLOUDFLARE_V4, CLOUDFLARE_V6 };

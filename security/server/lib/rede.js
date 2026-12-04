@@ -11,6 +11,7 @@ const dnsPadrao = {
   resolveTxt: (nome) => dnsPromises.resolveTxt(nome),
   resolve4: (nome) => dnsPromises.resolve4(nome),
   resolveMx: (nome) => dnsPromises.resolveMx(nome),
+  resolveCname: (nome) => dnsPromises.resolveCname(nome),
 };
 
 /** Endereço privado, reservado ou local (não pode ser alvo de scan sem SECURITY_ALVO_REDE_INTERNA=1). */

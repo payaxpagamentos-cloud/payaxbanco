@@ -18,6 +18,8 @@ Servidor próprio em Node.js, banco SQLite embutido (`node:sqlite`), sem etapa d
    de conexão de banco etc. no JS do site, em `.env` e `.git` expostos. **Segredos nunca são guardados por inteiro** —
    só mascarados e com o hash SHA-256.
 4. **Enxerga além do escudo.** Detecta exposição da origem por trás do Cloudflare (CF-origin), cabeçalhos, TLS, portas.
+   Inclui **tomada de subdomínio** (CNAME órfão apontando para GitHub Pages, Heroku, S3, Netlify etc. sem recurso
+   publicado): comprovável lendo a página de "recurso não reivindicado" do provedor, sem reivindicar nada.
 5. **Checagens específicas de ISP.** Painéis e serviços comuns de provedor (IXC, MikroTik, OLT etc.).
 6. **Análise profunda (laudo).** Depois que o scan acha a vulnerabilidade, o analista "entra" nela: examina o **banco**
    e o **código** reais do sistema, confirma o que está errado e gera um **laudo pronto para enviar ao cliente**.

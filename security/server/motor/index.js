@@ -33,6 +33,7 @@ const ETAPAS = [
   { nome: 'Escudo (proxy/WAF)', fn: infra.escudo, produz: ['sem_escudo'] },
   { nome: 'Resiliência a sobrecarga (DoS)', fn: resiliencia, produz: ['dos_sem_rate_limit', 'dos_resposta_pesada'] },
   { nome: 'Subdomínios', fn: infra.subdominios, produz: ['subdominio_exposto'] },
+  { nome: 'Tomada de subdomínio (CNAME órfão)', fn: infra.takeover, produz: ['subdominio_takeover'] },
   { nome: 'Servidor real atrás do escudo', fn: infra.origem, produz: ['origem_exposta'] },
   { nome: 'Portas abertas', fn: infra.portas, produz: ['porta_banco_exposta', 'porta_admin_exposta', 'isp_mikrotik_exposto'] },
   { nome: 'E-mail (SPF e DMARC)', fn: infra.email, produz: ['email_spf', 'email_dmarc'] },

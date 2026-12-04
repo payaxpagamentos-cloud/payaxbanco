@@ -46,6 +46,10 @@ function fetchFalso(url, opts = {}) {
     if (p.startsWith('/manager-security-') || p === '/.well-known/manager-security.txt') return Promise.resolve(resp('nao encontrado', { status: 404 }));
     return Promise.resolve(resp('<title>404</title>', { status: 404 }));
   }
+  // Subdomínio órfão: CNAME para GitHub Pages sem recurso publicado (takeover comprovável).
+  if (u.origin === `https://old.${HOST}`) {
+    return Promise.resolve(resp("<html><body>There isn't a GitHub Pages site here.</body></html>", { status: 404 }));
+  }
   // Supabase
   if (u.origin === SUPA) {
     if (p === '/rest/v1/' ) return Promise.resolve(resp(OPENAPI));
@@ -61,7 +65,8 @@ function fetchFalso(url, opts = {}) {
 
 const dnsFalso = {
   lookup: async (h) => (h === HOST || h.endsWith(`.${HOST}`) ? [{ address: '203.0.113.10', family: 4 }] : (() => { const e = new Error('nx'); e.code = 'ENOTFOUND'; throw e; })()),
-  resolve4: async (h) => (h === HOST ? ['203.0.113.10'] : (() => { const e = new Error('nx'); e.code = 'ENOTFOUND'; throw e; })()),
+  resolve4: async (h) => (h === HOST ? ['203.0.113.10'] : h === `old.${HOST}` ? ['185.199.108.153'] : (() => { const e = new Error('nx'); e.code = 'ENOTFOUND'; throw e; })()),
+  resolveCname: async (h) => (h === `old.${HOST}` ? ['cliente-loja-fantasma.github.io'] : (() => { const e = new Error('nx'); e.code = 'ENOTFOUND'; throw e; })()),
   resolveTxt: async (nome) => (nome === `_manager-security.${HOST}` ? [['manager-security-verificacao=' + (global.__TOKEN__ ?? '')]] : (() => { const e = new Error('nx'); e.code = 'ENOTFOUND'; throw e; })()),
   resolveMx: async () => { const e = new Error('nx'); e.code = 'ENOTFOUND'; throw e; },
 };

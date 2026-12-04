@@ -188,6 +188,13 @@ const CATALOGO = {
     risco: 'Ambientes de teste costumam ter senhas fracas, dados reais e nenhuma proteção.',
     correcao: 'Remova o registro DNS se não for mais usado; se for, proteja com login/VPN e coloque atrás do escudo.',
   },
+  subdominio_takeover: {
+    titulo: 'Tomada de subdomínio possível (CNAME órfão)',
+    severidade: 'alta',
+    explicacao: 'Um subdomínio do cliente aponta (CNAME) para um serviço externo (GitHub Pages, Heroku, S3, Netlify etc.) que não tem mais nada publicado — o recurso foi apagado, mas o apontamento ficou.',
+    risco: 'Qualquer pessoa pode reivindicar aquele recurso no provedor e passar a servir o que quiser NO subdomínio do cliente: páginas falsas de login, golpes, roubo de cookies e de confiança da marca.',
+    correcao: 'Remova o registro CNAME órfão do DNS, ou volte a publicar o recurso no provedor. Confira periodicamente os subdomínios que apontam para serviços de terceiros.',
+  },
   porta_banco_exposta: {
     titulo: 'Porta de banco de dados aberta na internet',
     severidade: 'alta',
