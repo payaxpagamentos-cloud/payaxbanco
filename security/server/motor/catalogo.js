@@ -167,6 +167,20 @@ const CATALOGO = {
     risco: 'Ataques chegam direto no servidor; não há filtro de SQL injection, XSS ou excesso de requisições.',
     correcao: 'Coloque o site atrás do Escudo do Manager Security (proxy próprio com WAF ou Cloudflare white-label) e feche a origem para os IPs do escudo.',
   },
+  dos_sem_rate_limit: {
+    titulo: 'Sem limite de requisições (exposto a sobrecarga)',
+    severidade: 'media',
+    explicacao: 'Não encontramos um limite de requisições (rate limit) nem um escudo (CDN/WAF) que segure um excesso de acessos. O servidor tende a atender tudo que chega — então, sob um pico, ele é quem cai.',
+    risco: 'Um volume alto de acessos (um ataque de negação de serviço ou até um pico legítimo) pode deixar o sistema lento ou fora do ar. Sem limite, também fica fácil tentar senha atrás de senha nas telas de login.',
+    correcao: 'Ligue um limite de requisições por IP — no Escudo do Manager Security já vem pronto: um limite geral e um mais apertado nas rotas de login. Em alternativa, ponha o site atrás de um CDN/WAF com proteção contra DDoS.',
+  },
+  dos_resposta_pesada: {
+    titulo: 'Resposta pesada e sem cache (fácil de sobrecarregar)',
+    severidade: 'media',
+    explicacao: 'A página respondeu devagar e sem cache: a cada acesso o servidor faz todo o trabalho do zero, em vez de entregar algo já pronto.',
+    risco: 'Com poucas requisições simultâneas o servidor já fica ocupado — um alvo fácil para negação de serviço, sem precisar de muito ataque.',
+    correcao: 'Cacheie as páginas e respostas que não mudam a cada acesso (no CDN ou no próprio servidor) e jogue o trabalho pesado para segundo plano. No Escudo, o cache do CDN já absorve boa parte dos acessos.',
+  },
   subdominio_exposto: {
     titulo: 'Subdomínio de teste ou esquecido publicado',
     severidade: 'media',

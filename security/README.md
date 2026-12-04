@@ -21,6 +21,10 @@ Servidor próprio em Node.js, banco SQLite embutido (`node:sqlite`), sem etapa d
 5. **Checagens específicas de ISP.** Painéis e serviços comuns de provedor (IXC, MikroTik, OLT etc.).
 6. **Análise profunda (laudo).** Depois que o scan acha a vulnerabilidade, o analista "entra" nela: examina o **banco**
    e o **código** reais do sistema, confirma o que está errado e gera um **laudo pronto para enviar ao cliente**.
+7. **Resiliência a sobrecarga (DoS) — sem atacar.** Mede a **exposição** a um pico de acessos: falta de limite de
+   requisições e resposta pesada/sem cache. **Nunca gera carga nem derrota o site** — a ausência de limite é *indício*,
+   nunca comprovada (prová-la exigiria sobrecarregar de verdade, o que a ferramenta recusa). A sonda leve que só
+   *confirma* a existência de um limite roda apenas no teste **ativo** — logo, dentro da janela autorizada (madrugada).
 
 ---
 

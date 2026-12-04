@@ -8,6 +8,7 @@ const { CATALOGO, PESO, SEVERIDADES } = require('./catalogo');
 const web = require('./verificacoes/web');
 const codigo = require('./verificacoes/codigo');
 const infra = require('./verificacoes/infra');
+const { resiliencia } = require('./verificacoes/resiliencia');
 const nuclei = require('./nuclei');
 const ia = require('./ia');
 
@@ -30,6 +31,7 @@ const ETAPAS = [
   { nome: 'Listagem de pastas', fn: web.listagem, produz: ['listagem_diretorio'] },
   { nome: 'Painéis administrativos', fn: web.paineis, produz: ['painel_admin_publico', 'isp_painel_exposto'] },
   { nome: 'Escudo (proxy/WAF)', fn: infra.escudo, produz: ['sem_escudo'] },
+  { nome: 'Resiliência a sobrecarga (DoS)', fn: resiliencia, produz: ['dos_sem_rate_limit', 'dos_resposta_pesada'] },
   { nome: 'Subdomínios', fn: infra.subdominios, produz: ['subdominio_exposto'] },
   { nome: 'Servidor real atrás do escudo', fn: infra.origem, produz: ['origem_exposta'] },
   { nome: 'Portas abertas', fn: infra.portas, produz: ['porta_banco_exposta', 'porta_admin_exposta', 'isp_mikrotik_exposto'] },

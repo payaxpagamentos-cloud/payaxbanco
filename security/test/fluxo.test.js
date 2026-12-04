@@ -106,6 +106,11 @@ test('scan completo acha as vulnerabilidades do site falso', async (t) => {
   await t.test('sem escudo detectado', () => {
     assert.ok(porVerif.sem_escudo);
   });
+  await t.test('resiliência: aponta falta de limite de requisições (sem provar ausência)', () => {
+    assert.ok(porVerif.dos_sem_rate_limit, 'dos_sem_rate_limit');
+    assert.equal(porVerif.dos_sem_rate_limit.comprovado, 0, 'nunca comprovado: não geramos carga');
+    assert.equal(porVerif.dos_sem_rate_limit.evidencia.escudo, 'nenhum');
+  });
   await t.test('a IA simulada preencheu o resumo', () => {
     assert.equal(scan.ia_status, 'concluida');
     assert.ok(scan.ia_resumo);

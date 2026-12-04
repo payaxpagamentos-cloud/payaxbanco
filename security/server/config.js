@@ -69,6 +69,11 @@ module.exports = {
     // Nuclei (opcional): caminho do executável. Sem ele, o motor usa só as verificações próprias.
     nuclei: env('NUCLEI', ''),
     nucleiTimeoutMs: num('NUCLEI_TIMEOUT_MS', 15 * 60_000),
+    // Resiliência a DoS (sem atacar): sonda leve de limite de requisições, só em teste ativo (logo, dentro da janela).
+    // dosProbeReqs: poucas requisições identificadas e espaçadas, só para confirmar se existe limite (nunca uma carga).
+    dosProbe: env('DOS_PROBE', '1') !== '0',
+    dosProbeReqs: Math.min(30, num('DOS_PROBE_REQS', 12)),
+    dosLentoMs: num('DOS_LENTO_MS', 2500),
     filaAutomatica: env('FILA', '1') !== '0' && !teste,
   },
   ia: {
