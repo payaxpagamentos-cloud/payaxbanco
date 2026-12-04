@@ -151,6 +151,7 @@ test('grade importada pelo painel liga os canais pelo nome, sozinha, e o app rec
   await novo(20, 'TV Brasil');
   await novo(7, 'Record', { id_epg: 'record-manual' });   // preenchido à mão: não é trocado
   await novo(13, 'Band');                                  // não está no arquivo
+  await novo(60, 'A&E');                                   // nome com "&": no arquivo vem "&amp;"
 
   const programa = (canal, titulo, de, ate) => `<programme start="${xmltv(de)}" stop="${xmltv(ate)}" channel="${canal}"><title>${titulo}</title></programme>`;
   const xml = `<?xml version="1.0"?><tv>
@@ -160,6 +161,8 @@ test('grade importada pelo painel liga os canais pelo nome, sozinha, e o app rec
     <channel id="redebrasil.br"><display-name>Rede Brasil</display-name></channel>
     <channel id="record.br"><display-name>Record</display-name></channel>
     <channel id="record-manual"><display-name>Outra coisa</display-name></channel>
+    <channel id="A&amp;E.br"><display-name>A&amp;E HD</display-name></channel>
+    ${programa('A&amp;E.br', 'Detetives do Crime', -10, 50)}
     ${programa('globo.sp', 'Jornal Hoje', -30, 30)}${programa('globo.sp', 'Sessão da Tarde', 30, 150)}
     ${programa('sbt.br', 'Domingo Legal', -60, 120)}
     ${programa('redebrasil.br', 'Programa da Rede Brasil', -10, 50)}
@@ -169,8 +172,8 @@ test('grade importada pelo painel liga os canais pelo nome, sozinha, e o app rec
 
   const r = await s.post('/admin/epg/xmltv', xml, admin, { headers: { 'Content-Type': 'application/xml' } });
   assert.equal(r.status, 200, JSON.stringify(r.dados));
-  assert.equal(r.dados.casados, 2, 'Globo e SBT ligados pelo nome');
-  assert.equal(r.dados.canais, 3, 'Globo, SBT e a Record (que já tinha o identificador)');
+  assert.equal(r.dados.casados, 3, 'Globo, SBT e A&E ligados pelo nome');
+  assert.equal(r.dados.canais, 4, 'Globo, SBT, A&E e a Record (que já tinha o identificador)');
 
   const cliente = await s.assinante('noar@exemplo.com.br', { plano: 2 });
   const lista = (await s.get('/tv/canais', cliente.token, cliente.comPerfil)).dados.canais;
@@ -180,6 +183,7 @@ test('grade importada pelo painel liga os canais pelo nome, sozinha, e o app rec
   assert.equal(noAr.Record, 'Cidade Alerta', 'o identificador preenchido à mão continua valendo');
   assert.equal(noAr['TV Brasil'], null, '"Rede Brasil" não é a "TV Brasil"');
   assert.equal(noAr.Band, null);
+  assert.equal(noAr['A&E'], 'Detetives do Crime', 'identificador com "&amp;" no arquivo casa com o canal');
   assert.equal(lista.find((c) => c.nome === 'Globo').depois.titulo, 'Sessão da Tarde');
 
   // Importar de novo não liga nada outra vez nem duplica a grade.

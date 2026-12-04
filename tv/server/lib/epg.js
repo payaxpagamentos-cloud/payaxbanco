@@ -224,7 +224,9 @@ function importarXmltv(db, xml, { canalId = null, porIdExterno = {}, substituir 
       if (!inicio || !fim || fim <= inicio || !titulo) { resultado.ignorados += 1; continue; }
       const canal = canalId ? { id: Number(canalId) }
         : porIdExterno[canalExterno] ? { id: Number(porIdExterno[canalExterno]) }
-          : porEpg.get(canalExterno)
+          // O identificador pode trazer "&amp;" no arquivo ("A&amp;E.br") e estar guardado sem
+          // ele no canal ("A&E.br", como a operação digita e como a ligação pelo nome grava).
+          : porEpg.get(canalExterno) ?? porEpg.get(semTags(canalExterno))
           ?? porSlug.get(String(canalExterno ?? '').toLowerCase()) ?? porNumero.get(String(canalExterno));
       if (!canal) {
         resultado.ignorados += 1;
