@@ -495,6 +495,7 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
     // Muitos quadros (a grade enche a vitrine): os tracinhos encolhem para caberem ao lado do
     // crédito da foto, no celular.
     pontos.classList.toggle('muitos', quadros.length > 9);
+    caixa.classList.toggle('muitos-quadros', quadros.length > 9);
 
     // Os pontinhos são para o dedo e o mouse. Não são botões de propósito: na TV, o foco do
     // controle remoto parava neles a caminho das categorias, e a vitrine já gira sozinha.

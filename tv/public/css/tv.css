@@ -1282,6 +1282,8 @@ body.tv .topo::before{ background: var(--bg-2); }
   .vitrine.no-ar .vitrine-logos{ display: none; }
   .vitrine.no-ar .vitrine-texto{ padding-bottom: 40px; }
   .vitrine-andamento{ margin: -4px 0 16px; }
+  /* Com muitos quadros, os tracinhos ocupam a base inteira: o crédito da foto sobe para o canto de cima. */
+  .vitrine.muitos-quadros .vitrine-credito{ top: 9px; bottom: auto; }
 }
 
 /* ---------- O quadro de programa ----------
