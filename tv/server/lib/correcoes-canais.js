@@ -22,7 +22,10 @@ const PASTA_DOS_LOGOS = path.join(__dirname, '..', '..', 'logos-canais');
 
 const CORRECOES = [
   // O sinal que o fornecedor chama de REALITY é o GNT (confirmado pela operação).
-  { id: 'reality-e-o-gnt', origem: 'REALITY', de: 'Reality', nome: 'GNT', logo: '16-gnt.png' },
+  // `luz` é a claridade do logo (ver lib/logos.js), medida uma vez e anotada aqui: a medição
+  // chama o ffmpeg e espera por ele, e isto roda com o servidor subindo — não é hora de esperar
+  // por programa de fora.
+  { id: 'reality-e-o-gnt', origem: 'REALITY', de: 'Reality', nome: 'GNT', logo: '16-gnt.png', luz: 0.98 },
 ];
 
 /** O identificador do canal na origem do fornecedor: srt://…?streamid=#!::r=REALITY,m=request */
@@ -48,8 +51,7 @@ function aplicar(db, { pasta = PASTA_DOS_LOGOS, correcoes = CORRECOES } = {}) {
         const arquivo = c.logo ? path.join(pasta, c.logo) : null;
         if (arquivo && fs.existsSync(arquivo)) {
           const imagem = require('./midia').salvarImagem(db, { id: null, nome: 'logos' }, fs.readFileSync(arquivo), { nome: `logo-${canal.slug}` });
-          db.prepare('UPDATE canais SET logo_midia_id = ? WHERE id = ?').run(imagem.id, canal.id);
-          require('./logos').medirDoCanal(db, canal.id);
+          db.prepare('UPDATE canais SET logo_midia_id = ?, logo_luz = ? WHERE id = ?').run(imagem.id, c.luz ?? null, canal.id);
         }
       });
       corrigidos.push(c.nome);

@@ -34,8 +34,16 @@ test('o sinal REALITY do fornecedor é o GNT: o canal muda de nome e de logo, um
   db.prepare('INSERT INTO programas (canal_id, titulo, inicio, fim, classificacao, ao_vivo, criado_em) VALUES (?, ?, ?, ?, 0, 0, ?)')
     .run(id, 'Grade do nome errado', '2026-12-04T10:00:00.000Z', '2026-12-04T11:00:00.000Z', new Date().toISOString());
 
-  assert.deepEqual(correcoes.aplicar(db), ['GNT']);
+  // Com o servidor subindo não se espera por programa de fora: a claridade do logo vem anotada
+  // na correção, e o ffmpeg (aqui, um que nunca responde) não é chamado.
+  const config = require('../server/config');
+  const ffmpegDeVerdade = config.ffmpeg;
+  config.ffmpeg = path.join(__dirname, 'ffmpeg-falso.js');
+  const t0 = Date.now();
+  try { assert.deepEqual(correcoes.aplicar(db), ['GNT']); } finally { config.ffmpeg = ffmpegDeVerdade; }
+  assert.ok(Date.now() - t0 < 3000, `a correção levou ${Date.now() - t0} ms`);
   const depois = canal(db, id);
+  assert.equal(depois.logo_luz, 0.98);
   assert.equal(depois.nome, 'GNT');
   assert.equal(depois.numero, 46, 'o número que o assinante já decorou não muda');
   assert.equal(depois.slug, 'reality', 'nem o endereço interno do canal');
