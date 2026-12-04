@@ -1,0 +1,23 @@
+{
+  "name": "manager-security",
+  "version": "1.0.0",
+  "description": "Manager Security — scanner de segurança para quem desenvolve com IA e para provedores: acha a falha, prova, explica em português e entrega a correção; com escudo (WAF/Cloudflare white-label) na frente.",
+  "main": "server/index.js",
+  "private": true,
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env server/index.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch server/index.js",
+    "demo": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env server/demo.js",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.js\""
+  },
+  "dependencies": {
+    "express": "^5.2.1"
+  },
+  "optionalDependencies": {
+    "@anthropic-ai/sdk": "^1.17.0"
+  }
+}
