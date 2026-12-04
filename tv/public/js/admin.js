@@ -997,11 +997,11 @@ function secaoFotosDosProgramas({ busca_ligada: buscaLigada, tmdb_ligado: tmdbLi
     return el('tr', {},
       td(a.arte ? el('img', { class: 'prev-arte deitada', src: arte(a.arte), alt: '', style: 'width:120px;margin:0' })
         : el('span', { class: 'etiqueta' }, a.origem === 'removida' ? 'sem foto (tirada)' : 'sem foto')),
-      td(el('strong', {}, a.nome),
+      td(el('div', {}, el('strong', {}, a.nome),
         // Foto achada pela busca, de programa de TV aberta, notícias ou esportes: fica guardada e
         // só vai para o app depois que alguém olha e confirma que é a atual.
         a.a_conferir ? el('div', { class: 'mini', style: 'margin-top:4px;color:#FFC46B;max-width:36ch' },
-          'Foto da busca automática: ainda não aparece no app. Confira se as pessoas da foto ainda estão no programa.') : null),
+          'Foto da busca automática: ainda não aparece no app. Confira se as pessoas da foto ainda estão no programa.') : null)),
       td(el('span', { class: 'mini apagado' }, a.canais.join(', '))),
       td(el('div', { class: 'linha', style: 'gap:6px' }, entrada,
         a.a_conferir ? botao('Usar esta foto', 'primario', async () => {
