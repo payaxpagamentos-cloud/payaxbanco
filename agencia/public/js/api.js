@@ -51,6 +51,7 @@ export const api = {
   post: (c, b = {}) => chamar('POST', c, b),
   put: (c, b = {}) => chamar('PUT', c, b),
   patch: (c, b = {}) => chamar('PATCH', c, b),
+  del: (c) => chamar('DELETE', c),
   /** Envia um arquivo (o .zip da atualização) como corpo da requisição, com a sessão atual. */
   async enviarArquivo(c, arquivo, cabecalhos = {}) {
     const s = sessao.get();

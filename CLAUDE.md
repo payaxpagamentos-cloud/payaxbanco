@@ -101,6 +101,11 @@ A sala mostra quem está trabalhando, a fila, o que espera aprovação, o quadro
   (formato, medida, verba, região...). Use o **mesmo título do pedido** no `titulo:` da entrega (ex.: `Flyer — Promoção de Natal`):
   assim a entrega aparece no menu certo. Linhas `Anexo: entregas/...` são arquivos que a dona enviou (fotos, logo, vídeo):
   abra e use; produto e logo do cliente são sempre os arquivos enviados, nunca desenhados de novo.
+- **Identidade visual do cliente** (cadastrada pela dona em Clientes → Editar): `entregas/<cliente>/identidade-visual.md`
+  (cores, fontes, estilo, usar/evitar, contatos) e os arquivos em `entregas/<cliente>/identidade/` (logos e referências).
+  Todo pedido do cliente traz a linha `Identidade visual: ...`. **Toda peça de criação usa essa identidade como modelo**:
+  o logo enviado (nunca redesenhado), as cores exatas (HEX), as fontes e o estilo; as referências servem de inspiração, não de cópia.
+  Sem identidade cadastrada: use a base da marca e coloque em `## Perguntas para o cliente` o que faltar (logo, cores).
 - Pedidos com cliente **Interno** são trabalho da própria agência: usar `clientes/interno/base-da-marca.md` e salvar em `entregas/interno/`.
 
 ## Comandos

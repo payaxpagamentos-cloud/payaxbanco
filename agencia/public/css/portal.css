@@ -385,3 +385,29 @@ input[type=file] { padding: 8px; border: 1px dashed var(--border); border-radius
 .arquivo-oculto { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
 .arquivo-escolha:focus-within { outline: 2px solid var(--amarelo); outline-offset: 2px; }
 .arquivo-lista { font-size: .82rem; color: var(--text-2); overflow-wrap: anywhere; min-width: 0; flex: 1; }
+
+/* Identidade visual do cliente (no cadastro) */
+.idv { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; margin: 6px 0 4px; display: flex; flex-direction: column; gap: 8px; min-width: 0; grid-column: 1 / -1; }
+.idv legend { font-weight: 800; padding: 0 6px; }
+.idv h4 { margin: 6px 0 0; font-size: .9rem; }
+.idv-logos { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.idv-logo { display: flex; flex-direction: column; gap: 6px; font-size: .85rem; min-width: 0; }
+.idv-previa { height: 90px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; display: flex; align-items: center; justify-content: center; padding: 6px; }
+.idv-previa.escuro { background: #141414; }
+.idv-previa img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.idv-cores { display: flex; flex-direction: column; gap: 6px; }
+.idv-cor { display: grid; grid-template-columns: 44px 110px 1fr 32px; gap: 8px; align-items: center; }
+.idv-cor input[type=color] { width: 44px; height: 38px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--campo); cursor: pointer; }
+.idv-cor input[type=text] { min-width: 0; }
+.idv-hex { font-family: ui-monospace, monospace; text-transform: uppercase; }
+.idv .galeria-item { cursor: default; height: auto; width: 110px; }
+.idv .galeria-item img { height: 70px; }
+.idv-resumo { display: inline-flex; align-items: center; gap: 4px; }
+.idv-mini-logo { width: 34px; height: 26px; display: inline-flex; align-items: center; justify-content: center; background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 2px; margin-right: 4px; }
+.idv-mini-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.idv-bolinha { width: 16px; height: 16px; border-radius: 50%; display: inline-block; border: 1px solid rgba(0,0,0,.15); }
+.idv-aviso { margin: 0; font-size: .85rem; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.idv-aviso.falta { background: var(--destaque-bg); }
+@media (max-width: 640px) { .idv-cor { grid-template-columns: 44px 96px 1fr 28px; gap: 6px; } }
+.idv-cor input[type=color].vazia { opacity: .25; }
+.idv-hex::placeholder { font-family: inherit; text-transform: none; font-style: italic; }

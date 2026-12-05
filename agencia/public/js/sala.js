@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { h, fmt, cartao, selo, modal, formulario, toast } from './ui.js';
+import { avisoIdentidade } from './identidade.js';
 
 /** Sala de Operação: os funcionários-robôs trabalhando, o que espera a dona e o mural do dia. Atualiza sozinha. */
 
@@ -493,7 +494,7 @@ export async function verTarefa(ctx, id, atualizar) {
 async function novoPedido(ctx, dados, atualizar) {
   let clientes = [];
   try { clientes = (await api.get('/agencia/clientes')).clientes.filter((c) => c.ativo); } catch { /* sem lista */ }
-  modal('Novo pedido', (fechar) => formulario([
+  modal('Novo pedido', (fechar) => { const form = formulario([
     { nome: 'funcionario', rotulo: 'Para quem', tipo: 'select', meia: true, opcoes: Object.fromEntries(dados.funcionarios.map((f) => [f.chave, `${f.nome} — ${f.cargo}`])), valor: 'gerente' },
     { nome: 'cliente_slug', rotulo: 'Cliente', tipo: 'select', meia: true, opcoes: { interno: 'Interno (Konquiste)', ...Object.fromEntries(clientes.map((c) => [c.slug, c.nome])) }, valor: 'interno' },
     { nome: 'titulo', rotulo: 'Pedido', obrigatorio: true, placeholder: 'Ex.: Relatório da semana passada' },
@@ -505,5 +506,5 @@ async function novoPedido(ctx, dados, atualizar) {
     fechar();
     toast(r.robos_chamados ? 'Pedido enviado: a equipe já começou.' : 'Pedido enviado para a fila.');
     await atualizar();
-  }, { cancelar: fechar, botao: 'Enviar pedido' }));
+  }, { cancelar: fechar, botao: 'Enviar pedido' }); avisoIdentidade(form); return form; });
 }

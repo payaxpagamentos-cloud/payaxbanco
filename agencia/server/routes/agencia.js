@@ -47,6 +47,7 @@ module.exports = (db) => {
   });
 
   r.use('/sala', require('./sala')(db));
+  r.use('/identidade', require('./identidade')(db));
 
   // ---------- Clientes ----------
   const dadosCliente = (b, atual = {}) => ({

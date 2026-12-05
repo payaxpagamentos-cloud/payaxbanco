@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { h, fmt, cartao, tabela, selo, modal, formulario, toast, ALERTAS, PLATAFORMAS } from './ui.js';
+import { blocoIdentidade, resumoIdentidade } from './identidade.js';
 import { decidir } from './cliente.js';
 
 /** Telas da agência: visão geral dos clientes, aprovações, clientes, acessos, configurações e auditoria. */
@@ -73,11 +74,17 @@ export async function telaAprovacoes(ctx) {
 
 export async function telaClientes(ctx) {
   const { clientes } = await api.get('/agencia/clientes');
+  let idv = {};
+  try { idv = (await api.get('/agencia/identidade')).identidades; } catch { /* sem pasta de entregas */ }
   return h('div', { class: 'pilha' },
-    h('div', { class: 'cabecalho-tela' }, h('h1', {}, 'Clientes'), h('button', { class: 'btn btn-primario', onclick: () => editarCliente(ctx) }, 'Novo cliente')),
+    h('div', { class: 'cabecalho-tela' }, h('h1', {}, 'Clientes'),
+      h('div', { class: 'linha-botoes' },
+        h('button', { class: 'btn', onclick: () => identidadeInterno(ctx) }, '🎨 Identidade da Konquiste'),
+        h('button', { class: 'btn btn-primario', onclick: () => editarCliente(ctx) }, 'Novo cliente'))),
     cartao(null, tabela([
       { titulo: 'Nome', valor: (c) => h('strong', {}, c.nome) },
       { titulo: 'Identificador', valor: (c) => `@${c.slug}` },
+      { titulo: 'Identidade visual', valor: (c) => resumoIdentidade(idv[c.slug]) },
       { titulo: 'Contato', valor: (c) => [c.email, c.telefone].filter(Boolean).join(' · ') || '—' },
       { titulo: 'Aviso de saldo', valor: (c) => `${c.alerta_dias} dia(s)` },
       { titulo: 'Situação', valor: (c) => (c.ativo ? selo('Ativo', 'ok') : selo('Inativo')) },
@@ -88,24 +95,51 @@ export async function telaClientes(ctx) {
     ], clientes, { vazio: 'Nenhum cliente ainda.' })));
 }
 
-function editarCliente(ctx, c = null) {
-  modal(c ? 'Editar cliente' : 'Novo cliente', (fechar) => formulario([
-    { nome: 'nome', rotulo: 'Nome', valor: c?.nome, obrigatorio: true },
-    { nome: 'slug', rotulo: 'Identificador (perfil, sem @)', valor: c?.slug, placeholder: 'casaorganizacaolazer', ajuda: 'O mesmo nome da pasta em clientes/ e entregas/.' },
-    { nome: 'documento', rotulo: 'CPF / CNPJ', valor: c?.documento },
-    { nome: 'email', rotulo: 'E-mail', tipo: 'email', valor: c?.email },
-    { nome: 'telefone', rotulo: 'Telefone', valor: c?.telefone },
-    { nome: 'alerta_dias', rotulo: 'Avisar quando o saldo cobrir menos de (dias)', inputmode: 'numeric', valor: String(c?.alerta_dias ?? 3) },
-    ...(c ? [{ nome: 'ativo', rotulo: 'Situação', tipo: 'select', opcoes: { 1: 'Ativo', 0: 'Inativo (sem acesso ao portal)' }, valor: String(c.ativo) }] : []),
-  ], async (d) => {
-    if (!d.slug) delete d.slug;
-    if (d.ativo !== undefined) d.ativo = d.ativo === '1';
-    if (c) await api.patch(`/agencia/clientes/${c.id}`, d);
-    else await api.post('/agencia/clientes', d);
-    fechar();
-    toast('Cliente salvo.');
-    ctx.recarregar();
-  }, { cancelar: fechar }));
+/** Cadastro do cliente: dados + identidade visual (que a equipe usa como modelo em todo pedido de criação). */
+async function editarCliente(ctx, c = null) {
+  const idv = await blocoIdentidade(c?.slug ?? null);
+  modal(c ? 'Editar cliente' : 'Novo cliente', (fechar) => {
+    const form = formulario([
+      { nome: 'nome', rotulo: 'Nome', valor: c?.nome, obrigatorio: true, meia: true },
+      { nome: 'slug', rotulo: 'Identificador (perfil, sem @)', valor: c?.slug, meia: true, placeholder: 'casaorganizacaolazer', ajuda: 'O mesmo nome da pasta em clientes/ e entregas/.' },
+      { nome: 'documento', rotulo: 'CPF / CNPJ', valor: c?.documento, meia: true },
+      { nome: 'email', rotulo: 'E-mail', tipo: 'email', valor: c?.email, meia: true },
+      { nome: 'telefone', rotulo: 'Telefone', valor: c?.telefone, meia: true },
+      { nome: 'alerta_dias', rotulo: 'Avisar quando o saldo cobrir menos de (dias)', inputmode: 'numeric', valor: String(c?.alerta_dias ?? 3), meia: true },
+      ...(c ? [{ nome: 'ativo', rotulo: 'Situação', tipo: 'select', opcoes: { 1: 'Ativo', 0: 'Inativo (sem acesso ao portal)' }, valor: String(c.ativo) }] : []),
+    ], async (d) => {
+      const dados = Object.fromEntries(Object.entries(d).filter(([k, v]) => k && typeof v === 'string'));
+      if (!dados.slug) delete dados.slug;
+      if (dados.ativo !== undefined) dados.ativo = dados.ativo === '1';
+      const r = c ? await api.patch(`/agencia/clientes/${c.id}`, dados) : await api.post('/agencia/clientes', dados);
+      const slug = r?.cliente?.slug ?? dados.slug ?? c?.slug;
+      try {
+        await idv.salvar(slug);
+      } catch (e) {
+        fechar();
+        toast(`Cliente salvo, mas a identidade visual não: ${e.message}`, 'erro');
+        return ctx.recarregar();
+      }
+      fechar();
+      toast('Cliente e identidade visual salvos.');
+      ctx.recarregar();
+    }, { cancelar: fechar, botao: 'Salvar' });
+    form.insertBefore(idv.el, form.querySelector('.form-erro'));
+    return form;
+  }, { largura: 820, classe: 'modal-grande' });
+}
+
+/** Identidade visual da própria agência (pedidos com cliente "Interno"). */
+async function identidadeInterno(ctx) {
+  const idv = await blocoIdentidade('interno');
+  modal('Identidade da Konquiste (Interno)', (fechar) => {
+    const erro = h('p', { class: 'form-erro', role: 'alert' });
+    const btn = h('button', { class: 'btn btn-primario', type: 'button', onclick: async () => {
+      btn.disabled = true; erro.textContent = '';
+      try { await idv.salvar('interno'); fechar(); toast('Identidade da Konquiste salva.'); ctx.recarregar(); } catch (e) { erro.textContent = e.message; } finally { btn.disabled = false; }
+    } }, 'Salvar');
+    return h('div', { class: 'pilha' }, idv.el, erro, h('div', { class: 'form-acoes' }, h('button', { class: 'btn', type: 'button', onclick: fechar }, 'Cancelar'), btn));
+  }, { largura: 820, classe: 'modal-grande' });
 }
 
 function novoUsuario(ctx, clientes, clienteId = null) {

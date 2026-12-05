@@ -118,7 +118,7 @@ function sincronizar(db, { forcar = false } = {}) {
   for (const cliente of fs.readdirSync(raiz, { withFileTypes: true })) {
     if (!cliente.isDirectory() || cliente.name.startsWith('.') || cliente.name.startsWith('_')) continue;
     for (const pasta of fs.readdirSync(path.join(raiz, cliente.name), { withFileTypes: true })) {
-      if (!pasta.isDirectory()) continue;
+      if (!pasta.isDirectory() || ['identidade', 'anexos'].includes(pasta.name) || pasta.name.startsWith('.') || pasta.name.startsWith('_')) continue;
       const dir = path.join(raiz, cliente.name, pasta.name);
       for (const arq of fs.readdirSync(dir, { withFileTypes: true })) {
         if (!arq.isFile() || !arq.name.endsWith('.md')) continue;

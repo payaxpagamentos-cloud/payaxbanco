@@ -53,3 +53,7 @@ Se o pedido trouxer "Entrega anterior: entregas/...", leia esse arquivo antes e 
   duram e os ângulos deles, palavras-chave com volume e CPC da ferramenta, e 3 oportunidades concretas para o cliente.
   Sem dado da ferramenta, diga que não há dado — não invente número.
 
+## Identidade visual do cliente
+Antes de propor posts, peças ou anúncios, leia `entregas/<cliente>/identidade-visual.md` (cores, fontes, estilo, usar/evitar,
+logos em `entregas/<cliente>/identidade/`). Tudo que tiver parte visual segue essa identidade; ao pedir peças ao Caio pela sala,
+o pedido já leva a identidade junto.

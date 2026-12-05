@@ -9,9 +9,11 @@ const { permitir } = require('../auth');
 const { ErroNegocio, naoEncontrado } = require('../lib/erros');
 const sala = require('../lib/sala');
 const questionarios = require('../lib/questionarios');
+const { comIdentidade } = require('../lib/identidade');
 const v = require('../lib/validacao');
 
 const admin = permitir('admin');
+
 
 /** Sala de Operação na área da agência (/agencia/sala). Aprovar e pedir ajustes: só a admin. */
 module.exports = (db) => {
@@ -56,7 +58,7 @@ module.exports = (db) => {
     }
     const t = agora();
     const id = Number(db.prepare(`INSERT INTO tarefas (funcionario, cliente_slug, titulo, descricao, status, prioridade, prazo, origem, criada_por, criado_em, atualizado_em)
-      VALUES (?, ?, ?, ?, 'fila', ?, ?, 'sala', ?, ?, ?)`).run(funcionario, cliente, v.texto(b.titulo, 'o pedido', 200), v.opcional(b.descricao, 'os detalhes', 4000),
+      VALUES (?, ?, ?, ?, 'fila', ?, ?, 'sala', ?, ?, ?)`).run(funcionario, cliente, v.texto(b.titulo, 'o pedido', 200), comIdentidade(v.opcional(b.descricao, 'os detalhes', 4000), cliente),
       v.opcao(b.prioridade || 'normal', 'a prioridade', ['normal', 'alta']), v.dataOpcional(b.prazo, 'o prazo'), req.usuario.id, t, t).lastInsertRowid);
     const novo = tarefa(id);
     sala.registrarAtividade(db, { funcionario, tarefa_id: id, cliente_slug: cliente, tipo: 'pedido', usuario_id: req.usuario.id,

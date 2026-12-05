@@ -46,3 +46,8 @@ trabalhando na própria mesa e a dona acompanhar quem faz o quê:
 `./sala.sh pedir <trafego-pago|criativos|social-media|relatorios> <cliente> "o que fazer" "detalhes"`
 Nos detalhes, ponha "Entrega anterior: entregas/<arquivo>" e o que já foi decidido ou respondido pelo cliente. Depois marque o
 seu pedido como concluida. Só junte as partes (e monte o pedido de aprovação) quando os setores entregarem.
+
+## Identidade visual do cliente
+Antes de propor posts, peças ou anúncios, leia `entregas/<cliente>/identidade-visual.md` (cores, fontes, estilo, usar/evitar,
+logos em `entregas/<cliente>/identidade/`). Tudo que tiver parte visual segue essa identidade; ao pedir peças ao Caio pela sala,
+o pedido já leva a identidade junto.

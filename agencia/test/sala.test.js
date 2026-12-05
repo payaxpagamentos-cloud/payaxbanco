@@ -253,3 +253,53 @@ test('anexos do pedido (menus Criação e Campanhas): sobem para a pasta do pedi
   await t.post(`/agencia/sala/tarefas/${p.id}/cancelar`, {}, admin);
   assert.equal((await enviar('depois.png', Buffer.from('x'))).status, 409, 'pedido cancelado não recebe anexo');
 });
+
+test('identidade visual no cadastro do cliente: grava, gera o texto para a equipe e vai junto de todo pedido do cliente', async () => {
+  const base = '/agencia/identidade/casaorganizacaolazer';
+  const enviar = (tipo, nome, corpo, tk = admin) => fetch(`${t.base}${base}/arquivo?tipo=${tipo}`, {
+    method: 'POST', headers: { Authorization: `Bearer ${tk}`, 'Content-Type': 'application/octet-stream', 'X-Nome-Arquivo': encodeURIComponent(nome) }, body: corpo,
+  }).then(async (r) => ({ status: r.status, dados: await r.json() }));
+
+  // antes de cadastrar: pedido sem a linha da identidade
+  const antes = (await t.post('/agencia/sala/tarefas', { funcionario: 'criativos', cliente_slug: 'casaorganizacaolazer', titulo: 'Flyer — Antes' }, admin)).dados.tarefa;
+  assert.equal(antes.descricao, null);
+  assert.equal((await t.get('/agencia/identidade', admin)).dados.identidades.casaorganizacaolazer.tem, false);
+
+  assert.equal((await t.req('PUT', base, { cores: [{ nome: 'Principal', hex: 'vermelho' }] }, admin)).status, 422, 'cor fora do formato #RRGGBB');
+  const r = await t.req('PUT', base, { cores: [{ nome: 'Principal', hex: '#f5c400' }, { nome: 'Texto', hex: '#111111' }, { nome: '', hex: '' }], fonte_titulos: 'Montserrat Bold', estilo: 'Limpo e claro', evitar: 'Fundo vermelho' }, equipe);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.dados.dados.cores, [{ nome: 'Principal', hex: '#F5C400' }, { nome: 'Texto', hex: '#111111' }]);
+
+  assert.equal((await enviar('logo-principal', 'logo.png', Buffer.from('png1'))).status, 201);
+  const troca = await enviar('logo-principal', 'logo-novo.svg', Buffer.from('<svg/>'));
+  assert.equal(troca.dados.logos['logo-principal'], 'casaorganizacaolazer/identidade/logo-principal.svg', 'trocar o logo substitui o anterior');
+  assert.ok(!fs.existsSync(path.join(DIR, 'casaorganizacaolazer/identidade/logo-principal.png')));
+  const ref = await enviar('referencia', 'post que gosto.jpg', Buffer.from('jpg'));
+  assert.deepEqual(ref.dados.referencias, ['casaorganizacaolazer/identidade/referencia-01.jpg']);
+  assert.equal((await enviar('logo-principal', 'x.exe', Buffer.from('x'))).status, 415);
+  assert.equal((await enviar('qualquer', 'x.png', Buffer.from('x'))).status, 400);
+  assert.equal((await enviar('simbolo', 'x.png', Buffer.from('x'), cliente)).status, 403, 'cliente final não mexe na identidade');
+  assert.equal((await t.get('/agencia/identidade/naoexiste', admin)).status, 404);
+  assert.equal((await t.req('DELETE', `${base}/arquivo?caminho=${encodeURIComponent('../aprovacoes.md')}`, undefined, admin)).status, 400, 'só apaga arquivo da pasta da identidade');
+
+  const md = fs.readFileSync(path.join(DIR, 'casaorganizacaolazer/identidade-visual.md'), 'utf8');
+  assert.match(md, /^# Identidade visual — Casa Organização e Lazer/);
+  assert.match(md, /Logo principal: `entregas\/casaorganizacaolazer\/identidade\/logo-principal\.svg`/);
+  assert.match(md, /\| Principal \| #F5C400 \|/);
+  assert.match(md, /Títulos: Montserrat Bold/);
+  assert.match(md, /## Evitar\nFundo vermelho/);
+  assert.match(md, /referencia-01\.jpg/);
+
+  // depois: todo pedido do cliente (portal ou equipe pela integração) leva a identidade
+  const depois = (await t.post('/agencia/sala/tarefas', { funcionario: 'criativos', cliente_slug: 'casaorganizacaolazer', titulo: 'Flyer — Depois', descricao: 'Serviço: Flyer' }, admin)).dados.tarefa;
+  assert.equal(depois.descricao, 'Serviço: Flyer\nIdentidade visual: entregas/casaorganizacaolazer/identidade-visual.md (logos em entregas/casaorganizacaolazer/identidade/)');
+  const doGil = (await t.req('POST', '/integracao/sala/tarefas', { funcionario: 'criativos', cliente: 'casaorganizacaolazer', titulo: 'Arte — pedida pelo Gil' }, undefined, KEY)).dados.tarefa;
+  assert.match(doGil.descricao, /^Identidade visual: entregas\/casaorganizacaolazer\/identidade-visual\.md/);
+  const resumo = (await t.get('/agencia/identidade', admin)).dados.identidades.casaorganizacaolazer;
+  assert.deepEqual([resumo.tem, resumo.cores, resumo.logo], [true, ['#F5C400', '#111111'], 'casaorganizacaolazer/identidade/logo-principal.svg']);
+  // a pasta da identidade nunca vira "entrega" na sala
+  await esperar();
+  assert.ok(!(await sala()).tarefas.some((x) => /identidade/.test(x.arquivo ?? '')));
+  await t.post(`/agencia/sala/tarefas/${antes.id}/cancelar`, {}, admin);
+  await t.post(`/agencia/sala/tarefas/${depois.id}/cancelar`, {}, admin);
+});

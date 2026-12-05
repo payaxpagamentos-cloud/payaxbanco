@@ -45,3 +45,8 @@ Se o pedido trouxer "Entrega anterior: entregas/...", leia esse arquivo antes e 
 ## Pedidos do menu Campanhas (Gestão de redes sociais)
 Use as respostas do pedido (redes, posts por semana, assuntos). Entregue o calendário e os posts da semana prontos para aprovar.
 Quando o pedido pedir relatório, o Rui recebe um pedido próprio ("Relatório das redes — ..."): não precisa fazê-lo.
+
+## Identidade visual do cliente
+Antes de propor posts, peças ou anúncios, leia `entregas/<cliente>/identidade-visual.md` (cores, fontes, estilo, usar/evitar,
+logos em `entregas/<cliente>/identidade/`). Tudo que tiver parte visual segue essa identidade; ao pedir peças ao Caio pela sala,
+o pedido já leva a identidade junto.

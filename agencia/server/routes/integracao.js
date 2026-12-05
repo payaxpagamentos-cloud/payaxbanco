@@ -1,5 +1,7 @@
 'use strict';
 
+// Pedido que um agente abre para um cliente também leva a identidade visual dele.
+const { comIdentidade } = require('../lib/identidade');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const { Router } = require('express');
@@ -86,7 +88,7 @@ module.exports = (db) => {
     const t = agora();
     const id = Number(db.prepare(`INSERT INTO tarefas (funcionario, cliente_slug, titulo, descricao, tipo, status, progresso, origem, criado_em, atualizado_em)
       VALUES (?, ?, ?, ?, ?, ?, 0, 'agente', ?, ?)`).run(f.chave, req.body?.cliente ? v.slug(req.body.cliente) : null, v.texto(req.body?.titulo, 'o título', 200),
-      v.opcional(req.body?.descricao, 'a descrição', 4000), v.opcional(req.body?.tipo, 'o tipo', 40), status, t, t).lastInsertRowid);
+      comIdentidade(v.opcional(req.body?.descricao, 'a descrição', 4000), req.body?.cliente ? v.slug(req.body.cliente) : null), v.opcional(req.body?.tipo, 'o tipo', 40), status, t, t).lastInsertRowid);
     sala.registrarAtividade(db, { funcionario: f.chave, tarefa_id: id, cliente_slug: req.body?.cliente ?? null, tipo: 'inicio', mensagem: `${f.nome} ${status === 'trabalhando' ? 'começou' : 'colocou na fila'}: "${req.body.titulo}"` });
     res.status(201).json({ tarefa: tarefa(id) });
   });

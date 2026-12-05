@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { h, fmt, cartao, selo, modal, formulario, toast } from './ui.js';
 import { verTarefa } from './sala.js';
+import { avisoIdentidade } from './identidade.js';
 
 /**
  * Menus "Criação" e "Campanhas": o catálogo de serviços da agência. Cada serviço abre um pedido já com as perguntas certas
@@ -184,12 +185,14 @@ export function montarDescricao(servico, d) {
   return linhas.join('\n');
 }
 
+const comAviso = (form) => { avisoIdentidade(form); return form; };
+
 async function pedirServico(ctx, servico, f, atualizar) {
   let clientes = [];
   try { clientes = (await api.get('/agencia/clientes')).clientes.filter((c) => c.ativo); } catch { /* sem lista */ }
   modal(`${servico.icone} ${servico.nome}`, (fechar) => h('div', { class: 'pilha' },
     h('p', { class: 'sub' }, `Vai para ${f ? `${f.nome} (${f.cargo})` : 'a equipe'}. Você recebe: ${servico.entrega}`),
-    formulario([
+    comAviso(formulario([
       { nome: 'cliente_slug', rotulo: 'Cliente', tipo: 'select', meia: true, opcoes: { interno: 'Interno (Konquiste)', ...Object.fromEntries(clientes.map((c) => [c.slug, c.nome])) }, valor: 'interno' },
       { nome: 'tema', rotulo: 'Nome do pedido', meia: true, obrigatorio: true, placeholder: 'Ex.: Promoção de Natal' },
       ...servico.campos,
@@ -222,5 +225,5 @@ async function pedirServico(ctx, servico, f, atualizar) {
       if (falhas.length) toast(`Pedido enviado, mas falhou: ${falhas.join('; ')}. Abra o pedido e tente de novo.`, 'erro');
       else toast(r.robos_chamados ? 'Pedido enviado: a equipe já começou.' : 'Pedido enviado para a fila.');
       await atualizar();
-    }, { cancelar: fechar, botao: 'Enviar pedido' })), { largura: 640 });
+    }, { cancelar: fechar, botao: 'Enviar pedido' }))), { largura: 640 });
 }
