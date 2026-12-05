@@ -7,6 +7,13 @@ cd "$DIR" || exit 1
 export PATH="$HOME/.local/bin:$PATH"
 LOG="$DIR/expediente.log"
 
+# Editor de vídeo (menu Criação → edição de vídeo): instala uma vez, em segundo plano, se faltar.
+# Assim a atualização dos robôs pelo celular também traz o editor, sem precisar do terminal.
+if ! command -v ffmpeg >/dev/null && command -v apt-get >/dev/null && [ ! -f "$DIR/.ffmpeg-tentado" ]; then
+  touch "$DIR/.ffmpeg-tentado"
+  ( DEBIAN_FRONTEND=noninteractive apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg ) >> "$DIR/ffmpeg-instalacao.log" 2>&1 &
+fi
+
 # Um expediente por vez.
 exec 9>"$DIR/.expediente.lock"
 flock -n 9 || exit 0   # já tem um expediente rodando: o pedido novo entra no próximo

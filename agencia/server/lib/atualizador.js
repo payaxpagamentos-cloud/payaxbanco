@@ -98,7 +98,7 @@ function aplicarRobos(base) {
   const novaVersao = fs.readFileSync(path.join(base, 'VERSAO.txt'), 'utf8').trim().slice(0, 60);
   let anterior = null;
   try { anterior = fs.readFileSync(path.join(destino, 'VERSAO.txt'), 'utf8').trim(); } catch { /* primeira vez */ }
-  const MANTER = new Set(['.robos.env', 'expediente.log', '.expediente.lock', 'entregas', 'entregas-novas']);
+  const MANTER = new Set(['.robos.env', 'expediente.log', '.expediente.lock', '.ffmpeg-tentado', 'ffmpeg-instalacao.log', 'entregas', 'entregas-novas']);
   for (const nome of fs.readdirSync(base)) {
     if (MANTER.has(nome)) continue;
     const de = path.join(base, nome);
