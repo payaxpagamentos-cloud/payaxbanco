@@ -17,6 +17,10 @@ const monitoramento = require('../lib/monitoramento');
 
 const baseApi = () => `${config.basePath}/api`;
 
+// O que o teste de conexão do aparelho baixa: bytes ao acaso, que nenhum proxy consegue encolher
+// (com zeros, a compressão do caminho faria qualquer conexão parecer rápida).
+const LASTRO_DA_SONDA = require('node:crypto').randomBytes(256 * 1024);
+
 /**
  * Reprodução. O que precisa de sessão (abrir, sinal de vida, fechar) usa o token da conta;
  * o que o player pede sozinho (lista HLS, pedaços do sinal, vídeo e legenda) usa o token
@@ -202,7 +206,13 @@ module.exports = (db, autenticado, comPerfil) => {
       mbps: Number.isFinite(mbps) && mbps > 0 && mbps < 10_000 ? Math.round(mbps * 10) / 10 : null,
       tipo: /^(slow-2g|2g|3g|4g|5g|wifi|ethernet|cellular)$/.test(String(req.body.rede ?? '')) ? req.body.rede : null,
     };
-    res.status(201).json(monitoramento.registrar(db, { sessao, segundos, rede, fechou: Boolean(req.body.fechou) }));
+    // As medidas que o aparelho tirou na hora (reserva de vídeo, teste de conexão, erros do player).
+    const prova = monitoramento.lerProva(req.body.prova);
+    // O aviso sai do aparelho alguns segundos depois de o vídeo voltar (ele espera o vídeo se
+    // firmar e o teste de conexão terminar): `atraso_s` põe o travamento na hora em que foi.
+    const atraso = Number(req.body.atraso_s);
+    const fim = agora - (Number.isFinite(atraso) && atraso > 0 ? Math.min(120, atraso) * 1000 : 0);
+    res.status(201).json(monitoramento.registrar(db, { sessao, segundos, rede, prova, fechou: Boolean(req.body.fechou), fim }));
   });
 
   r.post('/fechar', autenticado, (req, res) => {
@@ -227,6 +237,26 @@ module.exports = (db, autenticado, comPerfil) => {
   // ---------- O que o player busca sozinho (token na URL) ----------
 
   /**
+   * Teste de conexão do aparelho, feito na hora em que o vídeo trava: sem `kb`, uma resposta
+   * vazia (mede quanto a resposta do servidor demora para chegar lá); com `kb`, até 256 KB de
+   * lastro (mede a velocidade de descida). O resultado volta no aviso do travamento e é uma
+   * das provas da causa. Só para tela aberta, e um lastro a cada 5 s por tela.
+   */
+  const ultimoLastro = new Map();
+  r.get('/sonda', (req, res) => {
+    const d = player.conferirToken(db, String(req.query.t ?? ''), { sessaoComMemoria: true });
+    const kb = Math.min(256, Math.max(0, Math.floor(Number(req.query.kb) || 0)));
+    res.set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    if (!kb) return res.status(204).end();
+    const agora = Date.now();
+    const chave = Number(d.s) || 0;
+    if (agora - (ultimoLastro.get(chave) ?? 0) < 5_000) return res.status(429).end();
+    ultimoLastro.set(chave, agora);
+    if (ultimoLastro.size > 5000) ultimoLastro.clear();
+    return res.type('application/octet-stream').send(LASTRO_DA_SONDA.subarray(0, kb * 1024));
+  });
+
+  /**
    * Lista HLS do canal, servida pelos nossos servidores: os endereços dos pedaços são
    * reescritos para cá, então a origem da emissora não aparece para o assinante.
    */
@@ -234,7 +264,9 @@ module.exports = (db, autenticado, comPerfil) => {
     try {
       const canal = canalDe(req.params.id);
       const token = String(req.query.t ?? '');
-      player.conferirToken(db, token, { tipo: 'canal', canalId: canal.id });
+      // Cada pedido de lista ou de pedaço fica anotado por tela: é o que mostra, num travamento,
+      // se a conexão daquele aparelho com o servidor caiu (ver lib/monitoramento.js).
+      monitoramento.pedido(player.conferirToken(db, token, { tipo: 'canal', canalId: canal.id }).s);
       // Canal em RTMP/SRT: a lista é a que o nosso ffmpeg está escrevendo em disco. Não há origem
       // para buscar, e cada pedaço aponta para a rota que serve o arquivo local.
       if (canal.fonte === 'rtmp') {
@@ -266,7 +298,7 @@ module.exports = (db, autenticado, comPerfil) => {
       const canalId = v.inteiro(req.params.id, 'o canal', { min: 1 });
       // A tela tem de estar viva — conferido com memória curta, porque são muitos pedaços por
       // minuto (ver `sessaoVivaComMemoria`).
-      player.conferirToken(db, String(req.query.t ?? ''), { tipo: 'canal', canalId, sessaoComMemoria: true });
+      monitoramento.pedido(player.conferirToken(db, String(req.query.t ?? ''), { tipo: 'canal', canalId, sessaoComMemoria: true }).s);
       const url = relay.lerUrlAssinada(canalId, req.query.u);
       if (!url) throw new ErroNegocio('Endereço de pedaço inválido.', 403);
       await relay.repassarSegmento(req, res, url, db.prepare('SELECT cabecalhos FROM canais WHERE id = ?').get(canalId));
@@ -284,7 +316,7 @@ module.exports = (db, autenticado, comPerfil) => {
     const canalId = v.inteiro(req.params.id, 'o canal', { min: 1 });
     // A tela tem de estar viva. Só o token não basta: o nome do pedaço é previsível e o token
     // vale horas, então sem isto dava para continuar assistindo depois de fechar a tela.
-    player.conferirToken(db, String(req.query.t ?? ''), { tipo: 'canal', canalId, sessaoComMemoria: true });
+    monitoramento.pedido(player.conferirToken(db, String(req.query.t ?? ''), { tipo: 'canal', canalId, sessaoComMemoria: true }).s);
     const caminho = aovivo.caminhoDoPedaco(canalId, req.params.arquivo);
     if (!caminho) throw new ErroNegocio('Pedaço do sinal inválido.', 403);
     // Pedaço do ao vivo vive poucos segundos: o cache privado é curto e nada é guardado adiante.

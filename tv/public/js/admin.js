@@ -214,15 +214,46 @@ async function telaAssistindo(c) {
 // ---------------------------------------------------------------- Monitoramento
 
 /**
- * Quando um canal trava, de onde veio: do canal (sinal do fornecedor), do servidor ou da internet
- * do assinante. O servidor mede a si mesmo e o sinal de cada canal; o aparelho avisa quando o
- * vídeo travou; o servidor cruza os dois (server/lib/monitoramento.js).
+ * Quando um vídeo trava, de onde veio — com as provas. O servidor mede a si mesmo, o sinal de
+ * cada canal e os pedidos de cada tela; o aparelho avisa quando travou e manda o que mediu na
+ * hora; o servidor cruza tudo e só aponta uma causa quando há prova (server/lib/monitoramento.js).
  */
 async function telaMonitoramento(c) {
   const corpo = el('div');
+  // A busca fica fora das partes que se redesenham a cada 15 s: senão o campo perderia o que a
+  // pessoa está digitando. Pelo mesmo motivo, as provas abertas são lembradas pelo id.
+  let busca = '';
+  let atualizar = async () => {};
+  const campoBusca = el('input', { type: 'search', placeholder: 'Procurar assinante (nome ou e-mail)', 'aria-label': 'Procurar assinante', style: 'min-width:min(320px,70vw)' });
+  campoBusca.addEventListener('input', atrasar(() => { busca = campoBusca.value.trim(); atualizar(); }, 400));
+  const verAssinante = (texto) => {
+    campoBusca.value = texto;
+    busca = texto;
+    atualizar().then(() => document.getElementById('travamentos-lista')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
+  const provasAbertas = new Set();
+  const topo = el('div');
+  const resto = el('div');
+  limpar(corpo, topo,
+    el('div', { class: 'linha entre', style: 'margin:22px 0 10px;gap:12px;flex-wrap:wrap;align-items:center' },
+      el('h2', { style: 'margin:0' }, 'Travamentos nas últimas 24 horas'), campoBusca),
+    resto);
   limpar(c, cabeca('Monitoramento', el('span', { class: 'pequeno mudo' }, 'Atualiza a cada 15 segundos')), corpo);
-  const COR = { canal: '#E5536B', servidor: '#F0A020', internet: '#2F8FE3', origem_externa: '#8A8FA3' };
+  const COR = { canal: '#E5536B', servidor: '#F0A020', rede: '#B4539E', internet: '#2F8FE3', aparelho: '#1F9E94', indefinido: '#7B8194', origem_externa: '#7B8194' };
+  const COR_PROVA = { nosso: '#E5536B', assinante: '#2F8FE3', limpo: '#3FA34D', info: '#7B8194' };
+  const NOME_PROVA = { nosso: 'Aponta para o nosso lado', assinante: 'Aponta para o lado do assinante', limpo: 'Do nosso lado estava bem', info: 'Informação' };
   const selo = (causa, rotulo) => el('span', { class: 'etiqueta', style: `background:${COR[causa] ?? '#555'};color:#fff;border:0` }, rotulo);
+  /** As provas de um travamento, fechadas até a pessoa pedir para ver. */
+  const listaDeProvas = (x) => {
+    if (!x.provas?.length) return null;
+    const d = el('details', { class: 'provas', ...(provasAbertas.has(x.id) ? { open: true } : {}) },
+      el('summary', {}, `Ver as provas (${x.provas.length})`),
+      el('ul', {}, x.provas.map((p) => el('li', {},
+        el('span', { class: 'ponto', style: `background:${COR_PROVA[p.lado] ?? COR_PROVA.info}`, title: NOME_PROVA[p.lado] ?? '' }),
+        el('span', {}, p.texto)))));
+    d.addEventListener('toggle', () => { if (d.open) provasAbertas.add(x.id); else provasAbertas.delete(x.id); });
+    return d;
+  };
   // Travamento dura segundos: "1min" para 12 s esconderia o que interessa.
   const tempo = (seg) => (seg < 60 ? `${seg} s` : seg < 3600 ? `${Math.floor(seg / 60)} min ${seg % 60 ? `${seg % 60} s` : ''}`.trim() : duracao(seg));
   const quando = (iso) => {
@@ -242,10 +273,13 @@ async function telaMonitoramento(c) {
     }));
   };
 
-  pararTela = repetir(async () => {
-    const m = await api.get('/admin/monitoramento');
+  atualizar = async () => {
+    const pedida = busca;
+    const m = await api.get(`/admin/monitoramento${pedida ? `?assinante=${encodeURIComponent(pedida)}` : ''}`);
+    if (pedida !== busca) return;   // a pessoa já digitou outra coisa: esta resposta ficou velha
     const s = m.servidor;
     const t24 = m.travamentos_24h;
+    const lado = m.travamentos_24h_lado;
     const total = Object.values(t24).reduce((a, b) => a + b, 0);
     const pct = (n) => (total ? `${Math.round((100 * n) / total)}% dos travamentos` : 'nenhum travamento');
 
@@ -253,7 +287,7 @@ async function telaMonitoramento(c) {
       : el('div', { class: `cartao${s.sobrecarga.length ? ' aviso' : ''}`, style: `border-left:4px solid ${s.sobrecarga.length ? '#E5536B' : '#3FA34D'}` },
         el('strong', {}, s.sobrecarga.length ? `Servidor sobrecarregado agora: ${s.sobrecarga.join(', ')}.` : 'Servidor bem agora.'),
         el('div', { class: 'indicadores', style: 'margin-top:12px' },
-          indicador('Processador', s.processador === null ? '—' : `${s.processador}%`, `${s.nucleos} núcleo(s) · alerta em ${m.limites.processador}%`),
+          indicador('Processador', s.processador === null ? '—' : `${s.processador}%`, `${s.nucleos_maquina > s.nucleos ? `usando ${String(s.nucleos).replace('.', ',')} dos ${s.nucleos_maquina} núcleos da máquina` : `${s.nucleos} núcleo(s)`} · alerta em ${m.limites.processador}%`),
           indicador('Memória livre', `${(s.memoriaLivreMB / 1024).toFixed(1)} GB`, `alerta abaixo de ${m.limites.memoriaLivreMB} MB`),
           indicador('Atraso de resposta', s.atrasoMs === null ? '—' : `${s.atrasoMs} ms`, `alerta em ${m.limites.atrasoMs} ms`),
           indicador('Saída de internet', s.saidaMbps === null ? '—' : `${s.saidaMbps} Mbps`, 'o que vai para os assinantes'),
@@ -288,19 +322,23 @@ async function telaMonitoramento(c) {
           td(x.tratamento ? el('span', { style: 'color:#E5536B;font-weight:700' }, x.motivo) : x.motivo))),
         'Nenhum canal convertendo agora.'));
 
-    limpar(corpo,
-      estadoServidor,
-      usoProcessador,
-      paradosAgora,
-      el('h2', { style: 'margin-top:22px' }, 'Travamentos nas últimas 24 horas'),
-      el('p', { class: 'mini apagado', style: 'margin:0 0 10px;max-width:80ch' },
-        'Cada travamento é avisado pelo aparelho do assinante e comparado com o que o servidor viu no mesmo instante: '
-        + 'se o sinal do canal parou de chegar, a causa é o canal; se o servidor estava no limite, é o servidor; se os dois estavam bem, é a internet de quem assistia.'),
+    limpar(topo, estadoServidor, usoProcessador, paradosAgora);
+    limpar(resto,
+      el('p', { class: 'mini apagado', style: 'margin:0 0 10px;max-width:90ch' },
+        'Cada travamento é avisado pelo aparelho, com o que ele mediu na hora (vídeo já baixado, velocidade dos últimos pedaços, um teste de conexão), '
+        + 'e comparado com o que o servidor viu no mesmo instante: o sinal do canal, a própria carga, os pedidos daquela tela e as outras telas que assistiam. '
+        + 'Só entra na conta do assinante o que tem prova; o que não tem fica como "sem causa comprovada".'),
       el('div', { class: 'indicadores' },
-        indicador('Canal (fornecedor)', t24.canal, pct(t24.canal)),
-        indicador('Servidor', t24.servidor, pct(t24.servidor)),
-        indicador('Internet do assinante', t24.internet, pct(t24.internet)),
-        t24.origem_externa ? indicador('Internet ou origem externa', t24.origem_externa, pct(t24.origem_externa)) : null),
+        indicador('Do nosso lado', lado.nosso, `${pct(lado.nosso)} · canal, servidor ou rede`),
+        indicador('Do lado do assinante', lado.assinante, `${pct(lado.assinante)} · com prova`),
+        indicador('Sem causa comprovada', lado.indefinido, pct(lado.indefinido))),
+      el('div', { class: 'indicadores', style: 'margin-top:10px' },
+        indicador('Canal (fornecedor)', t24.canal, 'o sinal parou, caiu ou veio com defeito'),
+        indicador('Servidor', t24.servidor, 'máquina no limite ou erro na resposta'),
+        indicador('Rede ou link do servidor', t24.rede, 'vários travaram juntos, em canais diferentes'),
+        indicador('Conexão do assinante', t24.internet, 'caiu ou ficou lenta só para ele (Wi-Fi ou rede de acesso)'),
+        indicador('Aparelho do assinante', t24.aparelho, 'o vídeo chegou e o aparelho não reproduziu'),
+        t24.origem_externa ? indicador('Origem externa do canal', t24.origem_externa, 'canal que não passa pelo servidor') : null),
 
       el('h2', { style: 'margin-top:22px' }, 'Canais com problema (24 h)'),
       tabela(['Canal', '>Sinal parou', '>Tempo sem sinal', '>Quedas de conexão', '>Travamentos avisados'],
@@ -312,16 +350,35 @@ async function telaMonitoramento(c) {
           td(x.travamentos || '—', true))),
         'Nenhum canal com problema nas últimas 24 horas.'),
 
-      el('h2', { style: 'margin-top:22px' }, 'Últimos travamentos'),
-      tabela(['Quando', 'O que', 'Assinante', 'Aparelho', '>Parado', 'Causa provável'],
+      el('h2', { style: 'margin-top:22px' }, 'Por assinante (7 dias)'),
+      el('p', { class: 'mini apagado', style: 'margin:0 0 10px;max-width:90ch' },
+        'Quem travou mais de uma vez, e de que lado ficou a causa. É o que separa o caso isolado do assinante que precisa de uma visita — e mostra quando quem trava muito está travando por culpa nossa.'),
+      tabela(['Assinante', '>Travamentos', '>Canais', '>Do nosso lado', '>Do lado dele', '>Sem prova', 'Último', 'O que isso diz', ''],
+        m.assinantes.map((a) => el('tr', {},
+          td(el('div', {}, a.nome ?? '—', el('div', { class: 'mini apagado' }, a.email ?? ''))),
+          td(a.total, true),
+          td(a.canais, true),
+          td(a.canal + a.servidor + a.rede || '—', true),
+          td(a.internet + a.aparelho || '—', true),
+          td(a.indefinido + a.origem_externa || '—', true),
+          td(quando(a.ultimo)),
+          td(el('div', { class: 'mini', style: 'max-width:44ch' }, a.leitura)),
+          td(el('button', { class: 'btn pequeno vazio', onclick: () => verAssinante(a.email ?? a.nome ?? '') }, 'Ver')))),
+        'Nenhum travamento nos últimos 7 dias.'),
+
+      el('h2', { id: 'travamentos-lista', style: 'margin-top:22px' }, m.busca ? `Travamentos de "${m.busca}" (7 dias)` : 'Últimos travamentos'),
+      tabela(['Quando', 'O que', 'Assinante', 'Aparelho', '>Parado', 'Causa e provas'],
         m.ultimos.map((x) => el('tr', {},
           td(quando(x.criado_em)),
           td(el('strong', {}, x.canal_nome ? `${x.canal_numero ?? ''} ${x.canal_nome}`.trim() : x.titulo_nome ?? '—')),
           td(el('div', {}, x.assinante ?? '—', el('div', { class: 'mini apagado' }, x.email ?? ''))),
           td(el('div', {}, x.dispositivo ?? '—', x.mbps || x.rede ? el('div', { class: 'mini apagado' }, [x.mbps ? `${x.mbps} Mbps` : null, x.rede].filter(Boolean).join(' · ')) : null)),
           td(`${tempo(x.segundos)}${x.fechou ? ' (desistiu)' : ''}`, true),
-          td(el('div', {}, selo(x.causa, m.causas[x.causa] ?? x.causa), el('div', { class: 'mini apagado', style: 'margin-top:4px;max-width:46ch' }, x.detalhe ?? ''))))),
-        'Nenhum travamento avisado ainda. Eles aparecem aqui quando o vídeo de algum assinante para e precisa ser socorrido.'),
+          td(el('div', {}, selo(x.causa, m.causas[x.causa] ?? x.causa),
+            el('div', { class: 'mini apagado', style: 'margin-top:4px;max-width:52ch' }, x.detalhe ?? ''),
+            listaDeProvas(x))))),
+        m.busca ? `Nenhum travamento de "${m.busca}" nos últimos 7 dias.`
+          : 'Nenhum travamento avisado ainda. Eles aparecem aqui quando o vídeo de algum assinante para e precisa ser socorrido.'),
 
       el('h2', { style: 'margin-top:22px' }, 'Servidor nas últimas 24 horas'),
       el('p', { class: 'mini apagado', style: 'margin:0 0 10px' }, 'Uma barra por hora, com o pior momento dela. Vermelho: passou do limite de alerta.'),
@@ -332,7 +389,8 @@ async function telaMonitoramento(c) {
         barras(m.horas, 'atrasoMs', { max: Math.max(m.limites.atrasoMs * 2, ...m.horas.map((h) => h.atrasoMs ?? 0)), limite: m.limites.atrasoMs, sufixo: ' ms' }),
         el('div', { class: 'mini', style: 'margin:14px 0 6px' }, 'Saída de internet (Mbps)'),
         barras(m.horas, 'saidaMbps', { max: Math.max(1, ...m.horas.map((h) => h.saidaMbps ?? 0)), limite: Infinity, sufixo: ' Mbps' })));
-  }, 15_000);
+  };
+  pararTela = repetir(atualizar, 15_000);
 }
 
 // ---------------------------------------------------------------- Canais

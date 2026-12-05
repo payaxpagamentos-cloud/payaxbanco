@@ -1461,3 +1461,12 @@ body.tv .vitrine-logo:focus .quadro{ box-shadow: 0 0 0 4px #fff, 0 22px 44px -20
   .vitrine-texto, .vitrine-logo, .vitrine-imagem{ animation: none; }
   img.suave{ transition: none; }
 }
+
+/* Monitoramento: as provas de cada travamento, fechadas até pedir para ver. */
+.provas{ margin-top: 6px; max-width: 60ch; text-align: left; }
+.provas summary{ text-align: inherit; }
+.provas summary{ cursor: pointer; font-size: 12px; font-weight: 700; color: var(--text-2); padding: 4px 0; }
+.provas ul{ list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; }
+.provas li{ display: grid; grid-template-columns: 10px 1fr; gap: 8px; align-items: start; font-size: 12.5px; line-height: 1.4; white-space: normal; }
+.provas .ponto{ width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; }
+

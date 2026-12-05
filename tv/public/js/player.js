@@ -3,6 +3,7 @@ import { el, icone, relogio, duracao, toast, modal, acao, nomeDoAparelho, etique
 import { temPonteAndroid, criarVideoTizen, tocarNoAndroidTV } from './motor-nativo.js';
 import { vigiarReproducao } from './vigia.js';
 import { cuidarDaReserva } from './ritmo.js';
+import { criarDiagnostico } from './diagnostico.js';
 import { iniciarReproducao } from './autoplay.js';
 import { botaoTransmitir } from './transmitir.js';
 import { vizinho, ligarDeslize } from './zapear.js';
@@ -173,6 +174,12 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
   // que nas Smart TVs já é o decodificador do aparelho.
   const video = criarVideoTizen() ?? el('video', { playsinline: true, autoplay: true, preload: 'auto' });
   video.setAttribute('x-webkit-airplay', 'allow');
+  // Anota o que o aparelho vê da reprodução, para explicar um travamento (ver diagnostico.js).
+  const diagnostico = criarDiagnostico({
+    video,
+    motor: video.nativo === 'avplay' ? 'avplay' : 'nativo',
+    urlDaSonda: dados.token ? `${BASE}/api/play/sonda?t=${encodeURIComponent(dados.token)}` : null,
+  });
   let hls = null;
   let fechado = false;
   let pararPing = null;
@@ -357,6 +364,7 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
       mostrarErro('Não conseguimos manter a transmissão. Tente abrir de novo.');
     });
     hls.on(H.Events.MANIFEST_PARSED, () => { tentarTocar(); });
+    diagnostico.ligarHls(hls, H);
     hls.loadSource(absoluto(dados.fonte.url));
     hls.attachMedia(video);
   }
@@ -439,20 +447,30 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
   // Conta como travamento só o que o vigia teve de socorrer (estado 'tentando'): a parada de um
   // segundo que se resolve sozinha não é. E o 'voltou' só chega depois de RECUPERADO_MS andando
   // sem parar — esse tempo sai da conta.
+  //
+  // Junto vão as medidas que só o aparelho tem (diagnostico.js): quanto vídeo já estava baixado,
+  // a que velocidade os pedaços vinham chegando, os erros do player e um teste de conexão feito
+  // na hora. É com elas que o servidor diz a causa com prova, em vez de por eliminação.
   const PARADO_MS = 6000;
   const RECUPERADO_MS = 8000;
   let travadoDesde = null;
   let socorrido = false;
   const avisarTravamento = (fechou = false, voltou = false) => {
-    if (travadoDesde === null || !socorrido) { travadoDesde = null; socorrido = false; return; }
-    const segundos = Math.max(1, Math.round((Date.now() - travadoDesde - (voltou ? RECUPERADO_MS : 0)) / 1000));
+    if (travadoDesde === null || !socorrido) { travadoDesde = null; socorrido = false; diagnostico.esquecer(); return; }
+    const acabou = Date.now() - (voltou ? RECUPERADO_MS : 0);
+    const segundos = Math.max(1, Math.round((acabou - travadoDesde) / 1000));
     travadoDesde = null;
     socorrido = false;
     const conexao = navigator.connection;
     const mbpsHls = hls?.bandwidthEstimate ? hls.bandwidthEstimate / 1e6 : null;
     const mbps = mbpsHls ?? (conexao?.downlink || null);
     const rede = conexao?.type && conexao.type !== 'unknown' ? conexao.type : conexao?.effectiveType ?? null;
-    api.post('/play/travamento', { sessao_id: dados.sessao_id, segundos, mbps, rede, fechou }).catch(() => { /* aviso é bônus */ });
+    // O teste de conexão pode estar terminando: espera um pouco por ele (menos, se a pessoa está
+    // fechando o player) e diz ao servidor há quanto tempo o travamento acabou.
+    diagnostico.relatorio({ esperarMs: fechou ? 1500 : 5000 }).catch(() => null).then((prova) => {
+      const atraso = Math.max(0, Math.round((Date.now() - acabou) / 1000));
+      return api.post('/play/travamento', { sessao_id: dados.sessao_id, segundos, mbps, rede, fechou, atraso_s: atraso, ...(prova ? { prova } : {}) });
+    }).catch(() => { /* aviso é bônus */ });
   };
   const vigia = vigiarReproducao(video, {
     aoVivo,
@@ -474,7 +492,7 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
     ],
     aoMudar: ({ estado, passo }) => {
       if (estado === 'travado' && travadoDesde === null) travadoDesde = Date.now();
-      if (estado === 'tentando') socorrido = true;
+      if (estado === 'tentando') { socorrido = true; diagnostico.travou(); }
       if (estado === 'voltou') avisarTravamento(false, true);
       if (estado === 'desistiu') avisarTravamento();
       if (estado === 'voltou') { avisoCentro.classList.add('oculto'); avisoCentro.replaceChildren(el('div', { class: 'rodinha' })); return; }
@@ -654,6 +672,7 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
   video.addEventListener('timeupdate', pintarTempo);
   // Parada curta que andou de novo sem socorro: não foi travamento, esquece o começo marcado.
   video.addEventListener('timeupdate', () => { if (travadoDesde !== null && !socorrido) travadoDesde = null; });
+  video.addEventListener('timeupdate', () => diagnostico.andando());
   video.addEventListener('progress', pintarTempo);
   video.addEventListener('loadedmetadata', () => {
     pintarTempo();

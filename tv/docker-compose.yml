@@ -39,11 +39,13 @@ services:
       #   ssh -p <porta> -L 3600:127.0.0.1:3600 usuario@servidor
       # e depois abrir http://localhost:3600/ no navegador.
       - "127.0.0.1:${PORTA_LOCAL:-3600}:3600"
-    # Converter vídeo consome CPU; sem limite, um 4K longo pode engasgar o servidor inteiro.
-    deploy:
-      resources:
-        limits:
-          cpus: "${CPUS_APP:-2}"
+    # Processador: por padrão o app usa TODOS os núcleos da máquina (0 = sem limite). Quando a
+    # máquina ganha núcleos, a plataforma passa a enxergá-los sozinha, sem mexer em arquivo
+    # nenhum. Antes havia um limite fixo de 2 (CPUS_APP, gravado no .env na instalação), e
+    # aumentar o processador do servidor não mudava nada para ela.
+    # Para reservar núcleos a outra coisa que rode na mesma máquina: LIMITE_NUCLEOS=6 no .env.
+    # (O CPUS_APP antigo não é mais lido; pode ficar no .env, não atrapalha.)
+    cpus: "${LIMITE_NUCLEOS:-0}"
 
   proxy:
     image: caddy:2.8-alpine

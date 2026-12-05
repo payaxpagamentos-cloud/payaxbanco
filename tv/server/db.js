@@ -436,7 +436,10 @@ CREATE TABLE IF NOT EXISTS travamentos (
   detalhe TEXT,
   mbps REAL,
   rede TEXT,
-  fechou INTEGER NOT NULL DEFAULT 0
+  fechou INTEGER NOT NULL DEFAULT 0,
+  -- As provas da causa (JSON: [{ lado, texto }]) e o que o aparelho mediu na hora (JSON).
+  provas TEXT,
+  medidas TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_travamentos_data ON travamentos(criado_em);
 
@@ -606,6 +609,18 @@ function migrar(db) {
   // ninguém: quem já estava dentro continuava dentro até o token vencer — 30 dias no assinante.
   const colunasUsuarios = db.prepare('PRAGMA table_info(usuarios)').all().map((c) => c.name);
   if (!colunasUsuarios.includes('sessoes_desde_ms')) db.exec('ALTER TABLE usuarios ADD COLUMN sessoes_desde_ms INTEGER');
+
+  // Travamentos passam a guardar as provas da causa. Os que já estavam gravados como "internet
+  // do assinante" tinham chegado ali por eliminação, sem medida nenhuma do caminho até ele:
+  // viram "sem causa comprovada", que é o que eram.
+  const colunasTravamentos = db.prepare('PRAGMA table_info(travamentos)').all().map((c) => c.name);
+  if (!colunasTravamentos.includes('provas')) {
+    db.exec('ALTER TABLE travamentos ADD COLUMN provas TEXT');
+    db.prepare("UPDATE travamentos SET causa = 'indefinido', detalhe = ? WHERE causa = 'internet'")
+      .run('Registrado antes da análise com provas: o servidor e o sinal do canal estavam bem, mas não havia medida do caminho até o aparelho. Causa não comprovada.');
+  }
+  if (!colunasTravamentos.includes('medidas')) db.exec('ALTER TABLE travamentos ADD COLUMN medidas TEXT');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_travamentos_usuario ON travamentos(usuario_id, criado_em)');
 
   const colunasPerfis = db.prepare('PRAGMA table_info(perfis)').all().map((c) => c.name);
   if (!colunasPerfis.includes('avatar')) {

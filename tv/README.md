@@ -283,8 +283,9 @@ O `docker-compose.yml` sobe dois contêineres:
 Antes de subir: aponte o domínio do `.env` para o IP do servidor e deixe as portas **80 e 443** abertas — o
 Let's Encrypt precisa das duas para emitir o certificado.
 
-Converter vídeo é o que mais consome CPU. `CPUS_APP` no `.env` limita quanto o app pode usar, para uma conversão
-longa não derrubar o resto do servidor.
+Converter vídeo é o que mais consome CPU. Por padrão o app usa todos os núcleos da máquina — e passa a usar os
+novos sozinho quando ela cresce. `LIMITE_NUCLEOS` no `.env` põe um teto, para reservar núcleos a outra coisa que
+rode no mesmo servidor. (`CPUS_APP`, das instalações antigas, não é mais lido.)
 
 Em produção o servidor **recusa subir** sem `TV_SECRET` e `TV_ADMIN_SENHA`, com valores curtos ou **ainda com os
 valores de exemplo do `.env.exemplo`** (os que têm "troque"): é a checagem que impede abrir ao público com a senha

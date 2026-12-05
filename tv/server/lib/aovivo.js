@@ -623,8 +623,9 @@ function registrarAtividade(db) {
  * O que a máquina tem para dar: memória disponível e quantos núcleos o app pode usar.
  *
  * `MemAvailable` (e não a memória "livre") é o número certo: conta o que o sistema devolve na
- * hora se alguém pedir. Os núcleos vêm do limite do contêiner, não da máquina — o compose
- * libera 2 dos 4 por padrão (CPUS_APP), e é esse o teto de verdade.
+ * hora se alguém pedir. Os núcleos são os da máquina — ou o limite do contêiner, quando a
+ * operação pôs um (LIMITE_NUCLEOS no .env), que aí é o teto de verdade. `nucleosDaMaquina` vai
+ * junto para o painel poder dizer "usando 2 de 8" quando há limite.
  */
 function recursos() {
   if (config.aoVivo.recursosFixos) return config.aoVivo.recursosFixos;   // só os testes usam
@@ -633,12 +634,13 @@ function recursos() {
     const m = /MemAvailable:\s+(\d+)/.exec(fs.readFileSync('/proc/meminfo', 'utf8'));
     if (m) memoriaLivreMB = Math.round(Number(m[1]) / 1024);
   } catch { /* fora do Linux: vale o que o Node informa */ }
-  let nucleos = os.cpus().length || 1;
+  const nucleosDaMaquina = os.cpus().length || 1;
+  let nucleos = nucleosDaMaquina;
   try {
     const [cota, periodo] = fs.readFileSync('/sys/fs/cgroup/cpu.max', 'utf8').trim().split(/\s+/);
     if (cota !== 'max' && Number(periodo) > 0) nucleos = Math.min(nucleos, Number(cota) / Number(periodo));
   } catch { /* sem limite de contêiner */ }
-  return { memoriaLivreMB, nucleos };
+  return { memoriaLivreMB, nucleos, nucleosDaMaquina };
 }
 
 // Medido: um canal ligado (remux, sem recodificar) usa ~1,4% de um núcleo. Arredondado para cima.
@@ -715,7 +717,7 @@ function cabeMaisUm(custo = NUCLEO_POR_CANAL) {
     const culpado = maior && maior.uso >= 0.3
       ? ` — só "${maior.nome}"${maior.melhoria && maior.melhoria !== 'nenhuma' ? ', com tratamento de imagem,' : ''} usa ${br(maior.uso)}`
       : '';
-    return { cabe: false, motivo: `processador: as conversões usam ${br(total)} de ${br(teto)} núcleo(s) disponíveis para elas${culpado} (CPUS_APP no .env libera mais)` };
+    return { cabe: false, motivo: `processador: as conversões usam ${br(total)} de ${br(teto)} núcleo(s) disponíveis para elas${culpado} (a máquina precisa de mais núcleos, ou de menos canais com tratamento de imagem)` };
   }
   return { cabe: true, motivo: null };
 }

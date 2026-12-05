@@ -172,8 +172,9 @@ TV_ADMIN_EMAIL=$EMAIL_ADMIN
 TV_ADMIN_SENHA=$SENHA_NOVA
 TV_ADMIN_NOME=Operação PLAY TECH VIP
 
-# Quantos núcleos a conversão de vídeo pode usar.
-CPUS_APP=2
+# Processador: a plataforma usa todos os núcleos da máquina, e passa a usar os novos sozinha
+# quando a máquina cresce. Só para reservar núcleos a outra coisa: LIMITE_NUCLEOS=6
+# LIMITE_NUCLEOS=
 
 # Cobrança: a baixa é feita pela operação em Faturas (ou pelo IXC, quando a integração entrar).
 TV_PAGAMENTOS=manual
