@@ -69,13 +69,13 @@ module.exports = {
       ? (process.env.TV_GRADE_FONTES || [
         'https://epgshare01.online/epgshare01/epg_ripper_BR1.xml.gz',
         'https://epgshare01.online/epgshare01/epg_ripper_BR2.xml.gz',
-        'https://www.open-epg.com/files/brazil1.xml.gz',
-        'https://www.open-epg.com/files/brazil2.xml.gz',
-        'https://www.open-epg.com/files/brazil3.xml.gz',
-        'https://www.open-epg.com/files/brazil4.xml.gz',
+        // Um arquivo só para o Brasil. Até dez/2026 eram quatro (brazil1…4), que saíram do ar:
+        // quem tem os antigos cadastrados é corrigido ao subir (epg.atualizarFontesAposentadas).
+        'https://www.open-epg.com/files/brazil.xml.gz',
       ].join(' ')).split(/\s+/).filter(Boolean)
       : [],
-    // De quantas em quantas horas a grade é buscada de novo.
+    // De quantas em quantas horas a grade é buscada de novo. Não baixe muito: a open-epg aceita
+    // até 20 downloads de cada arquivo por dia e, passando disso, responde 404 (com 6 h são 4).
     atualizarHoras: Number(process.env.TV_GRADE_HORAS) || 6,
   },
   // Conversão automática das versões menores (Full HD, HD e SD) a partir do arquivo enviado.

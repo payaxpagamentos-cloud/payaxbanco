@@ -190,6 +190,34 @@ test('título com apóstrofo escrito como &apos; chega legível', () => {
   db.close();
 });
 
+test('fonte pública que mudou de endereço: os quatro arquivos antigos viram o atual, e o resto da lista fica', () => {
+  const db = abrir(':memory:');
+  const oficial = 'https://fornecedor.test/grade.xml';
+  gravarConfig(db, { epg_url: [
+    'https://epgshare01.online/epgshare01/epg_ripper_BR1.xml.gz',
+    'https://www.open-epg.com/files/brazil1.xml.gz',
+    'https://www.open-epg.com/files/brazil2.xml.gz',
+    oficial,
+    'https://www.open-epg.com/files/brazil3.xml.gz',
+    'https://open-epg.com/files/brazil4.xml',
+  ].join(' ') });
+  assert.equal(epg.atualizarFontesAposentadas(db), true);
+  assert.equal(lerConfig(db).epg_url, `https://epgshare01.online/epgshare01/epg_ripper_BR1.xml.gz https://www.open-epg.com/files/brazil.xml.gz ${oficial}`);
+  assert.equal(epg.atualizarFontesAposentadas(db), false, 'já está certo: não mexe de novo');
+
+  // Lista sem os endereços antigos fica como está — inclusive vazia (a operação apagou) e a de outro país.
+  for (const lista of ['', oficial, 'https://www.open-epg.com/files/brazil.xml.gz', 'https://www.open-epg.com/files/portugal1.xml.gz']) {
+    gravarConfig(db, { epg_url: lista });
+    assert.equal(epg.atualizarFontesAposentadas(db), false, lista);
+    assert.equal(lerConfig(db).epg_url, lista);
+  }
+  db.close();
+  // A lista de fábrica não traz mais endereço aposentado.
+  const fabrica = require('node:fs').readFileSync(require('node:path').join(__dirname, '../server/config.js'), 'utf8');
+  assert.doesNotMatch(fabrica, /^\s*'https:\/\/www\.open-epg\.com\/files\/brazil\d/m);
+  assert.match(fabrica, /'https:\/\/www\.open-epg\.com\/files\/brazil\.xml\.gz'/);
+});
+
 test('fontes públicas entram uma vez só: endereço já cadastrado fica, e o que a operação apagou não volta', () => {
   const guardado = config.grade.fontesPadrao;
   config.grade.fontesPadrao = ['https://grade.test/a.xml.gz', 'https://grade.test/b.xml.gz'];

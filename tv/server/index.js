@@ -7,7 +7,7 @@ const { encerrarSessoesMortas } = require('./lib/player');
 const { rodarCobranca } = require('./lib/assinaturas');
 const { verificarSinais } = require('./lib/relay');
 const aovivo = require('./lib/aovivo');
-const { atualizarGradeAutomatica, limparAntigos, aplicarFontesPadrao } = require('./lib/epg');
+const { atualizarGradeAutomatica, limparAntigos, aplicarFontesPadrao, atualizarFontesAposentadas } = require('./lib/epg');
 const transcodificar = require('./lib/transcodificar');
 
 const db = abrir();
@@ -87,9 +87,13 @@ setTimeout(() => {
   // sem ninguém precisar cadastrar nada.
   try {
     if (aplicarFontesPadrao(db)) console.log(`[${config.marca}] Grade: fontes públicas cadastradas (${config.grade.fontesPadrao.length}). Dá para trocar em Configurações.`);
+    // Fonte pública que mudou de endereço: troca e busca de novo já, sem esperar o intervalo —
+    // a última importação, feita com o endereço antigo, veio faltando canal.
+    const trocou = atualizarFontesAposentadas(db);
+    if (trocou) console.log(`[${config.marca}] Grade: uma fonte pública mudou de endereço; a lista foi corrigida e a grade será buscada de novo.`);
     const { epg_importado_em: ultima } = lerConfig(db);
     const velha = !ultima || Date.now() - new Date(ultima).getTime() > config.grade.atualizarHoras * 60 * 60_000;
-    if (velha) cuidarDaGrade();
+    if (velha || trocou) cuidarDaGrade();
   } catch (err) { console.error(`[${config.marca}] Falha ao conferir a grade:`, err.message); }
 }, 3000).unref();
 

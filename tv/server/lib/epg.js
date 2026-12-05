@@ -464,6 +464,25 @@ function aplicarFontesPadrao(db) {
   return true;
 }
 
+/**
+ * Fonte pública que mudou de endereço. A open-epg.com juntou a grade do Brasil num arquivo só
+ * (brazil.xml.gz) e tirou do ar os quatro antigos (brazil1…4), que passaram a responder 404 —
+ * e o servidor que os tem cadastrados fica com dezenas de canais sem grade no Guia.
+ * Troca os antigos pelo atual, mantendo a ordem e o resto da lista (inclusive a grade oficial
+ * do fornecedor, se houver). Não mexe em lista que não tem os endereços antigos.
+ * @returns {boolean} se trocou agora
+ */
+const FONTE_APOSENTADA = /^https?:\/\/(www\.)?open-epg\.com\/files\/brazil\d+\.xml(\.gz)?$/i;
+const FONTE_NO_LUGAR = 'https://www.open-epg.com/files/brazil.xml.gz';
+function atualizarFontesAposentadas(db) {
+  const { lerConfig, gravarConfig } = require('../db');
+  const antes = enderecosDaGrade(lerConfig(db).epg_url);
+  if (!antes.some((u) => FONTE_APOSENTADA.test(u))) return false;
+  const depois = [...new Set(antes.map((u) => (FONTE_APOSENTADA.test(u) ? FONTE_NO_LUGAR : u)))];
+  gravarConfig(db, { epg_url: depois.join(' ') });
+  return true;
+}
+
 /** Atualização diária da grade (roda sozinha quando há endereço cadastrado). */
 async function atualizarGradeAutomatica(db) {
   const { lerConfig } = require('../db');
@@ -473,4 +492,4 @@ async function atualizarGradeAutomatica(db) {
 }
 
 module.exports = { agoraEmTodos, noAr, aSeguir, grade, andamento, salvarPrograma, limparAntigos, dataXmltv, importarXmltv, casarPeloNome,
-  importarDeUrl, atualizarGradeAutomatica, programa, gradeMudou, enderecosDaGrade, juntarXmltv, aplicarFontesPadrao };
+  importarDeUrl, atualizarGradeAutomatica, programa, gradeMudou, enderecosDaGrade, juntarXmltv, aplicarFontesPadrao, atualizarFontesAposentadas };
