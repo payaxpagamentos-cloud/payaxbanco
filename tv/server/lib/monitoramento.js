@@ -672,17 +672,17 @@ function resumo(db, { assinante = '' } = {}) {
     doCanal(r.canal_id).travamentos = r.n;
   }
 
+  const semana = new Date(agora - DIAS_DE_TRAVAMENTO * 86_400_000).toISOString();
   const busca = String(assinante ?? '').trim().slice(0, 80);
   const curinga = `%${busca.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const ultimos = db.prepare(`SELECT t.id, t.criado_em, t.segundos, t.causa, t.detalhe, t.mbps, t.rede, t.dispositivo, t.fechou, t.provas, t.usuario_id,
       c.nome AS canal_nome, c.numero AS canal_numero, ti.nome AS titulo_nome, u.nome AS assinante, u.email
     FROM travamentos t LEFT JOIN canais c ON c.id = t.canal_id LEFT JOIN titulos ti ON ti.id = t.titulo_id LEFT JOIN usuarios u ON u.id = t.usuario_id
-    ${busca ? "WHERE u.nome LIKE ? ESCAPE '\\' OR u.email LIKE ? ESCAPE '\\'" : ''}
-    ORDER BY t.criado_em DESC, t.id DESC LIMIT ?`).all(...(busca ? [curinga, curinga, 200] : [60]))
+    WHERE t.criado_em >= ?${busca ? " AND (u.nome LIKE ? ESCAPE '\\' OR u.email LIKE ? ESCAPE '\\')" : ''}
+    ORDER BY t.criado_em DESC, t.id DESC LIMIT ?`).all(...(busca ? [semana, curinga, curinga, 200] : [semana, 60]))
     .map(({ provas, ...t }) => ({ ...t, provas: lerProvas(provas) }));
 
   // Por assinante, nos 7 dias guardados: quem trava de novo e de novo, e com que causa.
-  const semana = new Date(agora - DIAS_DE_TRAVAMENTO * 86_400_000).toISOString();
   const somaCausas = Object.keys(CAUSAS).map((c) => `SUM(t.causa = '${c}') AS ${c}`).join(', ');
   const assinantes = db.prepare(`SELECT t.usuario_id, u.nome, u.email, COUNT(*) AS total, MAX(t.criado_em) AS ultimo,
       COUNT(DISTINCT COALESCE(t.canal_id, 0)) AS canais, COUNT(DISTINCT COALESCE(t.dispositivo, '')) AS aparelhos, ${somaCausas}

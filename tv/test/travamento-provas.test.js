@@ -211,6 +211,11 @@ test('quem trava de novo e de novo, com prova do lado dele, aparece como caso pa
   // Os de ontem para trás não entram na conta das últimas 24 horas, mas entram na busca de 7 dias.
   assert.equal(painel.travamentos_24h.internet, 0);
   assert.equal((await s.get('/admin/monitoramento?assinante=recorrente', admin)).dados.ultimos.length, 3);
+  // E o que passou dos 7 dias não aparece: nem na busca, nem na lista dos últimos.
+  const velho = new Date(Date.now() - 9 * 86_400_000).toISOString();
+  gravar.run(velho, velho, cliente.usuario.id, canais[0].id);
+  assert.equal((await s.get('/admin/monitoramento?assinante=recorrente', admin)).dados.ultimos.length, 3);
+  assert.equal((await s.get('/admin/monitoramento', admin)).dados.ultimos.filter((x) => x.email === 'recorrente@exemplo.com.br').length, 3);
 });
 
 test('banco antigo: travamentos gravados como "internet" por eliminação viram "sem causa comprovada"', () => {

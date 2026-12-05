@@ -1470,3 +1470,30 @@ body.tv .vitrine-logo:focus .quadro{ box-shadow: 0 0 0 4px #fff, 0 22px 44px -20
 .provas li{ display: grid; grid-template-columns: 10px 1fr; gap: 8px; align-items: start; font-size: 12.5px; line-height: 1.4; white-space: normal; }
 .provas .ponto{ width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; }
 
+/* Monitoramento: cartões menores (dois por linha no celular) e partes que só abrem com um toque,
+   para a tela mostrar o essencial sem virar uma fila de rolagem. */
+.indicadores.juntos{ gap: 8px; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); }
+.indicadores.juntos .indicador{ padding: 12px 14px; }
+.indicadores.juntos .valor{ font-size: 22px; margin-top: 2px; }
+.indicadores.juntos .nota{ font-size: 12px; margin-top: 2px; }
+.indicadores.em-linha{ grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 640px){
+  .indicadores.em-linha{ grid-template-columns: 1fr; }
+  .indicadores.em-linha .indicador{ display: grid; grid-template-columns: 1fr auto; column-gap: 12px; align-items: center; }
+  .indicadores.em-linha .rotulo{ grid-column: 1; grid-row: 1; }
+  .indicadores.em-linha .nota{ grid-column: 1; grid-row: 2; }
+  .indicadores.em-linha .valor{ grid-column: 2; grid-row: 1 / span 2; margin: 0; font-size: 26px; }
+}
+.dobra{ margin-top: 14px; }
+.dobra > summary{ cursor: pointer; font-weight: 700; font-size: 14px; color: var(--text-2); padding: 6px 0; }
+.dobra[open] > summary{ margin-bottom: 8px; }
+.lista-curta{ padding: 4px 16px; }
+.lista-curta > div{ display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.lista-curta > div:last-child{ border-bottom: 0; }
+/* No celular, a célula de texto comprido ocupa a largura toda, alinhada à esquerda e sem rótulo. */
+@media (max-width: 900px){
+  .tabela td.larga{ display: block; }
+  .tabela td.larga::before{ display: none; }
+  .tabela td.larga > *{ text-align: left; }
+}
+

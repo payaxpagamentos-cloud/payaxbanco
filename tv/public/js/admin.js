@@ -232,6 +232,16 @@ async function telaMonitoramento(c) {
     atualizar().then(() => document.getElementById('travamentos-lista')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
   const provasAbertas = new Set();
+  // A tela mostra o essencial; o resto fica dobrado e abre com um toque. O que a pessoa abriu
+  // continua aberto a cada atualização.
+  const abertos = new Set();
+  let listaInteira = false;
+  const LINHAS = 6;
+  const dobra = (chave, titulo, ...conteudo) => {
+    const d = el('details', { class: 'dobra', ...(abertos.has(chave) ? { open: true } : {}) }, el('summary', {}, titulo), ...conteudo);
+    d.addEventListener('toggle', () => { if (d.open) abertos.add(chave); else abertos.delete(chave); });
+    return d;
+  };
   const topo = el('div');
   const resto = el('div');
   limpar(corpo, topo,
@@ -280,17 +290,15 @@ async function telaMonitoramento(c) {
     const s = m.servidor;
     const t24 = m.travamentos_24h;
     const lado = m.travamentos_24h_lado;
-    const total = Object.values(t24).reduce((a, b) => a + b, 0);
-    const pct = (n) => (total ? `${Math.round((100 * n) / total)}% dos travamentos` : 'nenhum travamento');
 
     const estadoServidor = !s ? el('div', { class: 'cartao' }, 'Medindo… os primeiros números aparecem em 10 segundos.')
       : el('div', { class: `cartao${s.sobrecarga.length ? ' aviso' : ''}`, style: `border-left:4px solid ${s.sobrecarga.length ? '#E5536B' : '#3FA34D'}` },
         el('strong', {}, s.sobrecarga.length ? `Servidor sobrecarregado agora: ${s.sobrecarga.join(', ')}.` : 'Servidor bem agora.'),
-        el('div', { class: 'indicadores', style: 'margin-top:12px' },
-          indicador('Processador', s.processador === null ? '—' : `${s.processador}%`, `${s.nucleos_maquina > s.nucleos ? `usando ${String(s.nucleos).replace('.', ',')} dos ${s.nucleos_maquina} núcleos da máquina` : `${s.nucleos} núcleo(s)`} · alerta em ${m.limites.processador}%`),
+        el('div', { class: 'indicadores juntos', style: 'margin-top:12px' },
+          indicador('Processador', s.processador === null ? '—' : `${s.processador}%`, `${s.nucleos_maquina > s.nucleos ? `usando ${String(s.nucleos).replace('.', ',')} dos ${s.nucleos_maquina} núcleos da máquina` : `${s.nucleos} ${s.nucleos === 1 ? 'núcleo' : 'núcleos'}`} · alerta em ${m.limites.processador}%`),
           indicador('Memória livre', `${(s.memoriaLivreMB / 1024).toFixed(1)} GB`, `alerta abaixo de ${m.limites.memoriaLivreMB} MB`),
           indicador('Atraso de resposta', s.atrasoMs === null ? '—' : `${s.atrasoMs} ms`, `alerta em ${m.limites.atrasoMs} ms`),
-          indicador('Saída de internet', s.saidaMbps === null ? '—' : `${s.saidaMbps} Mbps`, 'o que vai para os assinantes'),
+          indicador('Saída de internet', s.saidaMbps === null ? '—' : `${s.saidaMbps} Mbps`, 'para os assinantes'),
           indicador('Disco livre', s.discoLivreGB === null ? '—' : `${s.discoLivreGB} GB`, null),
           indicador('Canais convertendo', s.conversoes, null)));
 
@@ -304,91 +312,83 @@ async function telaMonitoramento(c) {
     const pr = m.processador;
     const pctDe = (n) => (n === null || !pr.nucleos ? '—' : `${Math.round((100 * n) / pr.nucleos)}%`);
     const pesados = pr.canais.filter((x) => x.tratamento);
-    const usoProcessador = !pr || pr.total === null ? null : el('div', { class: 'cartao', style: 'margin-top:12px' },
-      el('strong', {}, 'Quem está usando o processador'),
-      el('div', { class: 'indicadores', style: 'margin-top:12px' },
-        indicador('Conversão dos canais', pctDe(pr.conversoes), `${pr.canais.length ? `${m.servidor.conversoes} canais` : 'nenhum canal'} · ${String(pr.conversoes).replace('.', ',')} núcleo`),
-        indicador('Programa da plataforma', pctDe(pr.app), 'atender os assinantes e o painel'),
-        indicador('Outros', pctDe(pr.outros), 'sistema, proxy e o resto da máquina')),
+    const usoProcessador = !pr || pr.total === null ? null : el('div', {},
       pesados.length
         ? el('div', { class: 'aviso', style: 'margin-top:12px' },
           `${pesados.map((x) => x.nome).join(', ')} ${pesados.length > 1 ? 'estão' : 'está'} com tratamento de imagem ligado: cada canal assim gasta de 0,7 a 1,6 núcleo, contra 0,015 de um canal que só copia. `
           + 'Para baixar o processador: Canais → Editar o canal → Tratamento de imagem → "Nenhum".')
         : null,
-      tabela(['Canal', '>Processador', 'O que a conversão faz'],
-        pr.canais.map((x) => el('tr', {},
-          td(el('strong', {}, `${x.numero ?? ''} ${x.nome ?? ''}`.trim())),
-          td(x.nucleos === null ? 'medindo…' : pctDe(x.nucleos), true),
-          td(x.tratamento ? el('span', { style: 'color:#E5536B;font-weight:700' }, x.motivo) : x.motivo))),
-        'Nenhum canal convertendo agora.'));
+      dobra('processador', 'Quem está usando o processador',
+        el('div', { class: 'indicadores juntos em-linha' },
+          indicador('Conversão dos canais', pctDe(pr.conversoes), `${pr.canais.length ? `${m.servidor.conversoes} canais` : 'nenhum canal'} · ${String(pr.conversoes).replace('.', ',')} núcleo`),
+          indicador('Programa da plataforma', pctDe(pr.app), 'atender os assinantes e o painel'),
+          indicador('Outros', pctDe(pr.outros), 'sistema, proxy e o resto da máquina')),
+        pr.canais.length
+          ? el('div', { style: 'margin-top:8px' }, tabela(['Canal', '>Processador', 'O que a conversão faz'],
+            pr.canais.map((x) => el('tr', {},
+              td(el('strong', {}, `${x.numero ?? ''} ${x.nome ?? ''}`.trim())),
+              td(x.nucleos === null ? 'medindo…' : pctDe(x.nucleos), true),
+              td(x.tratamento ? el('span', { style: 'color:#E5536B;font-weight:700' }, x.motivo) : x.motivo)))))
+          : null));
 
     limpar(topo, estadoServidor, usoProcessador, paradosAgora);
+    const partes = (pares) => pares.map(([nome, n]) => `${nome} ${n}`).join(' · ');
+    // Por assinante: só quem travou mais de uma vez. Um travamento isolado já está na lista de baixo.
+    const recorrentes = m.busca ? [] : m.assinantes.filter((a) => a.total > 1).slice(0, 10);
+    const visiveis = m.busca || listaInteira ? m.ultimos : m.ultimos.slice(0, LINHAS);
+    const canaisRuins = m.canais.slice(0, 8);
+
     limpar(resto,
-      el('p', { class: 'mini apagado', style: 'margin:0 0 10px;max-width:90ch' },
-        'Cada travamento é avisado pelo aparelho, com o que ele mediu na hora (vídeo já baixado, velocidade dos últimos pedaços, um teste de conexão), '
-        + 'e comparado com o que o servidor viu no mesmo instante: o sinal do canal, a própria carga, os pedidos daquela tela e as outras telas que assistiam. '
-        + 'Só entra na conta do assinante o que tem prova; o que não tem fica como "sem causa comprovada".'),
-      el('div', { class: 'indicadores' },
-        indicador('Do nosso lado', lado.nosso, `${pct(lado.nosso)} · canal, servidor ou rede`),
-        indicador('Do lado do assinante', lado.assinante, `${pct(lado.assinante)} · com prova`),
-        indicador('Sem causa comprovada', lado.indefinido, pct(lado.indefinido))),
-      el('div', { class: 'indicadores', style: 'margin-top:10px' },
-        indicador('Canal (fornecedor)', t24.canal, 'o sinal parou, caiu ou veio com defeito'),
-        indicador('Servidor', t24.servidor, 'máquina no limite ou erro na resposta'),
-        indicador('Rede ou link do servidor', t24.rede, 'vários travaram juntos, em canais diferentes'),
-        indicador('Conexão do assinante', t24.internet, 'caiu ou ficou lenta só para ele (Wi-Fi ou rede de acesso)'),
-        indicador('Aparelho do assinante', t24.aparelho, 'o vídeo chegou e o aparelho não reproduziu'),
-        t24.origem_externa ? indicador('Origem externa do canal', t24.origem_externa, 'canal que não passa pelo servidor') : null),
+      el('div', { class: 'indicadores juntos em-linha' },
+        indicador('Do nosso lado', lado.nosso, partes([['canal', t24.canal], ['servidor', t24.servidor], ['rede', t24.rede]])),
+        indicador('Do lado do assinante', lado.assinante, `${partes([['conexão', t24.internet], ['aparelho', t24.aparelho]])} · só com prova`),
+        indicador('Sem causa comprovada', lado.indefinido, 'ninguém é apontado sem prova')),
 
-      el('h2', { style: 'margin-top:22px' }, 'Canais com problema (24 h)'),
-      tabela(['Canal', '>Sinal parou', '>Tempo sem sinal', '>Quedas de conexão', '>Travamentos avisados'],
-        m.canais.map((x) => el('tr', {},
-          td(el('strong', {}, `${x.numero ?? ''} ${x.nome}`.trim())),
-          td(x.sinal_parou ? `${x.sinal_parou}×` : '—', true),
-          td(x.segundos_parado ? tempo(x.segundos_parado) : '—', true),
-          td(x.quedas ? `${x.quedas}×` : '—', true),
-          td(x.travamentos || '—', true))),
-        'Nenhum canal com problema nas últimas 24 horas.'),
+      canaisRuins.length ? el('h2', { style: 'margin-top:22px' }, 'Canais com problema (24 h)') : null,
+      canaisRuins.length
+        ? el('div', { class: 'cartao lista-curta' }, canaisRuins.map((x) => el('div', {},
+          el('strong', {}, `${x.numero ?? ''} ${x.nome}`.trim()),
+          el('span', { class: 'mini' }, [
+            x.sinal_parou ? `sinal parou ${x.sinal_parou}×${x.segundos_parado ? ` (${tempo(x.segundos_parado)})` : ''}` : null,
+            x.quedas ? `${x.quedas} ${x.quedas > 1 ? 'quedas' : 'queda'} de conexão` : null,
+            x.travamentos ? `${x.travamentos} ${x.travamentos > 1 ? 'travamentos' : 'travamento'}` : null,
+          ].filter(Boolean).join(' · ')))))
+        : el('p', { class: 'mini apagado', style: 'margin:12px 0 0' }, 'Nenhum canal com problema nas últimas 24 horas.'),
 
-      el('h2', { style: 'margin-top:22px' }, 'Por assinante (7 dias)'),
-      el('p', { class: 'mini apagado', style: 'margin:0 0 10px;max-width:90ch' },
-        'Quem travou mais de uma vez, e de que lado ficou a causa. É o que separa o caso isolado do assinante que precisa de uma visita — e mostra quando quem trava muito está travando por culpa nossa.'),
-      tabela(['Assinante', '>Travamentos', '>Canais', '>Do nosso lado', '>Do lado dele', '>Sem prova', 'Último', 'O que isso diz', ''],
-        m.assinantes.map((a) => el('tr', {},
-          td(el('div', {}, a.nome ?? '—', el('div', { class: 'mini apagado' }, a.email ?? ''))),
-          td(a.total, true),
-          td(a.canais, true),
-          td(a.canal + a.servidor + a.rede || '—', true),
-          td(a.internet + a.aparelho || '—', true),
-          td(a.indefinido + a.origem_externa || '—', true),
-          td(quando(a.ultimo)),
-          td(el('div', { class: 'mini', style: 'max-width:44ch' }, a.leitura)),
-          td(el('button', { class: 'btn pequeno vazio', onclick: () => verAssinante(a.email ?? a.nome ?? '') }, 'Ver')))),
-        'Nenhum travamento nos últimos 7 dias.'),
+      recorrentes.length ? el('h2', { style: 'margin-top:22px' }, 'Quem travou mais de uma vez (7 dias)') : null,
+      recorrentes.length
+        ? tabela(['Assinante', '>Travamentos', 'O que isso diz', ''],
+          recorrentes.map((a) => el('tr', {},
+            td(el('div', {}, a.nome ?? '—', el('div', { class: 'mini apagado' }, a.email ?? ''))),
+            td(a.total, true),
+            el('td', { class: 'larga' }, el('div', { class: 'mini', style: 'max-width:48ch' }, a.leitura)),
+            td(el('button', { class: 'btn pequeno vazio', onclick: () => verAssinante(a.email ?? a.nome ?? '') }, 'Ver')))))
+        : null,
 
       el('h2', { id: 'travamentos-lista', style: 'margin-top:22px' }, m.busca ? `Travamentos de "${m.busca}" (7 dias)` : 'Últimos travamentos'),
-      tabela(['Quando', 'O que', 'Assinante', 'Aparelho', '>Parado', 'Causa e provas'],
-        m.ultimos.map((x) => el('tr', {},
-          td(quando(x.criado_em)),
+      tabela(['Canal', 'Quando', 'Assinante', 'Causa'],
+        visiveis.map((x) => el('tr', {},
           td(el('strong', {}, x.canal_nome ? `${x.canal_numero ?? ''} ${x.canal_nome}`.trim() : x.titulo_nome ?? '—')),
-          td(el('div', {}, x.assinante ?? '—', el('div', { class: 'mini apagado' }, x.email ?? ''))),
-          td(el('div', {}, x.dispositivo ?? '—', x.mbps || x.rede ? el('div', { class: 'mini apagado' }, [x.mbps ? `${x.mbps} Mbps` : null, x.rede].filter(Boolean).join(' · ')) : null)),
-          td(`${tempo(x.segundos)}${x.fechou ? ' (desistiu)' : ''}`, true),
-          td(el('div', {}, selo(x.causa, m.causas[x.causa] ?? x.causa),
+          td(el('div', {}, quando(x.criado_em), el('div', { class: 'mini apagado' }, `parado ${tempo(x.segundos)}${x.fechou ? ' (desistiu)' : ''}`))),
+          td(el('div', {}, x.assinante ?? '—', el('div', { class: 'mini apagado' }, x.dispositivo ?? x.email ?? ''))),
+          el('td', { class: 'larga' }, el('div', {}, selo(x.causa, m.causas[x.causa] ?? x.causa),
             el('div', { class: 'mini apagado', style: 'margin-top:4px;max-width:52ch' }, x.detalhe ?? ''),
             listaDeProvas(x))))),
         m.busca ? `Nenhum travamento de "${m.busca}" nos últimos 7 dias.`
           : 'Nenhum travamento avisado ainda. Eles aparecem aqui quando o vídeo de algum assinante para e precisa ser socorrido.'),
+      m.ultimos.length > visiveis.length
+        ? el('button', { class: 'btn pequeno vazio', style: 'margin-top:10px', onclick: () => { listaInteira = true; atualizar(); } }, `Mostrar os ${m.ultimos.length}`)
+        : null,
 
-      el('h2', { style: 'margin-top:22px' }, 'Servidor nas últimas 24 horas'),
-      el('p', { class: 'mini apagado', style: 'margin:0 0 10px' }, 'Uma barra por hora, com o pior momento dela. Vermelho: passou do limite de alerta.'),
-      el('div', { class: 'cartao' },
-        el('div', { class: 'mini', style: 'margin-bottom:6px' }, 'Processador (%)'),
-        barras(m.horas, 'processador', { max: 100, limite: m.limites.processador, sufixo: '%' }),
-        el('div', { class: 'mini', style: 'margin:14px 0 6px' }, 'Atraso de resposta (ms)'),
-        barras(m.horas, 'atrasoMs', { max: Math.max(m.limites.atrasoMs * 2, ...m.horas.map((h) => h.atrasoMs ?? 0)), limite: m.limites.atrasoMs, sufixo: ' ms' }),
-        el('div', { class: 'mini', style: 'margin:14px 0 6px' }, 'Saída de internet (Mbps)'),
-        barras(m.horas, 'saidaMbps', { max: Math.max(1, ...m.horas.map((h) => h.saidaMbps ?? 0)), limite: Infinity, sufixo: ' Mbps' })));
+      dobra('horas', 'Servidor nas últimas 24 horas',
+        el('p', { class: 'mini apagado', style: 'margin:0 0 10px' }, 'Uma barra por hora, com o pior momento dela. Vermelho: passou do limite de alerta.'),
+        el('div', { class: 'cartao' },
+          el('div', { class: 'mini', style: 'margin-bottom:6px' }, 'Processador (%)'),
+          barras(m.horas, 'processador', { max: 100, limite: m.limites.processador, sufixo: '%' }),
+          el('div', { class: 'mini', style: 'margin:14px 0 6px' }, 'Atraso de resposta (ms)'),
+          barras(m.horas, 'atrasoMs', { max: Math.max(m.limites.atrasoMs * 2, ...m.horas.map((h) => h.atrasoMs ?? 0)), limite: m.limites.atrasoMs, sufixo: ' ms' }),
+          el('div', { class: 'mini', style: 'margin:14px 0 6px' }, 'Saída de internet (Mbps)'),
+          barras(m.horas, 'saidaMbps', { max: Math.max(1, ...m.horas.map((h) => h.saidaMbps ?? 0)), limite: Infinity, sufixo: ' Mbps' }))));
   };
   pararTela = repetir(atualizar, 15_000);
 }
