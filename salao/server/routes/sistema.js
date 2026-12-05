@@ -8,10 +8,11 @@ const { ErroNegocio } = require('../lib/erros');
 // Chaves que a tela de configurações pode alterar (a chave da Evolution e o token do webhook ficam de fora).
 const EDITAVEIS = ['salao_nome', 'salao_endereco', 'salao_telefone', 'intervalo_agenda_min', 'antecedencia_min', 'dias_agendamento', 'formas_pagamento',
   'robo_ativo', 'confirmar_automatico', 'avisar_agendamento', 'lembrete_ativo', 'lembrete_horas', 'pos_atendimento_ativo',
+  'encaixe_whatsapp', 'falta_automatica', 'falta_tolerancia_min', 'msg_encaixe_pedido', 'msg_encaixe_aprovado', 'msg_encaixe_recusado', 'msg_falta',
   'msg_boas_vindas', 'msg_confirmacao', 'msg_lembrete', 'msg_cancelamento', 'msg_pos_atendimento', 'msg_pontos',
   'modulo_fidelidade', 'fidelidade_pontos_por_real', 'fidelidade_avisar', 'modulo_assinatura', 'assinatura_tolerancia_dias', 'assinatura_comissao'];
-const NUMERICAS = { intervalo_agenda_min: [5, 120], antecedencia_min: [0, 2880], dias_agendamento: [1, 90], lembrete_horas: [1, 72], fidelidade_pontos_por_real: [0, 100], assinatura_tolerancia_dias: [0, 60] };
-const BOOLEANAS = ['robo_ativo', 'confirmar_automatico', 'avisar_agendamento', 'lembrete_ativo', 'pos_atendimento_ativo', 'modulo_fidelidade', 'fidelidade_avisar', 'modulo_assinatura'];
+const NUMERICAS = { intervalo_agenda_min: [5, 120], antecedencia_min: [0, 2880], dias_agendamento: [1, 90], lembrete_horas: [1, 72], falta_tolerancia_min: [5, 120], fidelidade_pontos_por_real: [0, 100], assinatura_tolerancia_dias: [0, 60] };
+const BOOLEANAS = ['encaixe_whatsapp', 'falta_automatica', 'robo_ativo', 'confirmar_automatico', 'avisar_agendamento', 'lembrete_ativo', 'pos_atendimento_ativo', 'modulo_fidelidade', 'fidelidade_avisar', 'modulo_assinatura'];
 
 module.exports = (db) => {
   const r = express.Router();

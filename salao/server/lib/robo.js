@@ -6,6 +6,7 @@ const { local, hhmm, dataCurta, dataBr } = require('./datas');
 const { variantes } = require('./telefone');
 const { ErroNegocio } = require('./erros');
 const beneficios = require('./beneficios');
+const encaixes = require('./encaixes');
 
 /**
  * Robô de agendamento pelo WhatsApp: menu numerado (agendar, ver, cancelar, falar com atendente).
@@ -75,16 +76,28 @@ function horariosDoDia(db, ctx, data, agora) {
   return [...mapa.entries()].sort((a, b) => a[0] - b[0]).slice(0, MAX_HORARIOS).map(([t, p]) => ({ t, p }));
 }
 
-function textoDias(dias) {
-  return `Escolha o dia:\n\n${dias.map((d, i) => `*${i + 1}* - ${dataCurta(d)}`).join('\n')}\n\n*0* - Voltar ao menu`;
+function textoDias(dias, encaixeHoje = false) {
+  return `Escolha o dia:\n\n${dias.map((d, i) => `*${i + 1}* - ${dataCurta(d)}`).join('\n')}`
+    + (encaixeHoje ? `\n*${dias.length + 1}* - 🙋 Hoje está lotado? *Pedir um encaixe*` : '')
+    + '\n\n*0* - Voltar ao menu';
 }
 
-function textoHorarios(data, horarios) {
+/** Hora digitada pelo cliente: "15", "15h", "15h30", "15:30". */
+function lerHora(texto) {
+  const m = /^(?:as\s+|às\s+)?(\d{1,2})\s*(?:h|:|hs|horas)?\s*(\d{2})?\s*(?:h|hs|min)?$/i.exec(String(texto ?? '').trim());
+  if (!m) return null;
+  const h = Number(m[1]); const min = Number(m[2] ?? 0);
+  return h <= 23 && min <= 59 ? h * 60 + min : null;
+}
+
+function textoHorarios(data, horarios, encaixe = false) {
   const itens = horarios.map((h, i) => `*${i + 1}* - ${hhmm(h.t)}`);
   // Em colunas de três para caber melhor na tela do celular.
   const linhas = [];
   for (let i = 0; i < itens.length; i += 3) linhas.push(itens.slice(i, i + 3).join('    '));
-  return `Horários livres em *${dataCurta(data)}*:\n\n${linhas.join('\n')}\n\n*0* - Voltar ao menu`;
+  return `Horários livres em *${dataCurta(data)}*:\n\n${linhas.join('\n')}`
+    + (encaixe ? `\n\n*${horarios.length + 1}* - 🙋 Nenhum serve? *Pedir um encaixe*` : '')
+    + '\n\n*0* - Voltar ao menu';
 }
 
 function responder(db, { telefone, nome = null, texto, agora = local(), instante = new Date() }) {
@@ -117,6 +130,7 @@ function responder(db, { telefone, nome = null, texto, agora = local(), instante
       atualizado_em = ? WHERE telefone = ?`).run(novo, JSON.stringify(novoCtx), extra.humano ?? 0, extra.nome ?? nome ?? null, cliente?.id ?? null, agoraIso, telefone);
   };
   const primeiroNome = (nomeCliente || '').split(/\s+/)[0] || '';
+  const encaixeLigado = cfg.encaixe_whatsapp === '1';
   const irMenu = (prefixo) => { respostas.push(`${prefixo ? `${prefixo}\n\n` : ''}${menu(cfg)}`); salvar('menu', {}); };
 
   // Comandos que valem em qualquer etapa.
@@ -220,12 +234,14 @@ function responder(db, { telefone, nome = null, texto, agora = local(), instante
       break;
     }
     case 'dia': {
+      if (ctx.encaixeHoje && n === (ctx.dias?.length ?? 0) + 1) { pedirEncaixe({ ...ctx, data: agora.data }); break; }
       const d = ctx.dias?.[n - 1];
       if (!d) { respostas.push(`Opção inválida. ${textoDias(ctx.dias ?? [])}`); salvar('dia'); break; }
       mostrarHorarios({ ...ctx, data: d });
       break;
     }
     case 'horario': {
+      if (encaixeLigado && n === (ctx.horarios?.length ?? 0) + 1) { pedirEncaixe(ctx); break; }
       const h = ctx.horarios?.[n - 1];
       if (!h) { respostas.push('Opção inválida. Responda com o número do horário, ou *0* para o menu.'); salvar('horario'); break; }
       const prof = db.prepare('SELECT nome FROM profissionais WHERE id = ?').get(h.p);
@@ -253,6 +269,25 @@ function responder(db, { telefone, nome = null, texto, agora = local(), instante
         respostas.push('Ops! Esse horário acabou de ser ocupado. 😕 Veja os horários que continuam livres:');
         mostrarHorarios(ctx);
       }
+      break;
+    }
+    case 'oferta_encaixe': {
+      if (n === 1) { pedirEncaixe({ ...ctx, data: agora.data }); break; }
+      irMenu();
+      break;
+    }
+    case 'encaixe_hora': {
+      const inicio = lerHora(t);
+      const agoraMin = ctx.data === agora.data ? agora.minutos : 0;
+      if (inicio === null || inicio <= agoraMin || inicio < 360 || inicio > 1380) {
+        respostas.push(`Me diga um horário${ctx.data === agora.data ? ' a partir de agora' : ''}, por exemplo *${hhmm(Math.min(1320, Math.ceil((agoraMin + 60) / 30) * 30)).replace(':00', 'h').replace(':', 'h')}*. Ou *0* para o menu.`);
+        salvar('encaixe_hora');
+        break;
+      }
+      const p = encaixes.criarPedido(db, { telefone, clienteId: cliente?.id ?? null, nome: nomeCliente, servicoId: ctx.servico_id,
+        profissionalId: ctx.profissionais?.length === 1 ? ctx.profissionais[0] : null, data: ctx.data, inicio });
+      respostas.push(preencher(cfg.msg_encaixe_pedido, encaixes.valores(cfg, p)));
+      salvar('inicio', {});
       break;
     }
     case 'cancelar': {
@@ -294,11 +329,22 @@ function responder(db, { telefone, nome = null, texto, agora = local(), instante
   function escolherProfissional(novo) {
     const dias = agenda.diasComHorario(db, novo.profissionais, novo.duracao, { dias: Number(cfg.dias_agendamento) || 14, agora });
     if (!dias.length) {
+      if (encaixeLigado) {
+        respostas.push(`Não encontrei horários livres para *${novo.servico}* nos próximos dias. 😕\n\nQuer pedir um *encaixe* para hoje? A recepção verifica e te responde aqui.\n\n*1* - 🙋 Sim, pedir encaixe\n*0* - Voltar ao menu`);
+        salvar('oferta_encaixe', novo);
+        return;
+      }
       irMenu(`Não encontrei horários livres para *${novo.servico}* nos próximos dias. 😕 Escolha *4* para falar com um atendente.`);
       return;
     }
-    respostas.push(`${novo.profissional ? `Com *${novo.profissional}*. ` : ''}${textoDias(dias)}`);
-    salvar('dia', { ...novo, dias });
+    const encaixeHoje = encaixeLigado && dias[0] !== agora.data && agora.minutos < 1260;
+    respostas.push(`${novo.profissional ? `Com *${novo.profissional}*. ` : ''}${encaixeHoje ? 'Hoje a agenda já está completa. 😕 ' : ''}${textoDias(dias, encaixeHoje)}`);
+    salvar('dia', { ...novo, dias, encaixeHoje });
+  }
+
+  function pedirEncaixe(novo) {
+    respostas.push(`Certo! Qual horário seria melhor para você${novo.data === agora.data ? ' *hoje*' : ` em *${dataCurta(novo.data)}*`}?\n\nResponda com a hora, por exemplo *16h* ou *16:30*.`);
+    salvar('encaixe_hora', { servico_id: novo.servico_id, servico: novo.servico, profissionais: novo.profissionais, data: novo.data });
   }
 
   function mostrarHorarios(novo) {
@@ -307,9 +353,9 @@ function responder(db, { telefone, nome = null, texto, agora = local(), instante
       const dias = agenda.diasComHorario(db, novo.profissionais, novo.duracao, { dias: Number(cfg.dias_agendamento) || 14, agora });
       if (!dias.length) return irMenu('Não há mais horários livres nos próximos dias. 😕');
       respostas.push(`Não há mais horários em ${dataCurta(novo.data)}. ${textoDias(dias)}`);
-      return salvar('dia', { ...novo, dias });
+      return salvar('dia', { ...novo, dias, encaixeHoje: false });
     }
-    respostas.push(textoHorarios(novo.data, horarios));
+    respostas.push(textoHorarios(novo.data, horarios, encaixeLigado));
     return salvar('horario', { ...novo, horarios });
   }
 }

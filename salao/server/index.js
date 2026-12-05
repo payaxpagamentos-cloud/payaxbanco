@@ -4,6 +4,7 @@ const config = require('./config');
 const { abrir } = require('./db');
 const { criarApp } = require('./app');
 const { enviarLembretes } = require('./lib/lembretes');
+const { marcarFaltas } = require('./lib/encaixes');
 const { gerarMensalidades } = require('./lib/beneficios');
 
 // Multi-clientes (padrão): painel master + um banco por salão. SALAO_MULTI=0: um salão só.
@@ -35,7 +36,7 @@ setInterval(async () => {
   rodando = true;
   try {
     for (const db of saloes()) {
-      try { gerarMensalidades(db); await enviarLembretes(db); } catch (err) { console.error('[Ficou Marcado] Falha nos lembretes:', err.message); }
+      try { gerarMensalidades(db); marcarFaltas(db); await enviarLembretes(db); } catch (err) { console.error('[Ficou Marcado] Falha nos lembretes:', err.message); }
     }
   } finally { rodando = false; }
 }, 60_000).unref();

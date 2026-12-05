@@ -663,3 +663,14 @@ details[open] > summary::before { content: "▾ "; }
 .faixa-cobranca .ic { color: var(--amarelo); }
 .faixa-cobranca.atraso .ic { color: var(--vermelho); }
 .faixa-cobranca .btn { margin-left: auto; }
+
+/* Pedidos de encaixe e saídas da fila (tela de Atendimento) */
+.encaixe-alerta { border: 1.5px solid color-mix(in srgb, var(--amarelo) 55%, transparent); background: color-mix(in srgb, var(--amarelo) 9%, var(--vidro)); }
+.encaixe-alerta h3 { color: var(--texto); }
+.encaixe-item { padding: 11px 12px; border-radius: 14px; background: var(--fundo); border: 1px solid var(--borda); border-left: 4px solid var(--amarelo); }
+.encaixe-item.novo, .saida-item.novo { animation: pisca-novo 1.2s ease-in-out 3; }
+@keyframes pisca-novo { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--amarelo) 35%, transparent); } }
+.saida-item { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 12px; cursor: pointer; border: 1px solid var(--borda); background: var(--vidro); }
+.saida-item .h { font-weight: 800; font-size: 14px; text-decoration: line-through; color: var(--sutil); flex: none; }
+.saida-item.cancelado { border-left: 4px solid var(--vermelho); }
+.saida-item.faltou { border-left: 4px solid var(--amarelo); }

@@ -5,7 +5,7 @@
  */
 import { api } from '../api.js';
 import { cabecalho } from '../app.js';
-import { el, limpar, icone, dinheiro, hhmm, dataLonga, dataCurta, etiqueta, iniciais, repetir, vazio, toast, acao, telefone } from '../ui.js';
+import { el, limpar, icone, dinheiro, hhmm, paraMin, dataLonga, dataCurta, etiqueta, iniciais, repetir, vazio, toast, acao, telefone, modal, campo, selecao } from '../ui.js';
 import { novoAgendamento, abrirAgendamento, encaixe, baixa } from './atendimento.js';
 
 const STATUS_PROF = {
@@ -30,6 +30,14 @@ export async function render(raiz) {
   const colFila = el('div', { class: 'pilha' });
   const colBaixa = el('div', { class: 'pilha' });
   const colRecentes = el('div', { class: 'pilha' });
+  const colEncaixes = el('div', { class: 'pilha' });
+  const secEncaixes = el('section', { class: 'cartao vidro encaixe-alerta', hidden: true },
+    el('div', { class: 'titulo' }, el('h3', {}, icone('whatsapp'), 'Pedidos de encaixe')), colEncaixes);
+  const colSaidas = el('div', { class: 'pilha' });
+  const secSaidas = el('section', { class: 'cartao vidro', hidden: true },
+    el('div', { class: 'titulo' }, el('h3', {}, icone('x'), 'Saíram da fila hoje')), colSaidas);
+  let encaixesVistos = null;
+  let saidasVistas = null;
   const busca = el('input', { placeholder: 'Buscar cliente para agendar…', autocomplete: 'off' });
   const sug = el('div', { class: 'sugestoes vidro', hidden: true });
   let vistos = null;
@@ -63,8 +71,45 @@ export async function render(raiz) {
       el('section', { class: 'cartao vidro' }, el('div', { class: 'titulo' }, el('h3', {}, icone('usuarios'), 'Profissionais agora')), colProf),
       el('section', { class: 'cartao vidro' }, el('div', { class: 'titulo' }, el('h3', {}, icone('lista'), 'Fila de hoje'), el('a', { class: 'btn pequeno', href: '#/agenda' }, 'Ver grade')), colFila),
       el('div', { class: 'pilha', style: { gap: '16px' } },
+        secEncaixes,
+        secSaidas,
         el('section', { class: 'cartao vidro' }, el('div', { class: 'titulo' }, el('h3', {}, icone('dinheiro'), 'Em atendimento / dar baixa')), colBaixa),
         el('section', { class: 'cartao vidro' }, el('div', { class: 'titulo' }, el('h3', {}, icone('relogio'), 'Agendamentos recentes')), colRecentes))));
+
+  /** Aprovar um encaixe: escolhe o profissional e confirma a hora; o cliente recebe a confirmação no WhatsApp. */
+  async function aprovarEncaixe(p) {
+    const profs = (await api.get('/profissionais')).filter((x) => x.servicos.includes(p.servico_id));
+    const lista = profs.length ? profs : await api.get('/profissionais');
+    const ocupacao = new Map((dados?.profissionais ?? []).map((x) => [x.id, x]));
+    const ok = await modal('Aprovar encaixe', (fechar) => {
+      const prof = selecao('profissional_id', lista.map((x) => {
+        const o = ocupacao.get(x.id);
+        return [x.id, `${x.nome}${o ? ` — ${o.status === 'livre' ? 'livre agora' : o.status === 'atendendo' ? 'atendendo' : ''}` : ''}`];
+      }), p.profissional_id ?? lista[0]?.id);
+      const horarios = new Set([p.inicio_min]);
+      for (let m = 420; m <= 1320; m += 15) horarios.add(m);
+      const hora = selecao('hora', [...horarios].sort((x, y) => x - y).map((m) => [hhmm(m), hhmm(m)]), hhmm(p.inicio_min));
+      const bt = el('button', { class: 'btn primario verde' }, icone('check'), 'Aprovar e avisar a cliente');
+      return el('form', { class: 'form', onsubmit: (e) => {
+        e.preventDefault();
+        acao(bt, async () => {
+          await api.post(`/encaixes/${p.id}/aprovar`, { profissional_id: Number(prof.value), inicio_min: paraMin(hora.value) });
+          toast(`Encaixe aprovado. ${p.cliente_nome.split(' ')[0]} já recebeu a confirmação no WhatsApp.`);
+          fechar(true);
+        });
+      } },
+      el('div', { class: 'aviso-caixa info' }, icone('whatsapp'), el('span', {}, el('b', {}, p.cliente_nome), ` pediu `, el('b', {}, p.servico),
+        ` ${p.data === dados.agora.data ? 'hoje' : dataCurta(p.data)}, por volta das `, el('b', {}, hhmm(p.inicio_min)), '.')),
+      campo('Profissional', prof), campo('Horário', hora, 'O encaixe pode sobrepor a agenda: confirme com o profissional antes.'),
+      el('div', { class: 'acoes' }, el('button', { type: 'button', class: 'btn', onclick: () => fechar() }, 'Voltar'), bt));
+    });
+    if (ok) carregar();
+  }
+  const recusarEncaixe = (botao, p) => acao(botao, async () => {
+    await api.post(`/encaixes/${p.id}/recusar`);
+    toast('Pedido recusado. A cliente foi avisada no WhatsApp.');
+    carregar();
+  });
 
   const tic = () => { const d = new Date(); relogio.textContent = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
   tic();
@@ -124,7 +169,9 @@ export async function render(raiz) {
           el('span', {}, `${a.servicos ?? ''} · ${a.profissional_nome}`),
           el('div', { class: 'linha', style: { gap: '6px', marginTop: '4px' } },
             el('span', { class: `origem ${a.origem}` }, icone(ic), orig), etiqueta(a.status),
-            a.atraso_min ? el('span', { class: 'etiqueta erro' }, `atrasado ${a.atraso_min} min`) : null)),
+            a.atraso_min ? el('span', { class: 'etiqueta erro' }, `atrasado ${a.atraso_min} min`) : null,
+            a.atraso_min && d.tolerancia_falta ? el('span', { class: 'etiqueta aviso' }, a.atraso_min > d.tolerancia_falta
+              ? 'passou da tolerância: cancelando' : `cancela sozinho em ${d.tolerancia_falta - a.atraso_min + 1} min`) : null)),
         el('div', { class: 'pilha', style: { gap: '6px', alignItems: 'stretch' } },
           el('button', { class: 'btn pequeno primario', onclick: (e) => mudarStatus(e.currentTarget, a.id, 'em_atendimento') }, icone('play'), 'Chegou'),
           a.status === 'agendado' ? el('button', { class: 'btn pequeno', onclick: (e) => mudarStatus(e.currentTarget, a.id, 'confirmado') }, icone('check'), 'Confirmar') : null));
@@ -137,6 +184,36 @@ export async function render(raiz) {
         el('div', { class: 'num pequeno', style: { fontWeight: 700, marginTop: '2px' } }, dinheiro(a.total_centavos))),
       el('button', { class: 'btn pequeno verde', onclick: () => darBaixa(a.id) }, icone('dinheiro'), 'Dar baixa')))
       : vazio('Ninguém em atendimento agora.', 'dinheiro'));
+
+    // Pedidos de encaixe
+    const novosEnc = encaixesVistos ? d.encaixes.filter((p) => !encaixesVistos.has(p.id)) : [];
+    for (const p of novosEnc) toast(`🙋 Pedido de encaixe pelo WhatsApp: ${p.cliente_nome}, ${p.servico} por volta das ${hhmm(p.inicio_min)}`);
+    const destacarEnc = new Set(novosEnc.map((p) => p.id));
+    encaixesVistos = new Set(d.encaixes.map((p) => p.id));
+    secEncaixes.hidden = !d.encaixes.length;
+    limpar(colEncaixes, d.encaixes.map((p) => el('div', { class: `encaixe-item${destacarEnc.has(p.id) ? ' novo' : ''}` },
+      el('div', { class: 'linha entre', style: { flexWrap: 'nowrap', gap: '8px' } },
+        el('b', { class: 'corta' }, p.cliente_nome), el('span', { class: 'sutil pequeno', style: { flex: 'none' } }, quandoFoi(p.criado_em))),
+      el('div', { class: 'pequeno', style: { fontWeight: 600 } }, `${p.servico} · ${p.data === d.agora.data ? 'hoje' : dataCurta(p.data)} por volta das ${hhmm(p.inicio_min)}`),
+      el('div', { class: 'mudo pequeno' }, p.profissional_nome ? `Prefere ${p.profissional_nome}` : 'Sem preferência de profissional'),
+      el('div', { class: 'linha', style: { gap: '8px', marginTop: '8px' } },
+        el('button', { class: 'btn pequeno verde', onclick: () => aprovarEncaixe(p) }, icone('check'), 'Aprovar'),
+        el('button', { class: 'btn pequeno', onclick: (e) => recusarEncaixe(e.currentTarget, p) }, icone('x'), 'Recusar')))));
+
+    // Saíram da fila (cancelamentos e faltas)
+    const novasSaidas = saidasVistas ? d.saidas.filter((a) => !saidasVistas.has(a.id)) : [];
+    for (const a of novasSaidas) {
+      toast(a.status === 'faltou' ? `⏱️ ${a.cliente_nome} não chegou: horário das ${hhmm(a.inicio_min)} cancelado e vaga liberada.`
+        : `❌ ${a.cliente_nome} cancelou${/WhatsApp/i.test(a.motivo_cancelamento ?? '') ? ' pelo WhatsApp' : ''}: vaga das ${hhmm(a.inicio_min)} liberada.`);
+    }
+    const destacarSaidas = new Set(novasSaidas.map((a) => a.id));
+    saidasVistas = new Set(d.saidas.map((a) => a.id));
+    secSaidas.hidden = !d.saidas.length;
+    limpar(colSaidas, d.saidas.slice(0, 4).map((a) => el('div', { class: `saida-item ${a.status}${destacarSaidas.has(a.id) ? ' novo' : ''}`, onclick: () => recarregarApos(abrirAgendamento(a.id)) },
+      el('div', { class: 'h num' }, hhmm(a.inicio_min)),
+      el('div', { class: 'espaco', style: { minWidth: 0 } },
+        el('div', { class: 'linha', style: { gap: '6px', flexWrap: 'nowrap' } }, el('b', { class: 'corta' }, a.cliente_nome), etiqueta(a.status)),
+        el('div', { class: 'mudo pequeno corta' }, `${a.servicos ?? ''} · ${a.motivo_cancelamento ?? (a.status === 'faltou' ? 'Não compareceu' : 'Cancelado')}`)))));
 
     // Recentes
     const novosWpp = vistos ? d.recentes.filter((a) => !vistos.has(a.id) && a.origem === 'whatsapp') : [];
@@ -160,6 +237,6 @@ export async function render(raiz) {
     desenhar();
   }
   await carregar();
-  const parar = repetir(async () => { if (!document.querySelector('.modal-fundo')) await carregar(); }, 15_000);
+  const parar = repetir(async () => { if (!document.querySelector('.modal-fundo')) await carregar(); }, 5_000);
   return () => { parar(); clearInterval(relogioTimer); };
 }

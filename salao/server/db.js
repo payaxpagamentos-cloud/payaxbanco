@@ -302,6 +302,23 @@ CREATE TABLE IF NOT EXISTS assinatura_usos (
 );
 CREATE INDEX IF NOT EXISTS ix_usos_assinatura ON assinatura_usos(assinatura_id, competencia);
 
+-- Pedido de encaixe feito pelo cliente no WhatsApp (a recepção aprova ou recusa).
+CREATE TABLE IF NOT EXISTS pedidos_encaixe (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  telefone TEXT NOT NULL,
+  cliente_id INTEGER REFERENCES clientes(id),
+  nome TEXT,
+  servico_id INTEGER NOT NULL REFERENCES servicos(id),
+  profissional_id INTEGER REFERENCES profissionais(id),
+  data TEXT NOT NULL,
+  inicio_min INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente','aprovado','recusado')),
+  agendamento_id INTEGER REFERENCES agendamentos(id),
+  criado_em TEXT NOT NULL,
+  respondido_em TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_encaixe_status ON pedidos_encaixe(status, data);
+
 CREATE TABLE IF NOT EXISTS auditoria (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   usuario_id INTEGER REFERENCES usuarios(id),
@@ -332,6 +349,11 @@ const PADROES = {
   lembrete_ativo: '1',
   lembrete_horas: '24',
   pos_atendimento_ativo: '0',
+  // Encaixe pedido pelo cliente no WhatsApp, aprovado pela recepção.
+  encaixe_whatsapp: '1',
+  // Falta automática: passou a tolerância sem o cliente chegar, o horário é cancelado e fica registrado como falta.
+  falta_automatica: '1',
+  falta_tolerancia_min: '10',
   // Módulos opcionais.
   modulo_fidelidade: '0',
   fidelidade_pontos_por_real: '1',
@@ -344,6 +366,10 @@ const PADROES = {
   msg_lembrete: 'Oi, {cliente}! Lembrete do seu horário no *{salao}*:\n\n*{servico}* com {profissional}\n📅 {data} às {hora}\n\nResponda *1* para confirmar ou *2* para cancelar.',
   msg_cancelamento: 'Seu agendamento de *{servico}* em {data} às {hora} foi cancelado. Quando quiser remarcar, mande *menu*. 💜',
   msg_pontos: '⭐ Você ganhou *{pontos} pontos* no {salao}! Seu saldo agora é de *{saldo} pontos*. Mande *menu* e escolha *Meus pontos* para ver as recompensas.',
+  msg_encaixe_pedido: '🙋 Pedido de encaixe enviado!\n\n*{servico}*\n📅 {data}, por volta das *{hora}*\n\nA recepção vai verificar a agenda e te responde aqui em instantes.',
+  msg_encaixe_aprovado: '✅ *Encaixe confirmado!*\n\n*{servico}* com {profissional}\n📅 {data} às {hora}\n📍 {salao} {endereco}\n\nTe esperamos! 💜',
+  msg_encaixe_recusado: 'Oi, {cliente}! Infelizmente não conseguimos encaixar *{servico}* em {data} por volta das {hora}. 😕 Mande *menu* e escolha *Agendar* para ver os horários livres.',
+  msg_falta: 'Oi, {cliente}. Seu horário de *{servico}* hoje às {hora} foi cancelado, porque passou a tolerância de {tolerancia} minutos. Quando quiser remarcar, é só mandar *menu*. 💜',
   msg_pos_atendimento: 'Obrigado pela visita, {cliente}! Esperamos você de volta no *{salao}*. ✨',
 };
 
@@ -388,8 +414,12 @@ function migrar(db) {
 }
 
 /** Transação simples: confirma se fn termina, desfaz se lançar erro. */
+const emTransacao = new WeakSet();
+/** Executa fn numa transação. Chamadas aninhadas fazem parte da transação de fora. */
 function transacao(db, fn) {
+  if (emTransacao.has(db)) return fn();
   db.exec('BEGIN IMMEDIATE');
+  emTransacao.add(db);
   try {
     const r = fn();
     db.exec('COMMIT');
@@ -397,6 +427,8 @@ function transacao(db, fn) {
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;
+  } finally {
+    emTransacao.delete(db);
   }
 }
 

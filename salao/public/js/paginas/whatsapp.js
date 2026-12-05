@@ -234,7 +234,7 @@ async function robo(corpo, admin) {
     e.preventDefault();
     acao(ok, async () => {
       const dados = Object.fromEntries(new FormData(form));
-      for (const k of ['robo_ativo', 'confirmar_automatico', 'avisar_agendamento', 'lembrete_ativo', 'pos_atendimento_ativo']) dados[k] = form.elements[k].checked;
+      for (const k of ['robo_ativo', 'confirmar_automatico', 'avisar_agendamento', 'lembrete_ativo', 'pos_atendimento_ativo', 'encaixe_whatsapp', 'falta_automatica']) dados[k] = form.elements[k].checked;
       await api.put('/configuracoes', dados);
       toast('Configurações do robô salvas.');
     });
@@ -247,6 +247,9 @@ async function robo(corpo, admin) {
     chk('lembrete_ativo', 'Enviar lembrete antes do horário', 'O cliente responde 1 para confirmar ou 2 para cancelar.'),
     campo('Lembrete com quantas horas de antecedência', el('input', { name: 'lembrete_horas', type: 'number', min: 1, max: 72, value: c.lembrete_horas, disabled: !admin })),
     chk('pos_atendimento_ativo', 'Agradecer após a baixa do atendimento'),
+    chk('encaixe_whatsapp', 'Cliente pode pedir encaixe pelo WhatsApp', 'O pedido aparece na tela de Atendimento para a recepção aprovar ou recusar.'),
+    chk('falta_automatica', 'Cancelar sozinho quando o cliente não chega', 'Passou a tolerância: o horário é liberado, fica registrado como falta e o cliente é avisado.'),
+    campo('Tolerância de atraso (minutos)', el('input', { name: 'falta_tolerancia_min', type: 'number', min: 5, max: 120, value: c.falta_tolerancia_min, disabled: !admin })),
     admin ? el('div', { class: 'linha' }, ok, el('button', { type: 'button', class: 'btn', onclick: (e) => acao(e.currentTarget, async () => {
       const r = await api.post('/whatsapp/lembretes'); toast(`${r.enviados} lembrete(s) enviado(s).`);
     }) }, icone('enviar'), 'Enviar lembretes agora')) : null),
@@ -255,7 +258,9 @@ async function robo(corpo, admin) {
     el('div', { class: 'aviso-caixa info' }, icone('brilho'), el('span', {}, 'Use ', el('code', {}, '{cliente}'), ' ', el('code', {}, '{servico}'), ' ', el('code', {}, '{profissional}'), ' ',
       el('code', {}, '{data}'), ' ', el('code', {}, '{hora}'), ' ', el('code', {}, '{salao}'), ' ', el('code', {}, '{endereco}'), '. *negrito* e _itálico_ como no WhatsApp.')),
     modelo('msg_boas_vindas', 'Boas-vindas'), modelo('msg_confirmacao', 'Confirmação do agendamento'), modelo('msg_lembrete', 'Lembrete'),
-    modelo('msg_cancelamento', 'Cancelamento'), modelo('msg_pos_atendimento', 'Pós-atendimento')));
+    modelo('msg_cancelamento', 'Cancelamento'), modelo('msg_pos_atendimento', 'Pós-atendimento'),
+    modelo('msg_encaixe_pedido', 'Encaixe: pedido recebido'), modelo('msg_encaixe_aprovado', 'Encaixe aprovado'), modelo('msg_encaixe_recusado', 'Encaixe recusado'),
+    modelo('msg_falta', 'Cancelado por falta (use {tolerancia})')));
   limpar(corpo, form);
 }
 

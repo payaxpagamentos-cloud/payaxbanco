@@ -5,6 +5,8 @@ const { permitir } = require('../auth');
 const { auditar } = require('../db');
 const agenda = require('../lib/agenda');
 const whatsapp = require('../lib/whatsapp');
+const encaixes = require('../lib/encaixes');
+const { lerConfig } = require('../db');
 const { ErroNegocio, naoEncontrado } = require('../lib/erros');
 const v = require('../lib/validacao');
 const { local, hoje, somarDias, diaSemana } = require('../lib/datas');
@@ -95,8 +97,14 @@ module.exports = (db) => {
     const recentes = db.prepare(`${agenda.SQL_DETALHE.replace('FROM agendamentos a', ', u.nome AS criado_por_nome FROM agendamentos a')}
       LEFT JOIN usuarios u ON u.id = a.criado_por WHERE a.criado_em >= ? ORDER BY a.criado_em DESC, a.id DESC LIMIT 15`)
       .all(new Date(Date.now() - 7 * 86_400_000).toISOString());
+    const cfg = lerConfig(db);
+    // Saíram da fila hoje: cancelados (pelo cliente ou pela recepção) e faltas, os mais recentes primeiro.
+    const saidas = db.prepare(`${agenda.SQL_DETALHE} WHERE a.data = ? AND a.status IN ('cancelado','faltou') ORDER BY a.cancelado_em DESC LIMIT 8`).all(hoje);
     res.json({
       agora,
+      encaixes: cfg.encaixe_whatsapp === '1' ? encaixes.listar(db, { agora }) : [],
+      saidas,
+      tolerancia_falta: cfg.falta_automatica === '1' ? Number(cfg.falta_tolerancia_min) || 10 : null,
       resumo: {
         agendamentos: ativos.length,
         em_atendimento: emAtendimento.length,
@@ -110,6 +118,26 @@ module.exports = (db) => {
       profissionais, fila, em_atendimento: emAtendimento, recentes,
     });
   });
+
+  /** Pedidos de encaixe feitos pelo WhatsApp. */
+  r.get('/encaixes', equipe, (_req, res) => res.json(encaixes.listar(db)));
+  r.post('/encaixes/:id/aprovar', equipe, (req, res) => {
+    const b = req.body ?? {};
+    const ag = encaixes.aprovar(db, Number(req.params.id), {
+      profissionalId: v.inteiro(b.profissional_id, 'o profissional', { min: 1 }),
+      inicio: b.inicio_min !== undefined || b.hora ? v.horario(b.inicio_min ?? b.hora) : undefined,
+      usuarioId: req.usuario.id,
+    });
+    auditar(db, req.usuario.id, 'encaixe.aprovar', { pedido: Number(req.params.id), agendamento: ag.id });
+    res.json(ag);
+  });
+  r.post('/encaixes/:id/recusar', equipe, (req, res) => {
+    const p = encaixes.recusar(db, Number(req.params.id));
+    auditar(db, req.usuario.id, 'encaixe.recusar', { pedido: p.id });
+    res.json(p);
+  });
+  /** Confere agora as faltas (o sistema também confere sozinho a cada minuto). */
+  r.post('/faltas/verificar', equipe, (_req, res) => res.json({ marcados: encaixes.marcarFaltas(db) }));
 
   /** Agenda de um profissional na semana (7 dias a partir de `inicio`). */
   r.get('/agenda/profissional/:id', (req, res) => {
