@@ -381,3 +381,7 @@ input[type=file] { padding: 8px; border: 1px dashed var(--border); border-radius
 }
 .detalhes-pedido { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; background: var(--surface-2); border-radius: var(--radius-sm); }
 .detalhes-pedido p { margin: 0; font-size: .9rem; overflow-wrap: anywhere; }
+.arquivo-escolha { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px; border: 1px dashed var(--border); border-radius: var(--radius-sm); background: var(--surface-2); cursor: pointer; }
+.arquivo-oculto { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.arquivo-escolha:focus-within { outline: 2px solid var(--amarelo); outline-offset: 2px; }
+.arquivo-lista { font-size: .82rem; color: var(--text-2); overflow-wrap: anywhere; min-width: 0; flex: 1; }

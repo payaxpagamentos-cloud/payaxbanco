@@ -85,7 +85,14 @@ export function formulario(campos, enviar, { botao = 'Salvar', cancelar } = {}) 
     } else if (c.tipo === 'textarea') {
       campo = h('textarea', { id, name: c.nome, rows: c.linhas ?? 4, placeholder: c.placeholder }, c.valor ?? '');
     } else if (c.tipo === 'arquivo') {
-      campo = h('input', { id, name: c.nome, type: 'file', multiple: true, accept: c.aceitar, 'data-arquivo': '1' });
+      // Botão próprio (o do navegador vem em inglês em alguns aparelhos) + a lista do que foi escolhido.
+      const entrada = h('input', { id, name: c.nome, type: 'file', multiple: true, accept: c.aceitar, 'data-arquivo': '1', class: 'arquivo-oculto' });
+      const lista = h('span', { class: 'arquivo-lista' }, 'Nenhum arquivo escolhido');
+      entrada.addEventListener('change', () => {
+        const nomes = [...entrada.files].map((f) => `${f.name} (${f.size >= 1048576 ? `${(f.size / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(f.size / 1024))} KB`})`);
+        lista.textContent = nomes.length ? nomes.join(' · ') : 'Nenhum arquivo escolhido';
+      });
+      campo = h('span', { class: 'arquivo-escolha' }, entrada, h('span', { class: 'btn btn-pequeno', 'aria-hidden': 'true' }, '📎 Escolher arquivos'), lista);
     } else {
       campo = h('input', { id, name: c.nome, type: c.tipo ?? 'text', value: c.valor ?? '', placeholder: c.placeholder, inputmode: c.inputmode, autocomplete: c.autocomplete ?? 'off', required: c.obrigatorio, step: c.step, min: c.min });
     }
