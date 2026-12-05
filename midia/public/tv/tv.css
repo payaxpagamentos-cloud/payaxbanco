@@ -1,0 +1,296 @@
+/*
+ * Player da TV: tela cheia e nada que distraia. Pensado para TV box, Fire Stick, mini PC e smart TV.
+ *
+ * Segue o mesmo padrão do site: a tinta #18232A nas superfícies da marca, o verde-lima como destaque
+ * e a Open Sans do site. Atrás do anúncio o fundo continua preto de verdade — é o que some na moldura
+ * da TV e não disputa com a peça do cliente.
+ */
+@font-face { font-family: "OpenSans"; src: url("../fonts/opensans-600.woff2") format("woff2"); font-weight: 500 600; font-display: swap; }
+@font-face { font-family: "OpenSans"; src: url("../fonts/opensans-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "OpenSans"; src: url("../fonts/opensans-800.woff2") format("woff2"); font-weight: 800 900; font-display: swap; }
+
+:root{
+  --faixa-altura: 7.4vh;
+  /* Cores do site */
+  --preto: #18232A;
+  --lime: #C8FF31;
+  --claro: #F5F7FA;
+}
+*{ box-sizing: border-box; }
+/* O atributo hidden tem de vencer o display das classes abaixo (senão a tela de espera fica por cima do anúncio). */
+[hidden]{ display: none !important; }
+html, body{ margin: 0; height: 100%; overflow: hidden; background: #000; }
+body{ color: #fff; font-family: "OpenSans", system-ui, sans-serif; cursor: none; user-select: none; -webkit-user-select: none; }
+
+.palco{ position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: #000; display: grid; }
+.zona-anuncio{ position: relative; overflow: hidden; background: #000; }
+.camada{ position: absolute; top: 0; right: 0; bottom: 0; left: 0; opacity: 0; transition: opacity .45s ease; display: grid; place-items: center; }
+.camada.no-ar{ opacity: 1; }
+/* A peça fica presa ao quadro (acima do rodapé) e se ajusta por dentro: sem cortar e sem passar do rodapé. */
+.camada img, .camada video{ position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+/* Imagem: o fundo é a própria arte desfocada (ver .fundo), então ela mesma não leva fundo preto. */
+.camada img:not(.fundo){ background: transparent; }
+
+/* Com a faixa ligada, o conteúdo sobe para não ficar coberto. */
+body.com-faixa .palco{ bottom: var(--faixa-altura); }
+
+/*
+  Na tela dividida o anúncio quase nunca tem a proporção exata da zona. Em vez de barras pretas, o fundo
+  recebe a própria peça desfocada — nada é cortado e a tela não fica com buracos pretos no hall.
+*/
+body.dividida .zona-anuncio{ background: var(--preto); }
+.camada .fundo{ position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(34px) brightness(.45) saturate(1.1);
+  transform: scale(1.12); z-index: 0; }
+.camada img:not(.fundo), .camada video{ z-index: 1; }
+
+/* Tela dividida: comunicado de um lado, publicidade do outro. Em pé, um em cima do outro. */
+/* Meio a meio: cada um com o seu espaço, simétrico. E em cada metade a imagem cobre o espaço inteiro. */
+body.dividida .palco{ grid-template-columns: 1fr 1fr; grid-template-rows: 100%; }
+@media (max-aspect-ratio: 1/1){ body.dividida .palco{ grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
+body.dividida .zona-anuncio .camada img:not(.fundo), body.dividida .zona-anuncio .camada video{ object-fit: cover; }
+.zona-comunicado{ position: relative; overflow: hidden; background: var(--preto); border-right: 2px solid var(--lime); }
+@media (max-aspect-ratio: 1/1){ .zona-comunicado{ border-right: 0; border-bottom: 2px solid var(--lime); } }
+/* Na zona, o texto começa no alto (centralizar cortaria as pontas quando o recado é longo). */
+.zona-comunicado .comunicado{ padding: 5vh 4vw; gap: 2vh; justify-content: flex-start; }
+.zona-comunicado .comunicado h1{ font-size: 5.6vh; }
+.zona-comunicado .comunicado p{ font-size: 3vh; }
+/* Tela em pé: a zona é mais baixa, então tudo encolhe para caber sem cortar a assinatura. */
+@media (max-aspect-ratio: 1/1){
+  .zona-comunicado .comunicado{ padding: 3.4vh 6vw; gap: 1.2vh; }
+  .zona-comunicado .comunicado .marca-adm{ margin-bottom: 0; }
+  .zona-comunicado .comunicado .marca-adm img{ max-height: 4.4vh; }
+  .zona-comunicado .comunicado .marca-adm span{ font-size: 1.9vh; }
+  .zona-comunicado .comunicado .selo-tipo{ font-size: 1.9vh; padding: .7vh 1.6vh; }
+  .zona-comunicado .comunicado .onde{ font-size: 1.9vh; }
+  .zona-comunicado .comunicado h1{ font-size: 4.2vh; }
+  .zona-comunicado .comunicado p{ font-size: 2.4vh; }
+  .zona-comunicado .comunicado .quando{ font-size: 1.9vh; }
+  .zona-comunicado .comunicado .assinatura{ font-size: 1.8vh; padding-top: 1.1vh; }
+}
+
+.faixa{ position: fixed; left: 0; right: 0; bottom: 0; height: var(--faixa-altura); background: var(--preto);
+  display: flex; align-items: center; gap: 2.5vw; padding: 0 2.5vw; border-top: 2px solid var(--lime); }
+/* O logo colorido fica no centro do rodapé; o recado à esquerda e o horário à direita não chegam nele. */
+.faixa .marca-faixa{ display: flex; align-items: center; gap: 1.2vh; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  /* Pílula de vidro: o logo ganha um fundo translúcido com brilho, e o rodapé continua como é. */
+  height: 5.4vh; padding: 0 2.6vh 0 2.2vh; border-radius: 999px; overflow: hidden;
+  background: linear-gradient(180deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,.07) 48%, rgba(255,255,255,.03) 52%, rgba(255,255,255,.12) 100%);
+  border: 1px solid rgba(255,255,255,.34);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.55), inset 0 -1px 0 rgba(255,255,255,.08), 0 0 2.4vh rgba(200,255,49,.28), 0 .4vh 1.4vh rgba(0,0,0,.35); }
+/* O reflexo que atravessa o vidro de tempos em tempos. */
+.faixa .marca-faixa::after{ content: ""; position: absolute; top: 0; bottom: 0; left: -60%; width: 45%;
+  background: linear-gradient(100deg, transparent, rgba(255,255,255,.55), transparent); transform: skewX(-18deg); animation: reflexo 7s ease-in-out infinite; }
+@keyframes reflexo{ 0%, 72%{ left: -60%; } 100%{ left: 130%; } }
+.faixa .marca-faixa svg{ height: 3.2vh; width: auto; color: var(--lime); filter: drop-shadow(0 0 .9vh rgba(200,255,49,.75)); }
+.faixa .marca-faixa span{ font-size: 2.6vh; font-weight: 800; letter-spacing: -.05em; text-transform: uppercase; color: #fff; text-shadow: 0 0 1.2vh rgba(255,255,255,.45); }
+.faixa .texto{ font-size: 3vh; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; max-width: 36vw; min-width: 0; color: #D7DBE0; }
+.faixa .clima{ font-size: 2.8vh; font-weight: 700; flex: none; color: #D7DBE0; margin-left: auto; white-space: nowrap; }
+/* Letreiro dos avisos: a fila entra pela direita da área do recado e sai pela esquerda, sem parar. */
+.faixa .texto .fila{ display: inline-block; white-space: nowrap; }
+.faixa .texto .fila i{ font-style: normal; color: var(--lime); margin: 0 1.6vh; }
+.faixa .texto.trem{ text-overflow: clip; -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+.faixa .texto.trem .fila{ animation: trem 20s linear infinite; will-change: transform; }
+@keyframes trem{ from{ transform: translateX(var(--entrada, 36vw)); } to{ transform: translateX(-100%); } }
+/* Com o clima na tela, o relógio fica colado nele; sem o clima, o relógio vai sozinho para o canto direito. */
+.faixa .clima:not([hidden]) + .relogio{ margin-left: 2vh; }
+.faixa .relogio{ font-size: 3.4vh; font-weight: 800; font-variant-numeric: tabular-nums; flex: none; color: var(--lime); margin-left: auto; }
+/* Tela estreita (elevador em pé): o logo no centro e o relógio no canto; o recado e o clima não cabem. */
+@media (max-aspect-ratio: 3/4){ .faixa .texto, .faixa .clima{ display: none !important; } }
+
+/* Tela de espera: pareamento, sem programação ou erro. */
+.espera{ position: fixed; top: 0; right: 0; bottom: 0; left: 0; display: grid; place-content: center; justify-items: center; gap: 1.2vh; text-align: center;
+  background: radial-gradient(1100px 620px at 50% 8%, #24351F 0%, #1D2B33 45%, #101920 100%); padding: 6vh min(6vh, 5vw); z-index: 5; }
+.espera > *{ max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
+.espera .slogan{ font-size: 2.6vh; color: var(--lime); font-weight: 600; margin: -.6vh 0 2.4vh; }
+.espera h1{ font-size: min(5vh, 8vw); font-weight: 800; margin: 0; letter-spacing: -.045em; }
+.espera .mudo{ color: #A8AFB9; font-size: min(2.6vh, 4.4vw); margin: 0; max-width: 60ch; }
+.espera .ajuda{ color: #868D98; font-size: min(2.1vh, 3.8vw); margin-top: 1vh; }
+.espera .ajuda strong{ color: var(--lime); }
+.marca-tv{ display: flex; align-items: center; gap: 1.6vh; font-size: 4vh; font-weight: 800; letter-spacing: -.05em; text-transform: uppercase; color: #fff; }
+.marca-tv .simbolo{ height: 5.2vh; width: auto; color: var(--lime); }
+.codigo{ font-family: ui-monospace, Menlo, Consolas, monospace; font-size: min(13vh, 11vw); font-weight: 800; letter-spacing: min(1.2vh, 1vw); line-height: 1.1; color: var(--lime);
+  background: rgba(200,255,49,.08); border: 2px solid rgba(200,255,49,.45); border-radius: 2.4vh; padding: 2vh min(4vh, 4vw) 2vh min(5.2vh, 5vw); margin: 2vh 0; white-space: nowrap; }
+
+.aviso-conexao{ position: fixed; top: 2.4vh; left: 2.4vh; z-index: 6; background: rgba(180, 83, 9, .92); color: #fff; font-size: 2vh; font-weight: 700;
+  padding: .9vh 1.8vh; border-radius: 999px; }
+
+/* Botão "Clique aqui para maximizar": grande no alto da tela (sem cobrir o código de pareamento); depois de um tempo vai para o canto, menor. */
+.botao-tela-cheia{ position: fixed; left: 50%; top: 6vh; transform: translateX(-50%); z-index: 9; display: flex; align-items: center; gap: 1.6vh;
+  background: #C8FF31; color: #18232A; border: 0; border-radius: 999px; padding: 2.4vh min(4.4vh, 5vw); font: inherit; font-size: min(3.6vh, 4.2vw); font-weight: 800; max-width: 94vw; white-space: nowrap;
+  cursor: pointer; box-shadow: 0 1vh 5vh rgba(0,0,0,.5); }
+.botao-tela-cheia svg{ width: 4.4vh; height: 4.4vh; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.botao-tela-cheia:focus{ outline: .6vh solid #fff; outline-offset: .6vh; }
+.botao-tela-cheia.canto{ left: auto; top: auto; right: 2.4vh; bottom: 10vh; transform: none; font-size: 2vh; padding: 1.2vh 2.2vh; opacity: .85; }
+.botao-tela-cheia.canto svg{ width: 2.6vh; height: 2.6vh; }
+.botao-tela-cheia.aviso{ white-space: normal; background: rgba(24, 35, 42, .96); color: #fff; max-width: 86vw; font-size: 2.4vh; text-align: left; border-radius: 2vh; }
+
+.info{ position: fixed; top: 2.4vh; right: 2.4vh; z-index: 7; background: rgba(24, 35, 42, .88); border: 1px solid rgba(255,255,255,.16); border-radius: 1.4vh;
+  padding: 2vh 2.4vh; font-size: 1.9vh; line-height: 1.7; max-width: 46vw; font-variant-numeric: tabular-nums; }
+.info b{ color: #C8FF31; font-weight: 700; }
+
+/* Cabeçalho do comunicado: logo da administradora e nome dela, como nas telas de condomínio. */
+.comunicado .marca-adm{ display: flex; align-items: center; gap: 1.6vh; margin-bottom: .6vh; min-width: 0; }
+.comunicado .marca-adm img{ max-height: 6vh; max-width: 40%; object-fit: contain; }
+.comunicado .marca-adm span{ font-size: 2.2vh; font-weight: 700; color: #C9CFD7; letter-spacing: .02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comunicado .assinatura{ font-size: 2.2vh; color: #A8AFB9; border-top: 1px solid rgba(255,255,255,.12); padding-top: 1.6vh; margin-top: auto; }
+/* Sem assinatura, é a data que fica no pé do cartão. */
+.comunicado .quando:last-child{ margin-top: auto; }
+.comunicado .assinatura strong{ display: block; color: #E6E8EC; font-weight: 700; }
+
+/* Comunicado do ponto (recado do condomínio ou da loja), desenhado pela própria TV. */
+.comunicado{ position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; justify-content: center; gap: 3vh; padding: 8vh 9vw;
+  background: linear-gradient(135deg, #22323B 0%, #141E24 100%); color: #fff; text-align: left; }
+.comunicado .cabeca{ display: flex; align-items: center; gap: 2vh; min-width: 0; }
+.comunicado .selo-tipo{ flex: none; }
+.comunicado .selo-tipo{ font-size: 2.4vh; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; padding: .9vh 2.2vh; border-radius: 999px;
+  background: var(--lime); color: var(--preto); }
+.comunicado .onde{ font-size: 2.4vh; font-weight: 600; color: #A8AFB9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 auto; }
+.comunicado h1{ font-size: 8.5vh; font-weight: 800; line-height: 1.05; letter-spacing: -.045em; margin: 0; }
+.comunicado p{ font-size: 4.4vh; line-height: 1.35; margin: 0; color: #E6E8EC; }
+.comunicado .quando{ font-size: 2.4vh; color: #868D98; }
+/* Agenda do prédio e clima do dia: o conteúdo que o morador procura por vontade própria. */
+.comunicado.quadro-agenda{ background: linear-gradient(135deg, #14303F 0%, #0B141A 100%); }
+.comunicado.quadro-agenda .selo-tipo{ background: #38BDF8; color: var(--preto); }
+.comunicado .agenda{ list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1.6vh; }
+.comunicado .agenda li{ display: flex; flex-direction: column; gap: .3vh; border-left: .5vh solid var(--lime); padding-left: 2vh; }
+.comunicado .agenda .quando{ font-size: 2.6vh; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--lime); }
+.comunicado .agenda li > span + span{ font-size: 4vh; font-weight: 600; line-height: 1.15; color: #E6E8EC; }
+.comunicado.quadro-clima{ background: linear-gradient(135deg, #102B3F 0%, #09131A 100%); }
+.comunicado.quadro-clima .selo-tipo{ background: #FACC15; color: var(--preto); }
+.comunicado .grau{ font-size: 16vh; font-weight: 800; line-height: .95; letter-spacing: -.055em; color: var(--lime); }
+.comunicado.quadro-clima h1{ font-size: 5.6vh; }
+/* Zona em pé (elevador): a zona tem menos altura, então o número e o texto encolhem. */
+@media (max-aspect-ratio: 3/4){
+  .comunicado .grau{ font-size: 11vh; }
+  .comunicado.quadro-clima h1{ font-size: 4.4vh; }
+  .comunicado .agenda li > span + span{ font-size: 3.4vh; }
+}
+
+/* Uma faixa de cor por tipo de recado. */
+.comunicado.urgente{ background: linear-gradient(135deg, #43120F 0%, #1C0908 100%); }
+.comunicado.urgente .selo-tipo{ background: #DC2626; }
+.comunicado.manutencao{ background: linear-gradient(135deg, #412B0B 0%, #191104 100%); }
+.comunicado.manutencao .selo-tipo{ background: #D97706; }
+.comunicado.assembleia .selo-tipo{ background: #E6EAF0; color: var(--preto); }
+.comunicado.entrega{ background: linear-gradient(135deg, #0E3022 0%, #06160E 100%); }
+.comunicado.entrega .selo-tipo{ background: #15803D; }
+
+/*
+  Tela da própria rede: logotipo, frase e o símbolo grande sangrando no canto — a peça que aparece
+  numa tela recém-instalada e que completa o loop quando sobra espaço.
+*/
+.cartao-marca{ position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; background: var(--preto); color: #fff;
+  display: flex; flex-direction: column; justify-content: flex-start; gap: 2.4vh; padding: 9vh 7vw; }
+.cartao-marca .lockup{ display: flex; align-items: center; gap: 2.4vh; z-index: 1; }
+.cartao-marca .lockup .v{ height: 11vh; width: auto; color: var(--lime); flex: none; }
+.cartao-marca .nome{ display: flex; flex-direction: column; line-height: .94; }
+.cartao-marca .nome em{ font-style: normal; font-weight: 800; font-size: 8.4vh; letter-spacing: -.055em; }
+.cartao-marca .frase{ margin: 0; font-size: 4.4vh; font-weight: 600; color: #EDEFF2; max-width: 60%; z-index: 1; }
+/* O símbolo gigante sai pela borda, como nas peças da marca. */
+.cartao-marca .v-gigante{ position: absolute; color: var(--lime); z-index: 0;
+  width: 62%; height: auto; right: -6%; bottom: -12%; }
+@media (max-aspect-ratio: 1/1){
+  .cartao-marca{ padding: 7vh 8vw; gap: 1.8vh; }
+  .cartao-marca .lockup .v{ height: 7.4vh; }
+  .cartao-marca .nome em{ font-size: 5.6vh; }
+  .cartao-marca .frase{ font-size: 3.4vh; max-width: 100%; }
+  .cartao-marca .v-gigante{ width: 92%; right: -10%; bottom: -6%; }
+}
+/* Na zona de anúncio da tela dividida, a peça é menor: encolhe junto. */
+.zona-anuncio .cartao-marca{ padding: 6vh 6%; gap: 1.4vh; }
+.zona-anuncio .cartao-marca .lockup .v{ height: 6vh; }
+.zona-anuncio .cartao-marca .nome em{ font-size: 4.6vh; }
+.zona-anuncio .cartao-marca .frase{ font-size: 2.8vh; max-width: 100%; }
+
+/*
+  Comunicado com imagem: a foto do ponto (ou a ilustração do tipo de recado) cobre o espaço inteiro,
+  e o texto fica embaixo, sobre um véu escuro que garante a leitura. O logo da administradora fica no alto.
+*/
+.comunicado.com-visual{ justify-content: flex-end; background: #141E24; overflow: hidden; }
+.comunicado.com-visual > *:not(.visual){ position: relative; z-index: 2; }
+.comunicado.com-visual .visual{ position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 0; }
+.comunicado.com-visual::after{ content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 1;
+  background: linear-gradient(180deg, rgba(10,16,20,.55) 0%, rgba(10,16,20,0) 22%, rgba(10,16,20,.15) 40%, rgba(10,16,20,.88) 68%, rgba(10,16,20,.96) 100%); }
+.comunicado.com-visual .marca-adm{ margin-bottom: auto; }
+.comunicado.com-visual .assinatura{ margin-top: 0; }
+.comunicado.com-visual .quando:last-child{ margin-top: 0; }
+.comunicado .visual.foto img{ width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Ilustração: o símbolo do tipo, grande, sobre a cor do tipo. */
+.comunicado .visual.ilustracao{ display: grid; place-items: center; padding-bottom: 30%; }
+.comunicado .visual.ilustracao svg{ width: 42%; max-width: 46vh; height: auto; fill: none; stroke: currentColor; stroke-width: 1.4;
+  stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+.comunicado .visual.ilustracao.aviso{ background: radial-gradient(circle at 70% 25%, #3E5A12 0%, #1C2A10 45%, #11180B 100%); color: #C8FF31; }
+.comunicado .visual.ilustracao.manutencao{ background: radial-gradient(circle at 70% 25%, #6B4A12 0%, #33230A 45%, #1A1206 100%); color: #FBBF24; }
+.comunicado .visual.ilustracao.assembleia{ background: radial-gradient(circle at 70% 25%, #1B4D73 0%, #0F2A40 45%, #0A1622 100%); color: #7DD3FC; }
+.comunicado .visual.ilustracao.entrega{ background: radial-gradient(circle at 70% 25%, #14574F 0%, #0B312C 45%, #071A18 100%); color: #5EEAD4; }
+.comunicado .visual.ilustracao.urgente{ background: radial-gradient(circle at 70% 25%, #7A1D1D 0%, #3F0F0F 45%, #1F0707 100%); color: #FCA5A5; }
+/* Na TV em pé a metade do recado é baixa: a ilustração vai para o canto, menor, como marca d'água. */
+@media (max-aspect-ratio: 1/1){
+  .zona-comunicado .visual.ilustracao{ place-items: start end; padding: 3vh 5vw 0 0; }
+  .zona-comunicado .visual.ilustracao svg{ width: 30%; opacity: .35; }
+  /* O texto ocupa quase a metade toda: o véu escurece mais cedo para a foto não brigar com a leitura. */
+  .zona-comunicado .comunicado.com-visual::after{ background: linear-gradient(180deg, rgba(10,16,20,.6) 0%, rgba(10,16,20,.72) 35%, rgba(10,16,20,.93) 70%, rgba(10,16,20,.97) 100%); }
+}
+
+/*
+ * TV em pé: nada da arte é cortado. Arte no formato da tela (vertical) é esticada só o pouquinho que
+ * falta para encher o espaço acima do rodapé — a diferença é de poucos por cento e não se nota.
+ * Arte de outro formato (deitada numa TV em pé) aparece inteira, com a sobra preenchida pela própria
+ * arte desfocada. Quem decide é o player, olhando o tamanho de cada arte (ver ajustarEncaixe).
+ */
+.camada img.esticar, .camada video.esticar{ object-fit: fill; }
+
+/*
+ * Chamada de senha. Fica no pedaço do ponto (à esquerda na TV deitada, em cima na TV em pé) e o anúncio
+ * no resto, inteiro — a senha precisa de pouco espaço, então o anúncio fica com a maior parte da tela.
+ */
+body.dividida.com-senha .palco{ grid-template-columns: 34% 66%; grid-template-rows: 100%; }
+body.dividida.com-senha .zona-anuncio .camada img:not(.fundo), body.dividida.com-senha .zona-anuncio .camada video{ object-fit: contain; }
+body.dividida.com-senha .zona-anuncio .camada img.esticar:not(.fundo), body.dividida.com-senha .zona-anuncio .camada video.esticar{ object-fit: fill; }
+.painel-senha{ position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; padding: 3vh 2vw; background: radial-gradient(circle at 50% 30%, #24351F 0%, #1D2B33 55%, #101920 100%); color: #fff; }
+.painel-senha .rotulo{ font-size: 3.4vh; font-weight: 700; letter-spacing: .32em; text-transform: uppercase; color: #C9CFD7; }
+.painel-senha .codigo-senha{ font-size: 15vh; font-weight: 800; line-height: 1; letter-spacing: -.03em; color: var(--lime); margin: 1.5vh 0 1vh;
+  font-variant-numeric: tabular-nums; text-shadow: 0 0 4vh rgba(200,255,49,.35); }
+.painel-senha .codigo-senha.vazio{ color: #5C6770; text-shadow: none; }
+.painel-senha .guiche{ font-size: 5.4vh; font-weight: 800; letter-spacing: -.02em; }
+.painel-senha .ultimas{ margin-top: 5vh; padding-top: 3vh; border-top: 1px solid rgba(255,255,255,.16); display: flex; flex-direction: column; gap: 1.2vh; width: 80%; }
+.painel-senha .ultimas .titulo{ font-size: 2.2vh; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: #8C96A0; }
+.painel-senha .ultimas .item{ font-size: 3.2vh; color: #C9CFD7; }
+.painel-senha .ultimas .item b{ color: #fff; font-weight: 800; margin-right: 1vh; }
+.painel-senha.chamando .codigo-senha, .painel-senha.chamando .guiche{ animation: chamando .7s ease-in-out 5; }
+@keyframes chamando{ 0%, 100%{ opacity: 1; transform: scale(1); } 50%{ opacity: .25; transform: scale(1.06); } }
+@media (max-aspect-ratio: 1/1){
+body.dividida.com-senha .palco{ grid-template-columns: 1fr; grid-template-rows: 27% 73%; }
+.painel-senha{ padding: 1.2vh 4vw; }
+.painel-senha .rotulo{ font-size: 1.7vh; }
+.painel-senha .codigo-senha{ font-size: 9.6vh; margin: .5vh 0 .4vh; }
+.painel-senha .guiche{ font-size: 3vh; }
+.painel-senha .ultimas{ margin-top: 1.4vh; padding-top: 1.1vh; flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: .6vh 2.6vw; width: 100%; }
+.painel-senha .ultimas .titulo{ font-size: 1.3vh; width: 100%; }
+.painel-senha .ultimas .item{ font-size: 1.9vh; }
+}
+
+/*
+ * Notícia. As medidas usam --n (1% do lado menor do espaço, calculado pelo player), então o mesmo
+ * desenho serve deitado, em pé, girado e na tela dividida. Deitada: a foto cobre tudo e o texto vai por
+ * cima. Em pé: foto na metade de cima, texto embaixo. A fonte fica sempre à vista.
+ */
+.comunicado.com-visual.noticia{ padding: calc(var(--n) * 6) calc(var(--n) * 7); gap: calc(var(--n) * 2.2); justify-content: flex-end; }
+.comunicado.com-visual.noticia .selo-tipo{ background: var(--lime); color: var(--preto); font-size: calc(var(--n) * 2.3); padding: calc(var(--n) * .8) calc(var(--n) * 2.2); }
+.comunicado.com-visual.noticia .cabeca{ gap: calc(var(--n) * 2); }
+.comunicado.com-visual.noticia .onde{ font-size: calc(var(--n) * 2.3); letter-spacing: .14em; text-transform: uppercase; font-weight: 700; color: #C9CFD7; }
+.comunicado.com-visual.noticia h1{ font-size: calc(var(--n) * 7.2); line-height: 1.08; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.comunicado.com-visual.noticia p{ font-size: calc(var(--n) * 3.5); line-height: 1.35; color: #D5DAE0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.comunicado.com-visual.noticia .quando{ font-size: calc(var(--n) * 2.4); color: #C9CFD7; font-weight: 600; margin-top: 0; }
+.comunicado.com-visual.noticia::after{ background: linear-gradient(180deg, rgba(10,16,20,.12) 0%, rgba(10,16,20,.5) 38%, rgba(10,16,20,.94) 78%, rgba(10,16,20,.98) 100%); }
+.comunicado.com-visual.noticia.em-pe .visual{ bottom: auto; height: 52%; }
+.comunicado.com-visual.noticia.em-pe::after{ background: linear-gradient(180deg, rgba(20,30,36,0) 0%, rgba(20,30,36,0) 30%, #141E24 51%, #141E24 100%); }
+.comunicado.com-visual.noticia.em-pe{ padding: calc(var(--n) * 7) calc(var(--n) * 8); gap: calc(var(--n) * 2.8); }
+.comunicado.com-visual.noticia.em-pe h1{ font-size: calc(var(--n) * 7.6); -webkit-line-clamp: 5; }
+.comunicado.com-visual.noticia.em-pe p{ font-size: calc(var(--n) * 4); -webkit-line-clamp: 6; }
+.comunicado.com-visual.noticia.em-pe .selo-tipo, .comunicado.com-visual.noticia.em-pe .onde{ font-size: calc(var(--n) * 2.8); }
+.comunicado.com-visual.noticia.em-pe .quando{ font-size: calc(var(--n) * 3); }
+/* Espaço em pé mas baixo (anúncio embaixo da senha): fica a manchete; o resumo sai. */
+.comunicado.com-visual.noticia.curta p{ display: none; }
+.comunicado.com-visual.noticia.curta h1{ -webkit-line-clamp: 4; }
