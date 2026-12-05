@@ -56,7 +56,8 @@ export function modal(titulo, conteudo, { largura = 520, classe = '' } = {}) {
   const anterior = document.activeElement;
   const fundo = h('div', { class: 'modal-fundo' });
   const fechar = () => { fundo.remove(); document.removeEventListener('keydown', esc); anterior?.focus?.(); };
-  const esc = (e) => { if (e.key === 'Escape') fechar(); };
+  // Esc fecha só a janela de cima (ex.: o vídeo aberto por cima da entrega).
+  const esc = (e) => { if (e.key === 'Escape' && [...document.querySelectorAll('.modal-fundo')].pop() === fundo) fechar(); };
   const caixa = h('div', { class: `modal ${classe}`.trim(), role: 'dialog', 'aria-modal': 'true', 'aria-label': titulo, style: `max-width:${largura}px` },
     h('div', { class: 'modal-topo' }, h('h2', {}, titulo), h('button', { class: 'btn-icone', 'aria-label': 'Fechar', onclick: fechar }, '✕')),
     h('div', { class: 'modal-corpo' }, typeof conteudo === 'function' ? conteudo(fechar) : conteudo));
@@ -83,6 +84,8 @@ export function formulario(campos, enviar, { botao = 'Salvar', cancelar } = {}) 
       campo = h('select', { id, name: c.nome }, Object.entries(c.opcoes).map(([v, t]) => h('option', { value: v, selected: String(c.valor ?? '') === v }, t)));
     } else if (c.tipo === 'textarea') {
       campo = h('textarea', { id, name: c.nome, rows: c.linhas ?? 4, placeholder: c.placeholder }, c.valor ?? '');
+    } else if (c.tipo === 'arquivo') {
+      campo = h('input', { id, name: c.nome, type: 'file', multiple: true, accept: c.aceitar, 'data-arquivo': '1' });
     } else {
       campo = h('input', { id, name: c.nome, type: c.tipo ?? 'text', value: c.valor ?? '', placeholder: c.placeholder, inputmode: c.inputmode, autocomplete: c.autocomplete ?? 'off', required: c.obrigatorio, step: c.step, min: c.min });
     }
@@ -93,7 +96,8 @@ export function formulario(campos, enviar, { botao = 'Salvar', cancelar } = {}) 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     erro.textContent = '';
-    const dados = Object.fromEntries(new FormData(form));
+    const dados = Object.fromEntries([...new FormData(form)].filter(([, v]) => typeof v === 'string'));
+    for (const inp of form.querySelectorAll('input[data-arquivo]')) dados[inp.name] = [...inp.files];
     btn.disabled = true;
     try {
       await enviar(dados);

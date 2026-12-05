@@ -97,6 +97,10 @@ A sala mostra quem está trabalhando, a fila, o que espera aprovação, o quadro
   cliente responde sem login; as respostas voltam como **ajustes** ("Respostas do cliente: ...") para o mesmo robô continuar.
 - **Continuação de outro setor:** quando a descrição do pedido trouxer "Entrega anterior: entregas/...", leia esse arquivo
   (e as respostas do cliente que vierem junto) antes de começar, e continue a partir dele em vez de refazer.
+- **Pedidos dos menus Criação e Campanhas** chegam com a primeira linha `Serviço: <nome>` e as respostas do formulário
+  (formato, medida, verba, região...). Use o **mesmo título do pedido** no `titulo:` da entrega (ex.: `Flyer — Promoção de Natal`):
+  assim a entrega aparece no menu certo. Linhas `Anexo: entregas/...` são arquivos que a dona enviou (fotos, logo, vídeo):
+  abra e use; produto e logo do cliente são sempre os arquivos enviados, nunca desenhados de novo.
 - Pedidos com cliente **Interno** são trabalho da própria agência: usar `clientes/interno/base-da-marca.md` e salvar em `entregas/interno/`.
 
 ## Comandos

@@ -24,6 +24,8 @@
       "Bash(grep:*)",
       "Bash(python3:*)",
       "Bash(node:*)",
+      "Bash(ffmpeg:*)",
+      "Bash(ffprobe:*)",
       "Bash(~/.venv-agencia/bin/python:*)",
       "mcp__adwhispr__get_my_brand",
       "mcp__adwhispr__find_competitors",

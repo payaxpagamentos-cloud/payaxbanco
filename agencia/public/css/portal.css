@@ -354,3 +354,30 @@ details summary { cursor: pointer; font-weight: 700; color: var(--text-2); }
   .texto-entrega .tabela td[data-rotulo=""], .texto-entrega .tabela td[data-rotulo="#"] { display: none; }
   .texto-entrega .tabela thead { display: none; }
 }
+
+/* Criação e Campanhas: catálogo de serviços */
+.grade-servicos { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.servico { background: var(--surface); border: 1px solid var(--border); border-top: 4px solid var(--cor); border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; box-shadow: var(--shadow); min-width: 0; }
+.servico p { margin: 0; font-size: .9rem; }
+.servico small { font-size: .78rem; }
+.servico-topo { display: flex; align-items: center; gap: 8px; }
+.servico-topo strong { font-size: 1rem; }
+.servico-icone { font-size: 1.4rem; line-height: 1; }
+.servico-rodape { margin-top: auto; padding-top: 6px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.servico-quem { font-size: .78rem; font-weight: 600; color: var(--cor); }
+.lista-pedidos { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; }
+.lista-pedidos li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.lista-pedidos li .link-botao { text-align: left; }
+.lista-pedidos li small { grid-column: 1; }
+.lista-pedidos li .selo { grid-row: 1 / span 2; grid-column: 2; }
+.anexos-pedido { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px dashed var(--border); border-radius: var(--radius-sm); }
+.galeria-video { cursor: pointer; background: #141414; color: #fff; }
+.galeria-video b { font-size: 1.3rem; }
+.galeria-video span { font-size: .7rem; color: #ddd; text-transform: capitalize; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.imagem-grande video { max-width: 100%; max-height: 70vh; border-radius: 8px; background: #000; }
+input[type=file] { padding: 8px; border: 1px dashed var(--border); border-radius: var(--radius-sm); background: var(--surface-2, transparent); font-size: .85rem; max-width: 100%; }
+@media (max-width: 640px) {
+  .grade-servicos { grid-template-columns: 1fr; }
+}
+.detalhes-pedido { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; background: var(--surface-2); border-radius: var(--radius-sm); }
+.detalhes-pedido p { margin: 0; font-size: .9rem; overflow-wrap: anywhere; }

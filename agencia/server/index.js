@@ -9,7 +9,9 @@ const { abrir } = require('./db');
 const { criarApp } = require('./app');
 
 const db = abrir();
-criarApp(db).listen(config.port, () => {
+const servidor = criarApp(db).listen(config.port, () => {
   console.log(`[Agência] Portal: http://localhost:${config.port}${config.basePath}/`);
   guarda.aoAtender();
 });
+// Anexos grandes (vídeo pelo celular) podem levar mais que os 5 minutos padrão para subir.
+servidor.requestTimeout = 30 * 60 * 1000;

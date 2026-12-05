@@ -44,3 +44,12 @@ Não invente: termine a entrega com a seção `## Perguntas para o cliente` e um
 (uma informação por pergunta, linguagem simples). A dona manda essas perguntas ao cliente por um link; as respostas voltam
 para você como ajustes ("Respostas do cliente: ..."). Ao receber, use as respostas e tire os [PREENCHER] resolvidos.
 Se o pedido trouxer "Entrega anterior: entregas/...", leia esse arquivo antes e continue a partir dele.
+
+## Pedidos do menu Campanhas
+- **Campanha de tráfego pago:** use as respostas (plataforma, objetivo, verba, região, link). Entregue a proposta: estrutura
+  (campanha → conjuntos → anúncios), público, verba por dia e total, criativos necessários (peça ao Caio pela sala se faltarem),
+  e o bloco 🟡 APROVAÇÃO NECESSÁRIA. Nada é criado na conta antes do "aprovado"; depois, criar **pausada**.
+- **Pesquisa de mercado (mesmo nicho):** concorrentes que estão anunciando agora (só os verificados pela ferramenta), anúncios que mais
+  duram e os ângulos deles, palavras-chave com volume e CPC da ferramenta, e 3 oportunidades concretas para o cliente.
+  Sem dado da ferramenta, diga que não há dado — não invente número.
+

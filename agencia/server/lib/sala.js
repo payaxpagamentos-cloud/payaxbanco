@@ -164,6 +164,9 @@ function sincronizar(db, { forcar = false } = {}) {
 }
 
 const IMAGENS = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml' };
+const VIDEOS = { '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm' };
+/** O que pode chegar como anexo de pedido (foto, logo, vídeo, áudio, PDF). */
+const ANEXOS = { ...IMAGENS, ...VIDEOS, '.pdf': 'application/pdf', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.ogg': 'audio/ogg' };
 
 /** Imagens da entrega: na pasta do arquivo e nas subpastas (até 2 níveis), no máximo 40. Caminhos relativos à pasta de entregas. */
 function imagensDaEntrega(tarefa) {
@@ -179,7 +182,7 @@ function imagensDaEntrega(tarefa) {
       if (out.length >= 40) return;
       const abs = path.join(dir, i.name);
       if (i.isDirectory() && nivel < 2 && !i.name.startsWith('.')) varrer(abs, nivel + 1);
-      else if (i.isFile() && IMAGENS[path.extname(i.name).toLowerCase()]) out.push(path.relative(raiz, abs).split(path.sep).join('/'));
+      else if (i.isFile() && (IMAGENS[path.extname(i.name).toLowerCase()] || VIDEOS[path.extname(i.name).toLowerCase()])) out.push(path.relative(raiz, abs).split(path.sep).join('/'));
     }
   };
   varrer(pasta, 0);
@@ -190,10 +193,37 @@ function imagensDaEntrega(tarefa) {
 function imagemSegura(relativo) {
   const raiz = path.resolve(config.entregasDir || '');
   const abs = path.resolve(raiz, String(relativo ?? ''));
-  const tipo = IMAGENS[path.extname(abs).toLowerCase()];
+  const tipo = ANEXOS[path.extname(abs).toLowerCase()];
   if (!config.entregasDir || !abs.startsWith(raiz + path.sep) || !tipo) throw new ErroNegocio('Imagem fora da pasta de entregas.', 400);
   if (!fs.existsSync(abs)) throw new ErroNegocio('Imagem não encontrada.', 404);
   return { abs, tipo };
+}
+
+/** Pasta dos anexos de um pedido: entregas/<cliente>/anexos/pedido-<id> (cliente "interno" quando não tem). */
+function pastaAnexos(tarefa) {
+  if (!config.entregasDir) throw new ErroNegocio('Anexos precisam da pasta de entregas neste servidor (AGENCIA_ENTREGAS_DIR).', 422);
+  const raiz = path.resolve(config.entregasDir);
+  const dir = path.join(raiz, tarefa.cliente_slug || 'interno', 'anexos', `pedido-${tarefa.id}`);
+  if (!dir.startsWith(raiz + path.sep)) throw new ErroNegocio('Cliente inválido.', 400);
+  return { raiz, dir };
+}
+
+/** Anexos enviados com o pedido (caminhos relativos à pasta de entregas). */
+function anexosDoPedido(tarefa) {
+  if (!config.entregasDir) return [];
+  try {
+    const { raiz, dir } = pastaAnexos(tarefa);
+    return fs.readdirSync(dir, { withFileTypes: true }).filter((i) => i.isFile() && ANEXOS[path.extname(i.name).toLowerCase()])
+      .map((i) => path.relative(raiz, path.join(dir, i.name)).split(path.sep).join('/')).sort();
+  } catch { return []; }
+}
+
+/** Nome de arquivo seguro: sem pastas, sem acentos estranhos, com extensão permitida. */
+function nomeAnexo(nome) {
+  const base = path.basename(String(nome ?? '')).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '-').replace(/^[-.]+/, '').slice(-80);
+  const ext = path.extname(base).toLowerCase();
+  if (!base || !ANEXOS[ext]) throw new ErroNegocio('Tipo de arquivo não aceito. Envie foto (JPG, PNG, WEBP, SVG), vídeo (MP4, MOV), áudio ou PDF.', 415);
+  return base;
 }
 
 function conteudo(tarefa) {
@@ -280,4 +310,4 @@ function situacao(db) {
   };
 }
 
-module.exports = { chamarRobos, imagensDaEntrega, imagemSegura, caminhoSeguro, FUNCIONARIOS, STATUS, NOME_STATUS, criarFuncionarios, registrarAtividade, sincronizar, situacao, decidir, conteudo, lerCabecalho, gravarCabecalho, nomeDe };
+module.exports = { chamarRobos, imagensDaEntrega, anexosDoPedido, pastaAnexos, nomeAnexo, VIDEOS, imagemSegura, caminhoSeguro, FUNCIONARIOS, STATUS, NOME_STATUS, criarFuncionarios, registrarAtividade, sincronizar, situacao, decidir, conteudo, lerCabecalho, gravarCabecalho, nomeDe };

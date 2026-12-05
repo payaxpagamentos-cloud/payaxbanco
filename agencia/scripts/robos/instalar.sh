@@ -34,6 +34,12 @@ if ! command -v claude >/dev/null && [ ! -x "$HOME/.local/bin/claude" ]; then
   curl -fsSL https://claude.ai/install.sh | bash
 fi
 
+# Editor de vídeo (cortes, formato e legenda dos vídeos do menu Criação).
+if ! command -v ffmpeg >/dev/null && command -v apt-get >/dev/null; then
+  echo "Instalando o editor de vídeo (ffmpeg)..."
+  (apt-get update -qq && apt-get install -y -qq ffmpeg) >/dev/null 2>&1 || echo "Aviso: não consegui instalar o ffmpeg (a edição de vídeo vira só plano de edição)."
+fi
+
 chmod +x "$DIR/expediente.sh" "$DIR/sala.sh"
 
 # 4. O portal chama os robôs assim que chega um pedido (sem esperar o automático).

@@ -222,3 +222,34 @@ test('perguntas ao cliente: sugere, gera link, cliente responde sem login e a en
   await new Promise((ok) => setTimeout(ok, 300));
   assert.match(fs.readFileSync(process.env.AGENCIA_ROBOS_CHAMADOS, 'utf8'), /respostas/);
 });
+
+test('anexos do pedido (menus Criação e Campanhas): sobem para a pasta do pedido e o caminho vai para os detalhes', async () => {
+  const p = (await t.post('/agencia/sala/tarefas', { funcionario: 'criativos', cliente_slug: 'casaorganizacaolazer', titulo: 'Flyer — Promoção de Natal', descricao: 'Serviço: Flyer\nFormato: A5' }, equipe)).dados.tarefa;
+  const enviar = (nome, corpo, tk = equipe) => fetch(`${t.base}/agencia/sala/tarefas/${p.id}/anexos`, {
+    method: 'POST', headers: { Authorization: `Bearer ${tk}`, 'Content-Type': 'application/octet-stream', 'X-Nome-Arquivo': encodeURIComponent(nome) }, body: corpo,
+  }).then(async (r) => ({ status: r.status, dados: await r.json() }));
+
+  const ok = await enviar('Foto do Produto ção.JPG', Buffer.from('imagem-falsa'));
+  assert.equal(ok.status, 201);
+  assert.equal(ok.dados.anexo, `casaorganizacaolazer/anexos/pedido-${p.id}/Foto-do-Produto-cao.JPG`);
+  assert.equal(fs.readFileSync(path.join(DIR, ok.dados.anexo), 'utf8'), 'imagem-falsa');
+  const repetido = await enviar('Foto do Produto ção.JPG', Buffer.from('outra'));
+  assert.match(repetido.dados.anexo, /Foto-do-Produto-cao-2\.JPG$/, 'não sobrescreve um anexo com o mesmo nome');
+
+  assert.equal((await enviar('../../../etc/passwd.png', Buffer.from('x'))).dados.anexo, `casaorganizacaolazer/anexos/pedido-${p.id}/passwd.png`, 'nome sem pastas');
+  assert.equal((await enviar('script.sh', Buffer.from('x'))).status, 415);
+  assert.equal((await enviar('vazio.png', Buffer.alloc(0))).status, 422);
+  assert.equal((await enviar('x.png', Buffer.from('x'), cliente)).status, 403, 'cliente não anexa na sala');
+
+  const d = (await t.get(`/agencia/sala/tarefas/${p.id}`, admin)).dados;
+  assert.match(d.tarefa.descricao, /^Serviço: Flyer\nFormato: A5\nAnexo: entregas\/casaorganizacaolazer\/anexos\/pedido-\d+\/Foto-do-Produto-cao\.JPG/);
+  assert.equal(d.anexos.length, 3);
+  const img = await fetch(`${t.base}/agencia/sala/imagem?caminho=${encodeURIComponent(ok.dados.anexo)}`, { headers: { Authorization: `Bearer ${admin}` } });
+  assert.equal(img.status, 200);
+  assert.equal(img.headers.get('content-type'), 'image/jpeg');
+  // A pasta de anexos não vira "entrega" na sala.
+  await esperar();
+  assert.ok(!(await sala()).tarefas.some((x) => x.arquivo?.includes('/anexos/')));
+  await t.post(`/agencia/sala/tarefas/${p.id}/cancelar`, {}, admin);
+  assert.equal((await enviar('depois.png', Buffer.from('x'))).status, 409, 'pedido cancelado não recebe anexo');
+});

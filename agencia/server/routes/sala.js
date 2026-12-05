@@ -31,6 +31,7 @@ module.exports = (db) => {
       tarefa: t,
       conteudo: sala.conteudo(t),
       imagens: sala.imagensDaEntrega(t),
+      anexos: sala.anexosDoPedido(t),
       questionario: questionarios.doTarefa(db, t.id),
       funcionario_nome: sala.nomeDe(db, t.funcionario),
       atividades: db.prepare('SELECT a.*, f.nome AS funcionario_nome FROM atividades a LEFT JOIN funcionarios f ON f.chave = a.funcionario WHERE a.tarefa_id = ? ORDER BY a.id DESC').all(t.id),
@@ -61,6 +62,46 @@ module.exports = (db) => {
     sala.registrarAtividade(db, { funcionario, tarefa_id: id, cliente_slug: cliente, tipo: 'pedido', usuario_id: req.usuario.id,
       mensagem: `${req.usuario.nome} pediu a ${sala.nomeDe(db, funcionario)}: "${novo.titulo}"` });
     res.status(201).json({ tarefa: novo, robos_chamados: sala.chamarRobos('pedido') });
+  });
+
+  /**
+   * Anexo do pedido (foto, logo, vídeo, áudio, PDF): o corpo é o próprio arquivo e o nome vai em X-Nome-Arquivo.
+   * Grava direto no disco (sem guardar na memória), até 500 MB, em entregas/<cliente>/anexos/pedido-<id>/,
+   * e acrescenta o caminho nos detalhes do pedido para a equipe achar o arquivo.
+   */
+  r.post('/tarefas/:id/anexos', (req, res, next) => {
+    const t = tarefa(req.params.id);
+    if (['concluida', 'cancelada'].includes(t.status)) throw new ErroNegocio(`Este pedido está ${sala.NOME_STATUS[t.status]}.`, 409);
+    let nome;
+    try { nome = sala.nomeAnexo(decodeURIComponent(req.get('X-Nome-Arquivo') ?? '')); } catch (e) { if (e instanceof URIError) throw new ErroNegocio('Nome de arquivo inválido.', 400); throw e; }
+    const { dir } = sala.pastaAnexos(t);
+    fs.mkdirSync(dir, { recursive: true });
+    let destino = path.join(dir, nome);
+    for (let n = 2; fs.existsSync(destino); n++) destino = path.join(dir, nome.replace(/(\.[^.]+)$/, `-${n}$1`));
+    const temp = `${destino}.parcial`;
+    const LIMITE = 500 * 1024 * 1024;
+    let tamanho = 0;
+    let falhou = false;
+    const saida = fs.createWriteStream(temp);
+    const desistir = (err) => {
+      if (falhou) return;
+      falhou = true;
+      req.unpipe(saida); saida.destroy(); fs.rm(temp, { force: true }, () => {});
+      next(err);
+    };
+    req.on('data', (parte) => { tamanho += parte.length; if (tamanho > LIMITE) { desistir(new ErroNegocio('Arquivo maior que 500 MB.', 413)); req.resume(); } });
+    req.on('aborted', () => desistir(new ErroNegocio('Envio interrompido.', 400)));
+    saida.on('error', desistir);
+    saida.on('finish', () => {
+      if (falhou) return;
+      if (!tamanho) { fs.rm(temp, { force: true }, () => {}); return next(new ErroNegocio('Arquivo vazio.', 422)); }
+      fs.renameSync(temp, destino);
+      const rel = path.relative(path.resolve(config.entregasDir), destino).split(path.sep).join('/');
+      const atual = db.prepare('SELECT descricao FROM tarefas WHERE id = ?').get(t.id).descricao ?? '';
+      db.prepare('UPDATE tarefas SET descricao = ?, atualizado_em = ? WHERE id = ?').run(`${atual}${atual ? '\n' : ''}Anexo: entregas/${rel}`, agora(), t.id);
+      res.status(201).json({ anexo: rel, tamanho });
+    });
+    req.pipe(saida);
   });
 
   /** Perguntas para o cliente responder por um link (sem login). GET sugere as perguntas a partir da entrega. */

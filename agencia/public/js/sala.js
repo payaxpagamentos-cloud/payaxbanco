@@ -310,6 +310,8 @@ const urlImagem = (c) => {
 };
 const nomeImagem = (c) => c.split('/').pop().replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ');
 const fundoEscuro = (c) => /escur|dark|negativ/i.test(c);
+const ehVideo = (c) => /\.(mp4|m4v|mov|webm)$/i.test(c);
+const ehImagem = (c) => /\.(png|jpe?g|webp|gif|svg)$/i.test(c);
 
 /** Abre as imagens em tamanho grande, com setas para passar. */
 function verImagens(caminhos, inicio = 0) {
@@ -317,15 +319,25 @@ function verImagens(caminhos, inicio = 0) {
   const img = h('img', { alt: '' });
   const legenda = h('span', { class: 'sub' });
   const quadro = h('div', { class: 'imagem-grande' });
+  const video = h('video', { controls: true, playsinline: true, preload: 'metadata' });
   const mostrar = async () => {
     const c = caminhos[i];
     quadro.classList.toggle('escuro', fundoEscuro(c));
     legenda.textContent = `${nomeImagem(c)} · ${i + 1} de ${caminhos.length}`;
-    img.src = (await urlImagem(c)) || '';
+    video.pause();
+    if (ehVideo(c)) {
+      legenda.textContent += ' · carregando o vídeo…';
+      quadro.replaceChildren(video);
+      video.src = (await urlImagem(c)) || '';
+      legenda.textContent = `${nomeImagem(c)} · ${i + 1} de ${caminhos.length}`;
+    } else {
+      quadro.replaceChildren(img);
+      img.src = (await urlImagem(c)) || '';
+    }
   };
   const passar = (d) => { i = (i + d + caminhos.length) % caminhos.length; mostrar(); };
   quadro.append(img);
-  modal('Imagens da entrega', h('div', { class: 'pilha centro' }, quadro,
+  modal(caminhos.some(ehVideo) ? 'Imagens e vídeos' : 'Imagens da entrega', h('div', { class: 'pilha centro' }, quadro,
     h('div', { class: 'linha-botoes' },
       caminhos.length > 1 ? h('button', { class: 'btn btn-pequeno', onclick: () => passar(-1) }, '← Anterior') : null,
       legenda,
@@ -337,6 +349,11 @@ function verImagens(caminhos, inicio = 0) {
 function miniaturas(caminhos, { grande = false } = {}) {
   const grade = h('div', { class: grande ? 'galeria grande' : 'galeria' });
   caminhos.forEach((c, n) => {
+    if (ehVideo(c)) {
+      grade.append(h('button', { class: 'galeria-item galeria-video', type: 'button', title: `Ver o vídeo ${nomeImagem(c)}`, onclick: () => verImagens(caminhos, n) },
+        h('b', { 'aria-hidden': 'true' }, '▶'), h('span', {}, nomeImagem(c))));
+      return;
+    }
     const img = h('img', { alt: nomeImagem(c), loading: 'lazy' });
     const item = h('button', { class: `galeria-item${fundoEscuro(c) ? ' escuro' : ''}`, type: 'button', title: `Ver ${nomeImagem(c)}`, onclick: () => verImagens(caminhos, n) },
       img, grande ? h('span', {}, nomeImagem(c)) : null);
@@ -400,7 +417,51 @@ function textoFormatado(md) {
   return caixa;
 }
 
-async function verTarefa(ctx, id, atualizar) {
+/** Detalhes do pedido, um por linha ("Formato: A5" com o rótulo em negrito). Os anexos aparecem à parte, com miniatura. */
+function detalhesPedido(texto) {
+  const linhas = String(texto).split('\n').map((l) => l.trim()).filter((l) => l && !/^Anexo: entregas\//.test(l));
+  if (!linhas.length) return null;
+  return h('div', { class: 'detalhes-pedido' }, linhas.map((l) => {
+    const m = l.match(/^([^:]{2,40}):\s+(.+)$/);
+    return h('p', {}, m ? [h('b', {}, `${m[1]}: `), m[2]] : l);
+  }));
+}
+
+/** Botão "Anexar arquivo" de um pedido que ainda não foi entregue (foto, logo, vídeo, PDF). */
+function anexar(t, depois) {
+  const entrada = h('input', { type: 'file', multiple: true, accept: 'image/*,video/*,application/pdf,audio/*', hidden: true });
+  entrada.addEventListener('change', async () => {
+    const arquivos = [...entrada.files];
+    let ok = 0;
+    for (const [n, arq] of arquivos.entries()) {
+      if (arq.size > 500 * 1024 * 1024) { toast(`${arq.name}: maior que 500 MB.`, 'erro'); continue; }
+      toast(`Enviando ${n + 1} de ${arquivos.length}: ${arq.name}…`);
+      try {
+        await api.enviarArquivo(`/agencia/sala/tarefas/${t.id}/anexos`, arq, { 'Content-Type': 'application/octet-stream', 'X-Nome-Arquivo': encodeURIComponent(arq.name) });
+        ok++;
+      } catch (e) { toast(`${arq.name}: ${e.message}`, 'erro'); }
+    }
+    if (ok) { toast(`${ok} arquivo(s) anexado(s) ao pedido.`); await depois(); }
+  });
+  return h('label', { class: 'btn btn-pequeno' }, '📎 Anexar arquivo', entrada);
+}
+
+/** Arquivos que vieram com o pedido: fotos e vídeos com miniatura; PDF e áudio para baixar. */
+function anexosDoPedido(caminhos) {
+  const midias = caminhos.filter((c) => ehImagem(c) || ehVideo(c));
+  const outros = caminhos.filter((c) => !midias.includes(c));
+  const baixar = async (c) => {
+    const url = await urlImagem(c);
+    if (!url) return toast('Não foi possível abrir o arquivo.', 'erro');
+    const a = h('a', { href: url, download: c.split('/').pop() });
+    document.body.append(a); a.click(); a.remove();
+  };
+  return h('div', { class: 'anexos-pedido' }, h('strong', {}, `📎 Anexos do pedido (${caminhos.length})`),
+    midias.length ? miniaturas(midias) : null,
+    outros.length ? h('div', { class: 'linha-botoes' }, outros.map((c) => h('button', { class: 'btn btn-pequeno', onclick: () => baixar(c) }, `⬇ ${c.split('/').pop()}`))) : null);
+}
+
+export async function verTarefa(ctx, id, atualizar) {
   let d;
   try { d = await api.get(`/agencia/sala/tarefas/${id}`); } catch (e) { return toast(e.message, 'erro'); }
   const t = d.tarefa;
@@ -409,13 +470,15 @@ async function verTarefa(ctx, id, atualizar) {
     h('div', { class: 'linha-botoes' }, selo(NOMES[t.status], { aguardando_aprovacao: 'aviso', aprovada: 'ok', concluida: 'ok', ajustes: 'info', cancelada: 'neutro' }[t.status] ?? 'neutro'),
       t.cliente_slug ? h('span', { class: 'sub' }, nomeCliente(t.cliente_slug)) : null,
       t.funcionario ? h('span', { class: 'sub' }, `· feito por ${d.funcionario_nome ?? ''}`.replace(/ $/, '')) : null),
-    t.descricao ? h('p', {}, t.descricao) : null,
+    t.descricao ? detalhesPedido(t.descricao) : null,
     situacaoPerguntas(d.questionario),
     h('div', { class: 'linha-botoes' },
       h('button', { class: 'btn btn-pequeno btn-primario', onclick: () => preencherPendencias(t, atualizar, fechar) }, '✍️ Preencher pendências'),
       h('button', { class: 'btn btn-pequeno', onclick: () => perguntarCliente(t, atualizar, fechar) }, '❓ Perguntar ao cliente'),
-      h('button', { class: 'btn btn-pequeno', onclick: () => continuarComSetor(ctx, t, atualizar, fechar, d) }, '➜ Continuar com outro setor')),
+      h('button', { class: 'btn btn-pequeno', onclick: () => continuarComSetor(ctx, t, atualizar, fechar, d) }, '➜ Continuar com outro setor'),
+      t.origem !== 'arquivo' && !['concluida', 'cancelada'].includes(t.status) ? anexar(t, async () => { fechar(); await atualizar(); await verTarefa(ctx, t.id, atualizar); }) : null),
     t.comentario ? h('p', { class: 'aviso-faixa' }, `Ajustes pedidos: ${t.comentario}`) : null,
+    d.anexos?.length ? anexosDoPedido(d.anexos) : null,
     d.imagens?.length ? galeria(d.imagens) : null,
     d.conteudo ? textoFormatado(d.conteudo.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\s*/, '')) : null,
     ctx.admin && t.status === 'aguardando_aprovacao' ? h('div', { class: 'form-acoes' },

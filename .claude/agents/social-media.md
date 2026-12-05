@@ -41,3 +41,7 @@ Não invente: termine a entrega com a seção `## Perguntas para o cliente` e um
 (uma informação por pergunta, linguagem simples). A dona manda essas perguntas ao cliente por um link; as respostas voltam
 para você como ajustes ("Respostas do cliente: ..."). Ao receber, use as respostas e tire os [PREENCHER] resolvidos.
 Se o pedido trouxer "Entrega anterior: entregas/...", leia esse arquivo antes e continue a partir dele.
+
+## Pedidos do menu Campanhas (Gestão de redes sociais)
+Use as respostas do pedido (redes, posts por semana, assuntos). Entregue o calendário e os posts da semana prontos para aprovar.
+Quando o pedido pedir relatório, o Rui recebe um pedido próprio ("Relatório das redes — ..."): não precisa fazê-lo.

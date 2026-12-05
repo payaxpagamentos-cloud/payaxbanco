@@ -3,6 +3,7 @@ import { h, modal, formulario, toast, carregando, erroTela } from './ui.js';
 import * as cliente from './cliente.js';
 import * as agencia from './agencia.js';
 import { telaSala } from './sala.js';
+import { telaServicos } from './servicos.js';
 import { telaResponder } from './responder.js';
 
 const app = document.getElementById('app');
@@ -71,7 +72,7 @@ async function desenhar() {
   if (u.perfil === 'cliente') {
     itens = MENU_CLIENTE.map(([k, t]) => [`#/${k}`, t, (r.partes[0] ?? 'painel') === k]);
   } else {
-    itens = [['#/visao', 'Visão geral'], ['#/sala', 'Sala de Operação'], ['#/aprovacoes', 'Aprovações do portal'], ['#/clientes', 'Clientes'], ['#/usuarios', 'Usuários'],
+    itens = [['#/visao', 'Visão geral'], ['#/sala', 'Sala de Operação'], ['#/criacao', 'Criação'], ['#/campanhas', 'Campanhas'], ['#/aprovacoes', 'Aprovações do portal'], ['#/clientes', 'Clientes'], ['#/usuarios', 'Usuários'],
       ...(admin ? [['#/config', 'Configurações'], ['#/auditoria', 'Atividades']] : [])].map(([k, t]) => [k, t, r.tipo === 'agencia' && `#/${r.partes[0] ?? 'visao'}` === k]);
     if (r.tipo === 'cliente') clienteAberto = MENU_CLIENTE.map(([k, t]) => [`${r.rota}${k}`, t, (r.partes[0] ?? 'painel') === k]);
   }
@@ -108,6 +109,7 @@ async function desenhar() {
     } else {
       const t = r.partes[0];
       tela = t === 'sala' ? await telaSala(ctx)
+        : t === 'criacao' || t === 'campanhas' ? await telaServicos(ctx, t)
         : t === 'aprovacoes' ? await agencia.telaAprovacoes(ctx)
         : t === 'clientes' ? await agencia.telaClientes(ctx)
           : t === 'usuarios' ? await agencia.telaUsuarios(ctx)
