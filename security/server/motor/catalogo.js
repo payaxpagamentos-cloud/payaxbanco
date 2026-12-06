@@ -146,6 +146,13 @@ const CATALOGO = {
     risco: 'Se os dados forem de clientes ou internos, qualquer pessoa pode copiá-los.',
     correcao: 'Confirme se a rota deve ser pública. Se não, exija o login no servidor antes de responder:\n\n// Express\napp.get("/api/clientes", exigirLogin, (req, res) => { ... });\n\n// Supabase Edge Function\nconst { data: { user } } = await supabase.auth.getUser(token);\nif (!user) return new Response("Não autorizado", { status: 401 });',
   },
+  dependencia_vulneravel: {
+    titulo: 'Dependência com vulnerabilidade conhecida',
+    severidade: 'alta',
+    explicacao: 'Uma biblioteca usada pelo sistema está numa versão com falha de segurança já catalogada (CVE/GHSA). Sistemas gerados por IA (Claude Code, Lovable, Bolt, Cursor) costumam fixar versões antigas e nunca atualizar.',
+    risco: 'Falhas conhecidas têm exploração pública pronta: um atacante só procura quem ainda roda a versão vulnerável. Vai de XSS e poluição de protótipo a execução de código, dependendo da biblioteca.',
+    correcao: 'Atualize a dependência para a versão corrigida (ou superior) e refaça o deploy. Rode uma verificação de dependências no projeto (npm audit / pip-audit / composer audit) e mantenha o lockfile atualizado.',
+  },
   painel_admin_publico: {
     titulo: 'Painel administrativo aberto na internet',
     severidade: 'media',

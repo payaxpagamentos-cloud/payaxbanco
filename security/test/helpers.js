@@ -21,6 +21,7 @@ async function iniciar() {
     iaCriar: (corpo) => falso.iaFalsa(corpo),
     conectar: async () => false,
     getIp: async () => ({ erro: 'recusado' }),
+    osvConsultar: (pacotes) => falso.osvFalso(pacotes),
     semTls: true,
     aguardarAnalise: true,
     // Relógio controlável: os testes de janela horária fixam global.__AGORA__ (ISO) para "viajar no tempo".

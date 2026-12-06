@@ -27,6 +27,11 @@ Servidor próprio em Node.js, banco SQLite embutido (`node:sqlite`), sem etapa d
    requisições e resposta pesada/sem cache. **Nunca gera carga nem derrota o site** — a ausência de limite é *indício*,
    nunca comprovada (prová-la exigiria sobrecarregar de verdade, o que a ferramenta recusa). A sonda leve que só
    *confirma* a existência de um limite roda apenas no teste **ativo** — logo, dentro da janela autorizada (madrugada).
+8. **Dependências vulneráveis (SCA) — feito para apps gerados por IA.** Sistemas criados com Claude Code, Lovable, Bolt
+   ou Cursor acumulam bibliotecas antigas que ninguém revisou. Sem acesso ao repositório, o scan extrai as versões do
+   que é público — **manifestos expostos** (`package.json`, `package-lock.json`, `composer.lock`, `requirements.txt`),
+   **banners de versão no bundle** e **nomes de arquivo versionados** — e cruza com a base pública **OSV.dev** (CVE/GHSA).
+   Versão exata (lockfile/banner) vira achado **comprovado**; faixa do `package.json`, **indício**.
 
 ---
 

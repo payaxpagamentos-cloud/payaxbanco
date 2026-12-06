@@ -21,7 +21,7 @@ const q = supabase.from('clientes').select('*');
 `;
 
 const HOME = `<!doctype html><html><head><title>Loja Vulnerável</title></head>
-<body><h1>Loja</h1><script src="/assets/app.js"></script></body></html>`;
+<body><h1>Loja</h1><script src="/assets/vendor-lodash-4.17.11.min.js"></script><script src="/assets/app.js"></script></body></html>`;
 
 const CLIENTES = [{ id: 1, nome: 'Fulano', email: 'f@x.com', cpf: '00011122233' }];
 const OPENAPI = { paths: { '/clientes': {}, '/pedidos': {}, '/rpc/f': {} }, definitions: { clientes: { properties: { id: {}, nome: {}, email: {}, cpf: {} } }, pedidos: { properties: { id: {}, valor: {} } } } };
@@ -39,6 +39,7 @@ function fetchFalso(url, opts = {}) {
   if (u.origin === BASE) {
     if (p === '/' || p === '') return Promise.resolve(resp(HOME, { headers: { server: 'nginx/1.18.0', 'set-cookie': 'sessao=abc; Path=/' } }));
     if (p === '/assets/app.js') return Promise.resolve(resp(APP_JS, { headers: { 'content-type': 'application/javascript' } }));
+    if (p === '/assets/vendor-lodash-4.17.11.min.js') return Promise.resolve(resp('/* lodash 4.17.11 */ ;(function(){}())', { headers: { 'content-type': 'application/javascript' } }));
     if (p === '/.env') return Promise.resolve(resp('DATABASE_URL=postgres://u:p@h/db\nSTRIPE_SECRET=sk_live_x\nJWT_SECRET=abc\n', { headers: { 'content-type': 'text/plain' } }));
     if (p === '/.git/HEAD') return Promise.resolve(resp('ref: refs/heads/main\n', { headers: { 'content-type': 'text/plain' } }));
     if (p === '/.git/config') return Promise.resolve(resp('[core]\n[remote "origin"]\n\turl = https://github.com/cliente/loja.git\n', { headers: { 'content-type': 'text/plain' } }));
@@ -98,4 +99,18 @@ const cloudflareFalso = (url, opts = {}) => {
   return Promise.resolve(resp({ success: true, result: {} }));
 };
 
-module.exports = { HOST, BASE, SUPA, ANON, SERVICE, OPENAI, fetchFalso, dnsFalso, iaFalsa, githubFalso, cloudflareFalso };
+// OSV falso: só conhece o lodash 4.17.11 (poluição de protótipo, CVE real) plantado no site falso.
+function osvFalso(pacotes) {
+  const mapa = new Map();
+  for (const p of pacotes) {
+    if (p.nome.toLowerCase() === 'lodash' && p.versao === '4.17.11') {
+      mapa.set(`${p.ecossistema}:${p.nome}@${p.versao}`, {
+        vulns: [{ id: 'CVE-2019-10744', resumo: 'Prototype Pollution em lodash', severidade: 'alta', corrigido: '4.17.12', referencia: 'https://osv.dev/vulnerability/GHSA-jf85-cpcp-j695' }],
+        pior: 'alta', corrigido: '4.17.12',
+      });
+    }
+  }
+  return mapa;
+}
+
+module.exports = { HOST, BASE, SUPA, ANON, SERVICE, OPENAI, fetchFalso, dnsFalso, iaFalsa, githubFalso, cloudflareFalso, osvFalso };

@@ -106,6 +106,15 @@ test('scan completo acha as vulnerabilidades do site falso', async (t) => {
   await t.test('sem escudo detectado', () => {
     assert.ok(porVerif.sem_escudo);
   });
+  await t.test('dependência vulnerável detectada (lodash 4.17.11 via nome de arquivo)', () => {
+    assert.ok(porVerif.dependencia_vulneravel, 'dependencia_vulneravel');
+    const d = porVerif.dependencia_vulneravel;
+    assert.equal(d.comprovado, 1, 'versão exata lida do bundle → comprovado');
+    assert.equal(d.evidencia.pacote, 'lodash');
+    assert.equal(d.evidencia.versao, '4.17.11');
+    assert.equal(d.evidencia.versao_corrigida, '4.17.12');
+    assert.ok(d.evidencia.vulnerabilidades.some((v) => /CVE-2019-10744/.test(v.id)));
+  });
   await t.test('tomada de subdomínio comprovada (CNAME órfão para GitHub Pages)', () => {
     assert.ok(porVerif.subdominio_takeover, 'subdominio_takeover');
     assert.equal(porVerif.subdominio_takeover.comprovado, 1);

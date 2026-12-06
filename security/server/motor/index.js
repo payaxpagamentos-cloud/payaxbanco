@@ -4,10 +4,12 @@ const crypto = require('node:crypto');
 const config = require('../config');
 const { agora, transacao } = require('../db');
 const rede = require('../lib/rede');
+const osv = require('../lib/osv');
 const { CATALOGO, PESO, SEVERIDADES } = require('./catalogo');
 const web = require('./verificacoes/web');
 const codigo = require('./verificacoes/codigo');
 const infra = require('./verificacoes/infra');
+const { dependencias } = require('./verificacoes/dependencias');
 const { resiliencia } = require('./verificacoes/resiliencia');
 const nuclei = require('./nuclei');
 const ia = require('./ia');
@@ -26,6 +28,7 @@ const ETAPAS = [
   { nome: 'Supabase (RLS)', fn: codigo.supabase, produz: ['supabase_rls'] },
   { nome: 'Firebase', fn: codigo.firebase, produz: ['firebase_aberto'] },
   { nome: 'Rotas de API sem login', fn: codigo.apiSemLogin, produz: ['api_sem_login'] },
+  { nome: 'Dependências vulneráveis (SCA)', fn: dependencias, produz: ['dependencia_vulneravel'] },
   { nome: 'CORS', fn: web.cors, produz: ['cors_aberto'] },
   { nome: 'Arquivos expostos', fn: web.arquivos, produz: ['arquivo_exposto', 'git_exposto'] },
   { nome: 'Listagem de pastas', fn: web.listagem, produz: ['listagem_diretorio'] },
@@ -100,6 +103,7 @@ async function executarScan(db, scanId, deps = {}) {
     },
     getIp: deps.getIp ?? rede.requisitarIp,
     conectar: deps.conectar ?? rede.portaAberta,
+    osv: (pacotes) => (deps.osvConsultar ?? osv.consultar)(pacotes, { fetchImpl }),
   };
 
   try {
