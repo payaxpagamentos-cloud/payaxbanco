@@ -694,3 +694,7 @@ details[open] > summary::before { content: "▾ "; }
 .saida-item .h { font-weight: 800; font-size: 14px; text-decoration: line-through; color: var(--sutil); flex: none; }
 .saida-item.cancelado { border-left: 4px solid var(--vermelho); }
 .saida-item.faltou { border-left: 4px solid var(--amarelo); }
+
+/* Cursor de texto só aparece em campos (evita o cursor piscando nos títulos quando a navegação por cursor — F7 — está ligada). */
+body { caret-color: transparent; }
+input, textarea, [contenteditable="true"] { caret-color: auto; }

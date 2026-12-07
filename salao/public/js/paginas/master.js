@@ -20,6 +20,7 @@ export async function render(raiz) {
   const tabela = el('div');
   const buscaInp = el('input', { placeholder: 'Buscar salão, cidade ou responsável…', oninput: (e) => { busca = e.target.value.trim().toLowerCase(); desenharTabela(); } });
   raiz.append(cabecalho('Salões', 'Painel master do Ficou Marcado: clientes da plataforma, uso e suporte.',
+    el('button', { class: 'btn', onclick: (e) => acao(e.currentTarget, async () => { if (await salaoDemo()) carregar(); }) }, icone('balcao'), 'Salão demo'),
     el('button', { class: 'btn primario', onclick: async () => { if (await novoSalao()) carregar(); } }, icone('mais'), 'Novo salão')),
   kpis, el('div', { style: { height: '16px' } }),
   el('div', { class: 'cartao vidro' }, el('div', { class: 'titulo' }, abas, el('div', { class: 'busca', style: { width: 'min(340px, 100%)' } }, icone('busca'), buscaInp)), tabela));
@@ -92,6 +93,20 @@ function camposSalao(s = {}) {
     campo('Observações', el('textarea', { name: 'observacoes', maxlength: 500, style: { minHeight: '60px' } }, s.observacoes ?? '')),
   ];
 }
+/** Cria (ou mostra) o Salão Demo, com equipe, clientes e agenda prontos para apresentar o sistema. */
+async function salaoDemo() {
+  const r = await api.post('/master/saloes/demo', {});
+  await modal(r.ja_existia ? 'O Salão Demo já existe' : 'Salão Demo criado', (fechar) => [
+    el('p', { class: 'mudo' }, 'Dados fictícios (equipe, serviços, clientes e agenda) para demonstrar o sistema. Não gera mensalidade.'),
+    el('p', {}, el('b', {}, 'Administrador: '), el('code', {}, r.email)),
+    el('p', {}, el('b', {}, 'Recepção: '), el('code', {}, 'recepcao.demo@ficoumarcado.com.br')),
+    el('p', {}, el('b', {}, 'Senha de todos: '), el('code', {}, r.senha)),
+    el('p', { class: 'mudo pequeno' }, 'Também dá para entrar direto pelo botão "Acessar" do salão na lista.'),
+    el('div', { class: 'acoes' }, el('button', { class: 'btn primario', onclick: () => fechar() }, 'Entendi')),
+  ]);
+  return !r.ja_existia;
+}
+
 /** Plano + serviços adicionais: a mensalidade é a soma (pode ser ajustada para um valor combinado). */
 function camposPlano(s) {
   const selecionados = new Set(JSON.parse(s.adicionais || '[]'));

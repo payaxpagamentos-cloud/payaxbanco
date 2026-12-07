@@ -57,3 +57,18 @@ test('administrador da plataforma vê tudo menos Configuração', async (t) => {
   assert.equal((await api.post('/master/planos', { nome: 'X', tipo: 'plano', valor_centavos: 1 }, tk)).status, 403);
   assert.equal((await api.post('/master/atualizar', {}, tk)).status, 403);
 });
+
+test('salão demo: criado com dados e logins próprios, sem mensalidade', async (t) => {
+  const api = await iniciar();
+  t.after(api.fechar);
+  const tkM = await api.login(...MASTER);
+  const r = await api.post('/master/saloes/demo', {}, tkM);
+  assert.equal(r.status, 201, JSON.stringify(r.dados));
+  assert.equal((await api.post('/master/saloes/demo', {}, tkM)).dados.ja_existia, true);
+  const tkD = await api.login(r.dados.email, r.dados.senha);
+  assert.ok((await api.get('/profissionais', tkD)).dados.length >= 3);
+  await api.login('recepcao.demo@ficoumarcado.com.br', r.dados.senha);
+  const det = (await api.get(`/master/saloes/${r.dados.id}`, tkM)).dados;
+  assert.equal(det.mensalidade_centavos, 0);
+  assert.equal(det.faturas.length, 0);
+});

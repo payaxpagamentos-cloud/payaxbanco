@@ -12,6 +12,7 @@ const whatsapp = require('../lib/whatsapp');
 const { lerConfigMaster, salvarConfigMaster, auditarMaster } = require('./db');
 const cobranca = require('./cobranca');
 const planos = require('./planos');
+const DEMO_ACESSO = { email: 'demo@ficoumarcado.com.br', senha: 'demo2026fm' };
 
 /**
  * API do multi-clientes. Decide para onde vai cada chamada:
@@ -165,6 +166,26 @@ function criarApiMaster(ger) {
     if (!parcial) Object.assign(d, { admin_nome: b.admin_nome, admin_email: b.admin_email, admin_senha: b.admin_senha });
     return d;
   }
+
+  /** Salão de demonstração com equipe, serviços, clientes e agenda prontos (sem mensalidade). */
+  r.post('/master/saloes/demo', (req, res) => {
+    const existe = master.prepare("SELECT id FROM saloes WHERE slug = 'salao-demo' OR nome = 'Salão Demo'").get();
+    if (existe) return res.json({ id: existe.id, ja_existia: true, ...DEMO_ACESSO });
+    const id = ger.criar({ nome: 'Salão Demo', responsavel: 'Demonstração', cidade: 'São Paulo/SP', plano: 'Demonstração', mensalidade_centavos: 0,
+      observacoes: 'Salão de demonstração: dados fictícios para apresentar o sistema.', admin_nome: 'Administrador Demo', admin_email: DEMO_ACESSO.email, admin_senha: DEMO_ACESSO.senha },
+    { usuarioMaster: req.master.id });
+    const t = ger.obter(id);
+    const contexto = t.db.contexto;
+    t.db.contexto = null; // os e-mails de exemplo do seed são trocados abaixo antes de entrar no índice de login
+    try { require('../seed').semear(t.db); } finally { t.db.contexto = contexto; }
+    // Usuários de exemplo (recepção e profissionais) com e-mails próprios da demonstração.
+    for (const u of t.db.prepare("SELECT id, email FROM usuarios WHERE email LIKE '%@salao.com.br'").all()) {
+      const email = u.email.replace('@salao.com.br', '.demo@ficoumarcado.com.br');
+      t.db.prepare('UPDATE usuarios SET email = ?, senha_hash = ? WHERE id = ?').run(email, hashSenha(DEMO_ACESSO.senha), u.id);
+      t.db.contexto.registrarEmail(email);
+    }
+    res.status(201).json({ id, ja_existia: false, ...DEMO_ACESSO });
+  });
 
   r.post('/master/saloes', (req, res) => {
     const id = ger.criar(dadosSalao(req.body ?? {}), { usuarioMaster: req.master.id });

@@ -78,9 +78,8 @@ export function modal(titulo, conteudo, { largura = '' } = {}) {
   return new Promise((resolve) => {
     const fundo = el('div', { class: 'modal-fundo' });
     const fechar = (v = null) => { fundo.classList.add('saindo'); setTimeout(() => fundo.remove(), 160); document.removeEventListener('keydown', esc); resolve(v); };
-    const esc = (e) => { if (e.key === 'Escape') fechar(); };
-    document.addEventListener('keydown', esc);
-    fundo.addEventListener('mousedown', (e) => { if (e.target === fundo) fechar(); });
+    // Só fecha pelo X ou pelos botões da janela: clique fora ou Esc não apagam o que foi digitado.
+    const esc = () => {};
     const caixa = el('div', { class: `modal vidro ${largura}`, role: 'dialog', 'aria-label': titulo },
       el('div', { class: 'modal-topo' }, el('h2', {}, titulo), el('button', { class: 'btn-icone', 'aria-label': 'Fechar', onclick: () => fechar() }, icone('x'))));
     const corpo = el('div', { class: 'modal-corpo' });
