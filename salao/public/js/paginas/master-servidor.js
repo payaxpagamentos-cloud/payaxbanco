@@ -1,7 +1,7 @@
-/** Servidor (só o master): situação da máquina e dos serviços, segurança, backups e reinício — sem precisar de SSH. */
+/** Segurança (só o master): situação da máquina e dos serviços, segurança, backups e reinício — sem precisar de SSH. */
 import { api } from '../api.js';
 import { cabecalho } from '../app.js';
-import { el, limpar, icone, modal, acao, toast, dataHora, vazio } from '../ui.js';
+import { el, limpar, icone, modal, campo, acao, toast, dataHora, vazio, confirmar } from '../ui.js';
 
 const ESTADO = { ok: ['OK', 'ok'], aviso: ['Atenção', 'aviso'], erro: ['Problema', 'erro'] };
 const gb = (b) => (b == null ? '—' : b >= 1073741824 ? `${(b / 1073741824).toFixed(1).replace('.', ',')} GB` : `${Math.max(0.1, b / 1048576).toFixed(1).replace('.', ',')} MB`);
@@ -22,9 +22,9 @@ export async function render(raiz) {
   let aba = 'situacao';
   const abas = el('div', { class: 'abas' });
   const corpo = el('div');
-  raiz.append(cabecalho('Servidor', 'Situação da máquina, segurança e backups — sem precisar de SSH.',
-    el('button', { class: 'btn', onclick: () => carregar() }, icone('atualizar'), 'Atualizar')), abas, el('div', { style: { height: '14px' } }), corpo);
-  const desenharAbas = () => limpar(abas, [['situacao', 'Situação'], ['seguranca', 'Segurança'], ['backups', 'Backups']].map(([k, t]) =>
+  raiz.append(cabecalho('Segurança', 'Servidor, acessos, backups e atualização do sistema — só o master vê esta área.',
+    el('button', { class: 'btn', onclick: () => carregar() }, icone('atualizar'), 'Recarregar')), abas, el('div', { style: { height: '14px' } }), corpo);
+  const desenharAbas = () => limpar(abas, [['situacao', 'Servidor'], ['seguranca', 'Acessos e bloqueios'], ['backups', 'Backups'], ['atualizar', 'Atualizar o sistema']].map(([k, t]) =>
     el('button', { class: aba === k ? 'ativo' : '', onclick: () => { aba = k; desenharAbas(); carregar(); } }, t)));
   desenharAbas();
 
@@ -32,6 +32,7 @@ export async function render(raiz) {
     limpar(corpo, el('div', { class: 'carregando' }, el('span', { class: 'spinner' }), 'Consultando o servidor…'));
     if (aba === 'seguranca') return seguranca();
     if (aba === 'backups') return backups();
+    if (aba === 'atualizar') return atualizar();
     return situacao();
   }
 
@@ -134,6 +135,33 @@ export async function render(raiz) {
           if (!senha) return;
           try { await api.baixar(`/master/servidor/backups/${b.nome}`, b.nome, { 'x-confirmacao': senha }); } catch (e) { toast(e.message, true); }
         } }, 'Baixar'))))))) : vazio('Nenhum backup ainda. O primeiro automático sai em até 1 hora, ou clique em "Fazer backup agora".', 'lista')));
+  }
+
+  async function atualizar() {
+    const v = await api.get('/master/versao');
+    const arquivo = el('input', { type: 'file', accept: '.zip,application/zip' });
+    const ok = el('button', { class: 'btn primario', onclick: async () => {
+      const f = arquivo.files[0];
+      if (!f) return toast('Escolha o arquivo .zip do instalador.', true);
+      if (!(await confirmar("Atualizar o sistema", `Enviar "${f.name}"? O painel fica fora do ar por alguns segundos.`, "Atualizar"))) return;
+      acao(ok, async () => {
+        const r = await api.enviar('/master/atualizar', f);
+        toast(`Atualizado para a versão ${r.nova ?? 'nova'}. Recarregando…`);
+        setTimeout(() => location.reload(), 6000);
+      });
+    } }, icone('check'), 'Enviar e atualizar');
+    limpar(corpo, el('div', { class: 'grade g2' },
+      el('div', { class: 'cartao vidro form' },
+        el('h3', {}, 'Atualizar o sistema'),
+        el('div', { class: 'mudo pequeno' }, 'Funciona pelo celular: baixe o .zip que recebeu e envie aqui. O sistema guarda as 3 últimas versões para voltar se precisar.'),
+        campo('Arquivo do instalador (.zip)', arquivo),
+        el('div', { class: 'acoes' }, ok)),
+      el('div', { class: 'cartao vidro form' },
+        el('h3', {}, 'Versão instalada'),
+        el('div', { class: 'num', style: { fontSize: '22px', fontWeight: 700 } }, v.versao ?? 'desenvolvimento'),
+        v.gerado_em ? el('div', { class: 'mudo pequeno' }, `Gerada em ${dataHora(v.gerado_em)}`) : null,
+        el('div', { class: 'mudo pequeno' }, v.reinicio_automatico ? 'Reinicia sozinho depois de atualizar.' : 'Atenção: reinicie o serviço depois de atualizar (rodando fora do systemd).'),
+        el('div', { class: 'mudo pequeno' }, v.site ? 'O site também é atualizado.' : 'Só o sistema é atualizado (site não configurado aqui).'))));
   }
 
   await carregar();

@@ -75,7 +75,7 @@ CFG
   NOVO=1
 else
   NOVO=0
-  # Atualização pelo painel (Configuração > Atualizar o sistema) precisa saber onde fica o site.
+  # Atualização pelo painel (Segurança > Atualizar o sistema) precisa saber onde fica o site.
   grep -q '^SALAO_SITE_DIR=' "$ENV" || echo "SALAO_SITE_DIR=$SITE" >> "$ENV"
   grep -q '^SALAO_DOMINIO=' "$ENV" || echo "SALAO_DOMINIO=$DOMINIO" >> "$ENV"
 fi
