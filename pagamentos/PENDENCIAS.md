@@ -43,10 +43,10 @@ Roteiro do teste: `ROTEIRO-TESTE-IXC.md`.
   de 4 meses. Pedido feito em 19/11/2026: Sectigo InstantSSL (OV) para pagamentos.payax.com.br. Em 26/11/2026
   o CSR foi gerado no servidor (a chave fica em /root/ssl-ov) e o registro CNAME de validação do domínio
   foi criado no Registro.br. Em 07/12/2026 a certificadora concluiu a validação da empresa e emitiu o
-  certificado (chegou por e-mail, em .zip). Falta: pôr o .zip em /root/ssl-ov, rodar
-  `implantacao/certificado.sh` (instala, desliga o Let's Encrypt só nesse endereço e confere) e pedir o
-  cadastro do webhook ao banco, com o certificado público, o endereço de notificação e as credenciais de
-  produção. O registro CNAME de validação já pode ser apagado. O certificado não renova sozinho: o
+  certificado (chegou por e-mail, em .zip), e o banco confirmou o recebimento: vai configurar na janela
+  de quarta-feira, 09/12/2026, depois das 20h. Falta, ANTES dessa janela: pôr o .zip em /root/ssl-ov e
+  rodar `implantacao/certificado.sh` (instala, desliga o Let's Encrypt só nesse endereço e confere).
+  O registro CNAME de validação já pode ser apagado. O certificado não renova sozinho: o
   `verificar.sh` avisa 45 dias antes do vencimento (reemitir, instalar de novo e avisar o banco).
 
 ## Do relatório "Terceiro habilitador no convênio" (para o próximo pacote)
