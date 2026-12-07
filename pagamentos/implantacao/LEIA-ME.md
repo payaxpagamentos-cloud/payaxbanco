@@ -97,6 +97,16 @@ O instalador **não toca** em sites, e-mail, firewall nem no painel do Hestia: c
 de proxy próprio (`payax`), emite o HTTPS pelo Hestia (Let's Encrypt) e o sistema escuta só em `127.0.0.1`.
 Ele pede a chave das cópias e a frase de recuperação, e no fim confere se a cópia do banco chegou ao S3.
 
+### Certificado próprio (OV) no endereço do sistema
+
+O banco parceiro exige certificado OV ou EV no endereço do webhook. Para trocar o certificado comum pelo
+comprado: ponha em `/root/ssl-ov` o `.zip` que a certificadora mandou (a chave `.key` já está lá desde o pedido
+e nunca sai do servidor) e rode `bash /opt/payax/pagamentos/implantacao/certificado.sh`. O script confere o
+certificado (chave, endereço, prazo, organização, cadeia), desliga o Let's Encrypt só daquele endereço, instala
+e confere pelo servidor; se algo falhar, volta ao certificado anterior. O instalador e o `verificar.sh` nunca
+trocam um certificado próprio pelo comum. Ele **não renova sozinho**: o `verificar.sh` avisa 45 dias antes do
+vencimento; aí é pedir a reemissão, pôr o arquivo novo na pasta, rodar o script de novo e avisar o banco.
+
 ## Opção B (AWS)
 
 - **São Paulo (`sa-east-1`)**: os dados ficam no Brasil e a latência até o Bradesco e os IXC é baixa.

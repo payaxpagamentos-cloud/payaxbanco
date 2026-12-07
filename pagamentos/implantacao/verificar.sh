@@ -8,7 +8,8 @@
 #   4. o DNS aponta para este servidor;
 #   5. o HTTPS está ativo;
 #   6. quem entra por http:// é mandado para o https://;
-#   7. o certificado não está perto de vencer (o Hestia renova sozinho; aqui conferimos que renovou);
+#   7. o certificado não está perto de vencer (o Hestia renova sozinho o Let's Encrypt; aqui conferimos que renovou.
+#      O certificado próprio, OV/EV, instalado pelo certificado.sh, não renova sozinho: aqui só avisamos);
 #   8. só protocolos seguros: TLS 1.3 aceito, TLS 1.0 e 1.1 recusados.
 # No fim, confere o registro CAA do domínio (diz quem pode emitir certificado para ele).
 # O que estiver errado e der para corrigir, corrige (refaz o domínio no Hestia, emite o certificado).
@@ -42,6 +43,18 @@ marca_de() {
 }
 
 dono_de() { v-search-domain-owner "$1" web 2>/dev/null || true; }
+
+# Emissor do certificado instalado no Hestia quando ele é PRÓPRIO (OV/EV comprado de uma certificadora e instalado
+# pelo certificado.sh); vazio quando é o Let's Encrypt ou não há certificado. Certificado próprio nunca é trocado
+# aqui: é o que o banco parceiro cadastrou para o webhook, e pedir o Let's Encrypt por cima dele quebraria isso.
+PROPRIOS=""
+emissor_proprio() {
+  local u="$1" dom="$2" casa emissor
+  casa="$(getent passwd "$u" | cut -d: -f6)"
+  emissor="$(openssl x509 -in "${casa:-/home/$u}/conf/web/$dom/ssl/$dom.crt" -noout -issuer 2>/dev/null || true)"
+  [[ -n "$emissor" ]] && ! grep -qi "let's encrypt" <<<"$emissor" && echo "${emissor#issuer=}"
+  return 0
+}
 
 # Refaz o domínio no Hestia: cria se faltar, põe o modelo payax, o www (site) e reconstrói o nginx.
 # Deixa o usuário dono em REFEITO.
@@ -105,8 +118,14 @@ conferir() {
   fi
 
   # 5. HTTPS: emite o certificado se faltar (só funciona com o DNS certo).
+  local proprio; proprio="$(emissor_proprio "$u" "$dom")"
+  [[ -n "$proprio" ]] && PROPRIOS+="$proprio"$'\n'
   if [[ "$(curl -s --max-time 10 -o /dev/null -w '%{ssl_verify_result}' --resolve "$dom:443:$IP_NGINX" "https://$dom/" 2>/dev/null)" == 0 ]]; then
     ok "HTTPS ativo em $dom"
+  elif [[ -n "$proprio" ]]; then
+    falha "o certificado próprio de $dom não está válido (vencido ou com a cadeia incompleta): ponha o arquivo da certificadora em /root/ssl-ov e rode implantacao/certificado.sh"
+    aviso "para voltar ao certificado comum enquanto isso (o webhook do banco para de validar): v-delete-web-domain-ssl $u $dom && v-add-letsencrypt-domain $u $dom && v-add-web-domain-ssl-force $u $dom"
+    return
   else
     local apelido=""; [[ "$www" == www && " $ips_www " == *" $IP_SERVIDOR "* ]] && apelido="www.$dom"
     if [[ " $ips " == *" $IP_SERVIDOR "* ]] && v-add-letsencrypt-domain "$u" "$dom" "$apelido" >/dev/null 2>&1; then
@@ -133,7 +152,12 @@ conferir() {
   fim="$(echo | openssl s_client -servername "$dom" -connect "$IP_NGINX:443" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)"
   if [[ -n "$fim" ]]; then
     dias=$(( ( $(date -d "$fim" +%s) - $(date +%s) ) / 86400 ))
-    if (( dias >= 15 )); then ok "certificado de $dom vale até $(date -d "$fim" +%d/%m/%Y) ($dias dias; o Hestia renova sozinho)"
+    if [[ -n "$proprio" ]]; then
+      # Certificado próprio: ninguém renova sozinho. Avisa com folga para pedir a reemissão e combinar a troca com o banco.
+      if (( dias >= 45 )); then ok "certificado próprio de $dom vale até $(date -d "$fim" +%d/%m/%Y) ($dias dias; não renova sozinho)"
+      elif (( dias >= 0 )); then aviso "certificado próprio de $dom vence em $dias dias: peça a reemissão à certificadora, instale com implantacao/certificado.sh e avise o banco"
+      else falha "certificado próprio de $dom VENCIDO desde $(date -d "$fim" +%d/%m/%Y): peça a reemissão e rode implantacao/certificado.sh"; fi
+    elif (( dias >= 15 )); then ok "certificado de $dom vale até $(date -d "$fim" +%d/%m/%Y) ($dias dias; o Hestia renova sozinho)"
     elif (( dias >= 0 )); then
       aviso "certificado de $dom vence em $dias dias: pedindo a renovação agora"
       v-add-letsencrypt-domain "$u" "$dom" "$( [[ "$www" == www ]] && echo "www.$dom" )" >/dev/null 2>&1 && ok "certificado de $dom renovado" \
@@ -161,12 +185,24 @@ conferir "$DOMINIO" ""
 [[ -n "$SITE" ]] && conferir "$SITE" www
 [[ -n "$ACESSO" ]] && conferir "$ACESSO" ""
 
-# CAA: diz no DNS que só a Let's Encrypt (a autoridade usada pelo Hestia) pode emitir certificado para o domínio.
+# CAA: diz no DNS quem pode emitir certificado para o domínio: a Let's Encrypt (a autoridade usada pelo Hestia) e,
+# se houver certificado próprio, também a certificadora dele (senão a reemissão é recusada).
 RAIZ="${SITE:-${DOMINIO#*.}}"
 printf '\n\033[1m%s (DNS)\033[0m\n' "$RAIZ"
-if dig +short CAA "$RAIZ" @8.8.8.8 2>/dev/null | grep -qi 'letsencrypt.org'; then ok "registro CAA de $RAIZ autoriza a Let's Encrypt"
-elif [[ -n "$(dig +short CAA "$RAIZ" @8.8.8.8 2>/dev/null)" ]]; then falha "o registro CAA de $RAIZ não autoriza a Let's Encrypt: o certificado não vai renovar"
-else aviso "sem registro CAA em $RAIZ (recomendado: CAA 0 issue \"letsencrypt.org\" no painel do DNS)"; fi
+CAA="$(dig +short CAA "$RAIZ" @8.8.8.8 2>/dev/null || true)"
+if [[ -z "$CAA" ]]; then
+  if [[ -n "$PROPRIOS" ]]; then aviso "sem registro CAA em $RAIZ (opcional; se criar, autorize a Let's Encrypt E a certificadora do certificado próprio)"
+  else aviso "sem registro CAA em $RAIZ (recomendado: CAA 0 issue \"letsencrypt.org\" no painel do DNS)"; fi
+else
+  if grep -qi 'letsencrypt.org' <<<"$CAA"; then ok "registro CAA de $RAIZ autoriza a Let's Encrypt"
+  else falha "o registro CAA de $RAIZ não autoriza a Let's Encrypt: o certificado não vai renovar"; fi
+  if grep -qiE 'sectigo|comodo|usertrust' <<<"$PROPRIOS"; then
+    if grep -qiE 'sectigo\.com|comodoca\.com|usertrust\.com|trust-provider\.com' <<<"$CAA"; then ok "registro CAA de $RAIZ autoriza a certificadora do certificado próprio"
+    else aviso "o registro CAA de $RAIZ não autoriza a certificadora do certificado próprio: a reemissão será recusada (acrescente: CAA 0 issue \"sectigo.com\")"; fi
+  elif [[ -n "$PROPRIOS" ]]; then
+    aviso "confira se o registro CAA de $RAIZ autoriza a certificadora do certificado próprio ($(head -1 <<<"$PROPRIOS"))"
+  fi
+fi
 echo
 if [[ $PROBLEMAS -eq 0 ]]; then printf '\033[1;32mTudo no ar.\033[0m\n'
 else printf '\033[1;31m%s problema(s) acima.\033[0m Mande um print desta tela para o suporte.\n' "$PROBLEMAS"; fi

@@ -570,7 +570,17 @@ if [[ -n "$HESTIA_USUARIO" ]]; then
     [[ "$www" == www ]] && { v-add-web-domain-alias "$u" "$dom" "www.$dom" no 2>/dev/null || true; }
     v-change-web-domain-proxy-tpl "$u" "$dom" payax "" yes || { echo "Não consegui aplicar o modelo payax em $dom." >&2; return 1; }
     local apelidos=""; [[ "$www" == www ]] && apelidos="www.$dom"
-    if v-add-letsencrypt-domain "$u" "$dom" "$apelidos" 2>/dev/null || v-list-web-domain-ssl "$u" "$dom" plain 2>/dev/null | grep -q .; then
+    # Certificado próprio (OV/EV comprado de uma certificadora, instalado pelo certificado.sh): fica como está.
+    # Pedir o Let's Encrypt aqui trocaria o certificado que o banco parceiro cadastrou para o webhook.
+    local casa crt emissor
+    casa="$(getent passwd "$u" | cut -d: -f6 || true)"; crt="${casa:-/home/$u}/conf/web/$dom/ssl/$dom.crt"
+    emissor="$(openssl x509 -in "$crt" -noout -issuer 2>/dev/null || true)"
+    if [[ -n "$emissor" ]] && ! grep -qi "let's encrypt" <<<"$emissor"; then
+      v-add-web-domain-ssl-force "$u" "$dom" 2>/dev/null || true
+      echo "HTTPS ativo em $dom com o certificado próprio (${emissor#issuer=}): mantido, sem Let's Encrypt."
+      openssl x509 -in "$crt" -noout -checkend 0 >/dev/null 2>&1 \
+        || printf '\033[1;33mO certificado próprio de %s está vencido: peça a reemissão e rode implantacao/certificado.sh.\033[0m\n' "$dom"
+    elif v-add-letsencrypt-domain "$u" "$dom" "$apelidos" 2>/dev/null || v-list-web-domain-ssl "$u" "$dom" plain 2>/dev/null | grep -q .; then
       v-add-web-domain-ssl-force "$u" "$dom" 2>/dev/null || true
       echo "HTTPS ativo em $dom (Let's Encrypt, renovado pelo Hestia)."
     else

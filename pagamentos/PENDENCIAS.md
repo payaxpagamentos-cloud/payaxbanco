@@ -42,9 +42,12 @@ Roteiro do teste: `ROTEIRO-TESTE-IXC.md`.
 - Webhook (aviso de pagamento): o banco exige SSL OV ou EV no domínio da notificação, com validade acima
   de 4 meses. Pedido feito em 19/11/2026: Sectigo InstantSSL (OV) para pagamentos.payax.com.br. Em 26/11/2026
   o CSR foi gerado no servidor (a chave fica em /root/ssl-ov) e o registro CNAME de validação do domínio
-  foi criado no Registro.br. Falta a certificadora conferir o domínio e validar a empresa (3 a 5 dias),
-  instalar o certificado com a chave de /root/ssl-ov e pedir o cadastro do webhook ao banco. Depois de
-  emitido, o registro CNAME de validação pode ser apagado.
+  foi criado no Registro.br. Em 07/12/2026 a certificadora concluiu a validação da empresa e emitiu o
+  certificado (chegou por e-mail, em .zip). Falta: pôr o .zip em /root/ssl-ov, rodar
+  `implantacao/certificado.sh` (instala, desliga o Let's Encrypt só nesse endereço e confere) e pedir o
+  cadastro do webhook ao banco, com o certificado público, o endereço de notificação e as credenciais de
+  produção. O registro CNAME de validação já pode ser apagado. O certificado não renova sozinho: o
+  `verificar.sh` avisa 45 dias antes do vencimento (reemitir, instalar de novo e avisar o banco).
 
 ## Do relatório "Terceiro habilitador no convênio" (para o próximo pacote)
 
