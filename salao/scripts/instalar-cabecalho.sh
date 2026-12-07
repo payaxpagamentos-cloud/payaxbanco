@@ -48,7 +48,7 @@ id ficoumarcado >/dev/null 2>&1 || useradd --system --home "$BASE" --shell /usr/
 mkdir -p "$BASE/sistema/data"
 rm -rf "$BASE/sistema/server" "$BASE/sistema/public" "$BASE/sistema/node_modules"
 cp -a "$TMP/sistema/." "$BASE/sistema/"
-rm -rf "$SITE"; cp -a "$TMP/site" "$SITE"
+mkdir -p "$(dirname "$SITE")"; rm -rf "$SITE"; cp -a "$TMP/site" "$SITE"
 sed -i "s#app\.ficoumarcado\.com\.br#app.$DOMINIO#g" "$SITE/index.html"
 ok "Arquivos em $BASE/sistema e $SITE"
 
