@@ -19,12 +19,12 @@ const PAGINAS = {
   assinaturas: { titulo: 'Planos de assinatura', icone: 'diamante', perfis: ['admin', 'recepcao'], modulo: 'assinatura', mod: () => import('./paginas/assinaturas.js') },
   config: { titulo: 'Configurações', icone: 'config', perfis: ['admin'], mod: () => import('./paginas/config.js') },
   master: { titulo: 'Salões', icone: 'balcao', perfis: ['master'], mod: () => import('./paginas/master.js') },
-  'master-mensalidades': { titulo: 'Mensalidades', icone: 'dinheiro', perfis: ['master'], mod: () => import('./paginas/master-mensalidades.js') },
+  'master-mensalidades': { titulo: 'Mensalidades', menu: 'master-financeiro', icone: 'dinheiro', perfis: ['master'], mod: () => import('./paginas/master-mensalidades.js') },
   'master-financeiro': { titulo: 'Financeiro', icone: 'grafico', perfis: ['master'], mod: () => import('./paginas/master-financeiro.js') },
   'master-config': { titulo: 'Configuração', icone: 'config', perfis: ['master'], somenteMaster: true, mod: () => import('./paginas/master-config.js') },
 };
 const MENU = [
-  [null, ['master', 'master-mensalidades', 'master-financeiro', 'master-config', 'atendimento', 'painel', 'agenda', 'profissional']],
+  [null, ['master', 'master-financeiro', 'master-config', 'atendimento', 'painel', 'agenda', 'profissional']],
   ['Atendimento', ['clientes', 'whatsapp', 'caixa']],
   ['Gestão', ['comissoes', 'relatorios']],
   ['Cadastros', ['equipe', 'servicos', 'produtos', 'fidelidade', 'assinaturas', 'config']],
@@ -177,6 +177,13 @@ function trocarSenha() {
 }
 
 /** Cabeçalho padrão das páginas, com o botão do menu no celular. */
+/** Abas do Financeiro do master: visão geral (entradas e saídas) e mensalidades dos salões. */
+export function abasFinanceiro(atual) {
+  return el('div', { class: 'abas', style: { marginBottom: '14px', width: 'fit-content', maxWidth: '100%' } },
+    [['master-financeiro', 'Visão geral'], ['master-mensalidades', 'Mensalidades dos salões']].map(([k, t]) =>
+      el('a', { href: `#/${k}`, class: atual === k ? 'ativo' : '', style: { textDecoration: 'none' } }, t)));
+}
+
 export function cabecalho(titulo, subtitulo, ...ferramentas) {
   return el('header', { class: 'topo' },
     el('button', { class: 'btn-icone menu-movel', 'aria-label': 'Menu', onclick: () => ctx.abrirMenu?.() }, icone('menu')),
@@ -192,7 +199,7 @@ async function navegar() {
   if (chave !== nome) { location.hash = `#/${chave}`; return; }
   ctx.parar?.();
   ctx.parar = null;
-  document.querySelectorAll('.nav a').forEach((a) => a.classList.toggle('ativo', a.dataset.pagina === chave));
+  document.querySelectorAll('.nav a').forEach((a) => a.classList.toggle('ativo', a.dataset.pagina === (PAGINAS[chave]?.menu ?? chave)));
   const alvo = document.getElementById('conteudo');
   limpar(alvo, el('div', { class: 'carregando' }, el('span', { class: 'spinner' }), 'Carregando…'));
   document.title = `${PAGINAS[chave].titulo} · Ficou Marcado`;

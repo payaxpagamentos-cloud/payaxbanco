@@ -1,6 +1,6 @@
 /** Mensalidades dos salões (painel master): a receber, recebidas, atrasadas, cobrança avulsa. Pagamento só registrado. */
 import { api } from '../api.js';
-import { cabecalho } from '../app.js';
+import { cabecalho, abasFinanceiro } from '../app.js';
 import { el, limpar, icone, modal, campo, selecao, acao, toast, dinheiro, dataBr, paraCentavos, vazio, perguntar, confirmar, hojeLocal, somarDias } from '../ui.js';
 
 export const FORMAS_MASTER = { pix: 'PIX', boleto: 'Boleto', cartao: 'Cartão', transferencia: 'Transferência', dinheiro: 'Dinheiro', outro: 'Outro' };
@@ -59,8 +59,9 @@ export async function render(raiz) {
   const abas = el('div', { class: 'abas' });
   const tabela = el('div');
   const mes = el('input', { type: 'month', value: comp, style: { width: '170px' }, onchange: (e) => { if (e.target.value) { comp = e.target.value; carregar(); } } });
-  raiz.append(cabecalho('Mensalidades', 'Cobrança dos salões. O pagamento é registrado aqui (sem integração bancária).',
+  raiz.append(cabecalho('Financeiro', 'Mensalidades dos salões. O pagamento é registrado aqui (sem integração bancária).',
     mes, el('button', { class: 'btn primario', onclick: async () => { if (await avulsa()) carregar(); } }, icone('mais'), 'Cobrança avulsa')),
+  abasFinanceiro('master-mensalidades'),
   kpis, el('div', { style: { height: '16px' } }), el('div', { class: 'cartao vidro' }, el('div', { class: 'titulo' }, abas), tabela));
 
   async function carregar() {

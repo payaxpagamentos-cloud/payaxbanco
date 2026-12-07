@@ -1,6 +1,6 @@
 /** Financeiro da plataforma (painel master): mensalidades recebidas, outras receitas e despesas, por mês. */
 import { api } from '../api.js';
-import { cabecalho } from '../app.js';
+import { cabecalho, abasFinanceiro } from '../app.js';
 import { el, limpar, icone, modal, campo, selecao, acao, toast, dinheiro, dataBr, paraCentavos, reais, vazio, confirmar, hojeLocal } from '../ui.js';
 import { FORMAS_MASTER } from './master-mensalidades.js';
 
@@ -20,6 +20,7 @@ export async function render(raiz) {
   raiz.append(cabecalho('Financeiro', 'Tudo o que entra e sai da plataforma: mensalidades, outras receitas e despesas.',
     el('button', { class: 'btn', onclick: async () => { if (await lancar('despesa')) carregar(); } }, icone('mais'), 'Despesa'),
     el('button', { class: 'btn primario', onclick: async () => { if (await lancar('receita')) carregar(); } }, icone('mais'), 'Receita')),
+  abasFinanceiro('master-financeiro'),
   el('div', { class: 'linha', style: { gap: '8px', marginBottom: '14px' } },
     el('button', { class: 'btn-icone', 'aria-label': 'Mês anterior', onclick: () => { mes = somarMes(mes, -1); carregar(); } }, icone('esquerda')),
     rotuloMes,
@@ -59,7 +60,7 @@ export async function render(raiz) {
       el('td', { class: 'pequeno' }, x.categoria),
       el('td', { class: 'direita num', style: { fontWeight: 800, color: x.tipo === 'despesa' ? 'var(--vermelho)' : 'var(--verde)' } }, `${x.tipo === 'despesa' ? '−' : '+'} ${dinheiro(x.valor_centavos)}`),
       el('td', {}, x.pago ? el('span', { class: 'etiqueta ok' }, x.tipo === 'despesa' ? 'Paga' : 'Recebida') : el('span', { class: 'etiqueta info' }, 'Em aberto')),
-      el('td', { class: 'direita' }, x.origem === 'mensalidade' ? el('a', { class: 'btn pequeno', href: '#/master-mensalidades' }, 'Mensalidades') : el('div', { class: 'linha', style: { gap: '6px', justifyContent: 'flex-end', flexWrap: 'nowrap' } },
+      el('td', { class: 'direita' }, x.origem === 'mensalidade' ? el('a', { class: 'btn pequeno', href: '#/master-mensalidades' }, 'Ver cobrança') : el('div', { class: 'linha', style: { gap: '6px', justifyContent: 'flex-end', flexWrap: 'nowrap' } },
         x.pago ? el('button', { class: 'btn pequeno', onclick: (e) => acao(e.currentTarget, async () => { await api.post(`/master/financeiro/${x.id}/reabrir`); carregar(); }) }, 'Reabrir')
           : el('button', { class: 'btn pequeno verde', onclick: (e) => acao(e.currentTarget, async () => { await api.post(`/master/financeiro/${x.id}/pagar`, { forma: 'pix' }); toast(x.tipo === 'despesa' ? 'Despesa paga.' : 'Receita recebida.'); carregar(); }) }, x.tipo === 'despesa' ? 'Pagar' : 'Receber'),
         el('button', { class: 'btn-icone', 'aria-label': 'Editar', onclick: async () => { if (await lancar(x.tipo, x)) carregar(); } }, icone('editar')),

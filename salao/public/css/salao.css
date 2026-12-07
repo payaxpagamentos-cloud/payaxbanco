@@ -252,8 +252,8 @@ tr:last-child td { border-bottom: 0; }
 
 /* ---------- Abas ---------- */
 .abas { display: inline-flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--vidro); border: 1px solid var(--borda); flex-wrap: wrap; }
-.abas button { border: 0; background: transparent; color: var(--mudo); font: inherit; font-weight: 700; padding: 7px 14px; border-radius: 10px; cursor: pointer; }
-.abas button.ativo { background: var(--vidro-hover); color: var(--texto); box-shadow: inset 0 1px 0 var(--brilho), 0 2px 10px rgba(0, 0, 0, .15); }
+.abas button, .abas a { border: 0; background: transparent; color: var(--mudo); font: inherit; font-weight: 700; padding: 7px 14px; border-radius: 10px; cursor: pointer; }
+.abas button.ativo, .abas a.ativo { background: var(--vidro-hover); color: var(--texto); box-shadow: inset 0 1px 0 var(--brilho), 0 2px 10px rgba(0, 0, 0, .15); }
 
 /* ---------- Agenda do dia ---------- */
 .agenda-topo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
