@@ -124,6 +124,7 @@ function shell() {
     logo(ctx.salao),
     nav,
     el('div', { class: 'rodape' },
+      ctx.usuario.suporte ? el('button', { class: 'btn voltar-master', title: `Suporte no ${ctx.salao} (${ctx.usuario.suporte.nome})`, onclick: voltarAoMaster }, icone('esquerda'), 'Voltar ao painel master') : null,
       el('div', { class: 'linha', style: { flexWrap: 'nowrap', width: '100%' } },
         el('span', { class: 'avatar' }, iniciais(ctx.usuario.nome)),
         el('div', { class: 'quem' }, el('b', {}, ctx.usuario.nome), el('small', {}, ctx.usuario.papel === 'administrador' ? 'Administrador da plataforma' : PERFIS[ctx.usuario.perfil]))),
@@ -133,9 +134,7 @@ function shell() {
       el('button', { class: 'btn-icone', title: 'Sair', 'aria-label': 'Sair', onclick: () => { sessao.limpar(); ctx.usuario = null; telaLogin(); } }, icone('sair')))));
   const principal = el('main', { class: 'principal', id: 'conteudo' });
   // Modo suporte: o master entrou no salão como administrador.
-  const faixa = ctx.usuario.suporte ? el('div', { class: 'faixa-suporte' }, icone('alerta'),
-    el('span', {}, 'Modo suporte: você está no ', el('b', {}, ctx.salao), ` como administrador (${ctx.usuario.suporte.nome}).`),
-    el('button', { class: 'btn pequeno', onclick: voltarAoMaster }, 'Voltar ao painel master')) : null;
+  const faixa = null; // modo suporte: o botão "Voltar ao painel master" fica no fim do menu
   // Mensalidade do Ficou Marcado vencendo ou em atraso (só o administrador do salão vê).
   const cob = ctx.usuario.aviso_cobranca;
   const faixaCobranca = cob ? el('div', { class: `faixa-cobranca ${cob.tipo}` }, icone('alerta'),

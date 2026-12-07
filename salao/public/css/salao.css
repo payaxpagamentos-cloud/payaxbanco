@@ -708,3 +708,6 @@ input, textarea, [contenteditable="true"] { caret-color: auto; }
   .agenda-rolagem { max-height: calc(100vh / .85 - 230px); }
   .modal { max-height: calc(100vh / .85 - 36px); }
 }
+
+/* Modo suporte: volta ao painel master pelo fim do menu (sem faixa ocupando a tela). */
+.rodape .voltar-master { width: 100%; justify-content: center; margin-bottom: 10px; background: var(--menta); color: var(--grafite); border-color: transparent; font-weight: 800; }
