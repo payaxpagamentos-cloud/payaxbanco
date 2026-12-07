@@ -495,6 +495,10 @@ const CONFIG_PADRAO = {
   // Quantos canais ao vivo ficam sempre ligados: '' (o padrão do servidor), um número (os N
   // mais assistidos) ou 'todos'. Fica aqui, e não só no .env, para a operação mudar pelo painel.
   canais_quentes: '',
+  // '1' mantém os canais sempre ligados no ar 24 horas, mesmo sem ninguém usando a plataforma.
+  // Vazio vale o descanso do servidor (TV_AO_VIVO_DESCANSO_MIN): sem uso, desligam e voltam
+  // quando alguém abre o app.
+  canais_24h: '',
   // Teto para o atraso (latency) do SRT, em milissegundos: '' mantém o que veio no endereço do
   // fornecedor. Menor que isso faz o canal frio abrir mais cedo e deixa menos margem para a
   // rede entre a origem e este servidor.
@@ -696,6 +700,7 @@ function lerConfig(db) {
     correcoes_canais: c.correcoes_canais ?? '',
     // Quantos canais ficam sempre ligados: '' (o padrão do servidor), um número, ou 'todos'.
     canais_quentes: c.canais_quentes ?? '',
+    canais_24h: c.canais_24h ?? '',
     srt_atraso_ms: c.srt_atraso_ms ?? '',
     aviso_senha_oculto: c.aviso_senha_oculto ?? '',
   };

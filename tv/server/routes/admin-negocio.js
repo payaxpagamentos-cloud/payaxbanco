@@ -432,6 +432,7 @@ module.exports = (db) => {
       midia_dir: config.midiaDir,
       // Para a tela explicar a escolha dos canais sempre ligados com os números desta máquina.
       canais_quentes_padrao: config.aoVivo.quentesAutomaticos,
+      descanso_min: config.aoVivo.descansoMin,
       canais_quentes: aovivo.resumoDosQuentes(),
       recursos: aovivo.recursos(),
     },
@@ -455,6 +456,7 @@ module.exports = (db) => {
       const q = String(d.canais_quentes ?? '').trim().toLowerCase();
       valores.canais_quentes = q === '' || q === 'todos' ? q : String(v.inteiro(q, 'a quantidade de canais sempre ligados', { min: 0, max: 500 }));
     }
+    if (d.canais_24h !== undefined) valores.canais_24h = v.booleano(d.canais_24h) ? '1' : '';
     if (d.aviso_senha_oculto !== undefined) valores.aviso_senha_oculto = v.booleano(d.aviso_senha_oculto) ? '1' : '';
     if (d.srt_atraso_ms !== undefined) {
       const a = String(d.srt_atraso_ms ?? '').trim();
@@ -462,7 +464,7 @@ module.exports = (db) => {
     }
     gravarConfig(db, valores);
     // A escolha dos canais ligados vale já, sem esperar a rodada de 30 s.
-    if (valores.canais_quentes !== undefined) aovivo.sincronizar(db);
+    if (valores.canais_quentes !== undefined || valores.canais_24h !== undefined) aovivo.sincronizar(db);
     registrar(db, req, 'config_alterada', Object.keys(valores));
     res.json({ config: lerConfig(db) });
   });

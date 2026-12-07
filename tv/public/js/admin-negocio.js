@@ -461,6 +461,12 @@ async function telaConfig(c) {
       + `Este servidor tem agora ${Number(servidor.recursos.memoriaLivreMB).toLocaleString('pt-BR')} MB livres e ${Number(Number(servidor.recursos.nucleos).toFixed(1)).toLocaleString('pt-BR')} núcleo(s) para o app. `
       + 'Com "Todos", os canais sobem aos poucos, dos mais assistidos para os menos, e a plataforma para de ligar quando a memória ou o processador chegam ao limite — '
       + 'os que ficarem de fora continuam abrindo sob demanda. A tela Canais mostra quantos estão ligados.'),
+    escolha('Quando ninguém está usando a plataforma', 'canais_24h', [
+      ['', servidor.descanso_min > 0 ? `Desligar depois de ${servidor.descanso_min} minutos sem uso` : 'Manter os canais ligados (padrão deste servidor)'],
+      ['1', 'Manter os canais ligados 24 horas'],
+    ], config.canais_24h ?? ''),
+    el('p', { class: 'mini apagado', style: 'margin:-6px 0 0' },
+      'Desligados por falta de uso, os canais voltam sozinhos quando alguém abre o app. Em 24 horas, o sinal de cada canal ligado entra o dia inteiro, mesmo de madrugada: é mais banda e uma conexão permanente por canal no fornecedor.'),
     escolha('Atraso do sinal SRT', 'srt_atraso_ms', [
       ['', 'Como veio do fornecedor (normalmente 2 segundos)'],
       ['1000', 'No máximo 1 segundo'],
@@ -489,6 +495,7 @@ async function telaConfig(c) {
         epg_url: d.epg_url,
         aviso_home: d.aviso_home,
         canais_quentes: d.canais_quentes ?? '',
+        canais_24h: d.canais_24h === '1',
         srt_atraso_ms: d.srt_atraso_ms ?? '',
       });
       toast('Configurações salvas.');

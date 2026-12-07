@@ -595,9 +595,13 @@ function passouDeRelance(id) {
 // (automáticos e os marcados à mão) desligam (ver `canaisQuentes`). Conta como uso: canal aberto (marcarUso), canal
 // pedido para aquecer e qualquer abertura do app (rotas da tela inicial e da lista de canais).
 // Ao reiniciar o servidor começa em descanso: os canais sobem quando o primeiro assinante chega.
+// A operação pode desligar o descanso pelo painel (Configurações → Canais ao vivo → "24 horas"):
+// aí os canais sobem ao ligar o servidor e ficam no ar mesmo de madrugada, sem ninguém.
 let ultimaAtividade = 0;
 let dbDaAtividade = null;
-const descansando = () => config.aoVivo.descansoMin > 0 && Date.now() - ultimaAtividade > config.aoVivo.descansoMin * 60_000;
+let sempreNoAr = false;   // a escolha do painel, lida do banco a cada rodada (canaisQuentes)
+const minutosDeDescanso = () => (sempreNoAr ? 0 : config.aoVivo.descansoMin);
+const descansando = () => minutosDeDescanso() > 0 && Date.now() - ultimaAtividade > minutosDeDescanso() * 60_000;
 
 /** Alguém está usando a plataforma. Saindo do descanso, os canais sempre ligados sobem já. */
 function registrarAtividade(db) {
@@ -767,6 +771,7 @@ function maisVistos(db, quantos = alvoDeQuentes(db).quantos, { refazer = false, 
  * apertar, é a escolha da operação que fica.
  */
 function canaisQuentes(canais, db = null) {
+  if (db) { try { sempreNoAr = lerConfig(db).canais_24h === '1'; } catch { /* banco fechando: vale a última leitura */ } }
   const numeros = new Set(config.aoVivo.quentes);
   const alvo = alvoDeQuentes(db);
   const porAudiencia = maisVistos(db, alvo.todos ? 500 : alvo.quantos, { semMinimo: alvo.todos });
@@ -782,7 +787,7 @@ function canaisQuentes(canais, db = null) {
   const manuais = emDescanso ? [] : canais.filter((c) => numeros.has(c.numero) && !tratado(c));
   const resto = emDescanso ? [] : canais.filter((c) => !numeros.has(c.numero) && !tratado(c));
   resumoDosQuentes = { ...resumoDosQuentes, tratados: canais.filter(tratado).length, descanso: emDescanso,
-    sem_uso_min: ultimaAtividade ? Math.floor((Date.now() - ultimaAtividade) / 60_000) : null, descanso_min: config.aoVivo.descansoMin };
+    sem_uso_min: ultimaAtividade ? Math.floor((Date.now() - ultimaAtividade) / 60_000) : null, descanso_min: minutosDeDescanso(), sempre_no_ar: sempreNoAr };
   // "Todos": os mais vistos primeiro e depois os demais, na ordem da grade. É a ordem em que
   // sobem — se a máquina não comportar todos, ficam de fora os que menos gente abre.
   const automaticos = alvo.todos

@@ -809,6 +809,55 @@ test('descanso: sem ninguém usando, os sempre ligados desligam (até os marcado
   assert.deepEqual(aovivo.canaisQuentes(canais, s.db).map((c) => c.numero).sort(), [76, 77]);
 });
 
+test('24 horas: a operação desliga o descanso pelo painel, e os sempre ligados ficam no ar sem ninguém usando', async (t) => {
+  const antes = { auto: config.aoVivo.quentesAutomaticos, manuais: config.aoVivo.quentes, descanso: config.aoVivo.descansoMin };
+  t.after(() => { Object.assign(config.aoVivo, { quentesAutomaticos: antes.auto, quentes: antes.manuais, descansoMin: antes.descanso }); });
+  const s = await iniciar();
+  t.after(async () => { await aovivo.desligarTudo(); await s.fechar(); });
+  const admin = await s.adminLogin();
+  Object.assign(config.aoVivo, { quentesAutomaticos: 'todos', quentes: [77], descansoMin: 20 });
+  const canais = [{ id: 1, numero: 76, nome: 'Automático' }, { id: 2, numero: 77, nome: 'Manual' }];
+  const ligados = () => aovivo.canaisQuentes(canais, s.db).map((c) => c.numero).sort();
+
+  // Vem desligado: a configuração mostra o descanso do servidor, e sem uso os canais desligam.
+  const tela = (await s.get('/admin/config', admin)).dados;
+  assert.equal(tela.config.canais_24h, '');
+  assert.equal(tela.servidor.descanso_min, 20);
+  // (duas horas à frente: o teste anterior deixou um uso registrado no relógio adiantado dele)
+  const agora = Date.now;
+  t.after(() => { Date.now = agora; });
+  Date.now = () => agora() + 120 * 60_000;
+  assert.deepEqual(ligados(), []);
+  assert.equal(aovivo.resumoDosQuentes().descanso, true);
+
+  // Ligou as 24 horas: no mesmo instante, sem ninguém abrir o app, os canais voltam.
+  Date.now = agora;
+  const salvo = await s.put('/admin/config', { canais_24h: true }, admin);
+  assert.equal(salvo.status, 200);
+  assert.equal(salvo.dados.config.canais_24h, '1');
+  Date.now = () => agora() + 120 * 60_000;
+  assert.deepEqual(ligados(), [76, 77]);
+  let r = aovivo.resumoDosQuentes();
+  assert.equal(r.descanso, false);
+  assert.equal(r.sempre_no_ar, true);
+  assert.equal(r.descanso_min, 0);
+  // Nem dias depois, nem servidor que acabou de ligar (nunca houve uso) entram em descanso.
+  Date.now = () => agora() + 3 * 86_400_000;
+  assert.deepEqual(ligados(), [76, 77]);
+
+  // Salvar outra coisa não mexe na escolha; desligar devolve o descanso.
+  Date.now = agora;
+  assert.equal((await s.put('/admin/config', { aviso_home: 'oi' }, admin)).dados.config.canais_24h, '1');
+  assert.equal((await s.put('/admin/config', { canais_24h: false }, admin)).dados.config.canais_24h, '');
+  Date.now = () => agora() + 120 * 60_000;
+  assert.deepEqual(ligados(), []);
+  assert.equal(aovivo.resumoDosQuentes().sempre_no_ar, false);
+  Date.now = agora;
+  // Só o administrador muda.
+  const c = await s.assinante('curioso@exemplo.com.br', { plano: 2 });
+  assert.notEqual((await s.put('/admin/config', { canais_24h: true }, c.token)).status, 200);
+});
+
 test('zapear não deixa rastro: canal por onde a pessoa só passou cai em segundos, o assistido fica', async (t) => {
   const s = await iniciar();
   t.after(async () => { await aovivo.desligarTudo(); await s.fechar(); });
