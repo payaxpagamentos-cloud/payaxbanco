@@ -52,7 +52,18 @@ module.exports = (db) => {
   });
 
   /** Monitoramento: servidor, sinal dos canais e travamentos com a causa provável. */
-  r.get('/monitoramento', (req, res) => res.json(require('../lib/monitoramento').resumo(db, { assinante: String(req.query.assinante ?? '') })));
+  r.get('/monitoramento', (req, res) => {
+    // Junto vai se os canais sempre ligados estão em descanso: é o que explica, na própria
+    // tela, um "Canais convertendo: 0" com a opção "todos" escolhida.
+    // Só vale quando há canal para ficar sempre ligado: sem nenhum, zero é o normal.
+    const quentes = aovivo.resumoDosQuentes();
+    const alvo = aovivo.alvoDeQuentes(db);
+    const haSempreLigados = alvo.todos || alvo.quantos > 0 || config.aoVivo.quentes.length > 0;
+    res.json({
+      ...require('../lib/monitoramento').resumo(db, { assinante: String(req.query.assinante ?? '') }),
+      canais_ligados: { descanso: Boolean(quentes.descanso) && haSempreLigados, sempre_no_ar: Boolean(quentes.sempre_no_ar) },
+    });
+  });
 
   /** Quem está assistindo neste instante (telas abertas). */
   r.get('/assistindo', (req, res) => {

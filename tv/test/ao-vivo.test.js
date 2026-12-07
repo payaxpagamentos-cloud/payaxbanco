@@ -830,8 +830,11 @@ test('24 horas: a operação desliga o descanso pelo painel, e os sempre ligados
   assert.deepEqual(ligados(), []);
   assert.equal(aovivo.resumoDosQuentes().descanso, true);
 
-  // Ligou as 24 horas: no mesmo instante, sem ninguém abrir o app, os canais voltam.
+  // O Monitoramento diz por que não há canal convertendo.
   Date.now = agora;
+  assert.deepEqual((await s.get('/admin/monitoramento', admin)).dados.canais_ligados, { descanso: true, sempre_no_ar: false });
+
+  // Ligou as 24 horas: no mesmo instante, sem ninguém abrir o app, os canais voltam.
   const salvo = await s.put('/admin/config', { canais_24h: true }, admin);
   assert.equal(salvo.status, 200);
   assert.equal(salvo.dados.config.canais_24h, '1');
@@ -840,6 +843,8 @@ test('24 horas: a operação desliga o descanso pelo painel, e os sempre ligados
   let r = aovivo.resumoDosQuentes();
   assert.equal(r.descanso, false);
   assert.equal(r.sempre_no_ar, true);
+  Date.now = agora;
+  assert.deepEqual((await s.get('/admin/monitoramento', admin)).dados.canais_ligados, { descanso: false, sempre_no_ar: true });
   assert.equal(r.descanso_min, 0);
   // Nem dias depois, nem servidor que acabou de ligar (nunca houve uso) entram em descanso.
   Date.now = () => agora() + 3 * 86_400_000;
@@ -853,6 +858,9 @@ test('24 horas: a operação desliga o descanso pelo painel, e os sempre ligados
   assert.deepEqual(ligados(), []);
   assert.equal(aovivo.resumoDosQuentes().sempre_no_ar, false);
   Date.now = agora;
+  // Sem nenhum canal para ficar sempre ligado, zero convertendo é o normal: o aviso não aparece.
+  Object.assign(config.aoVivo, { quentesAutomaticos: 0, quentes: [] });
+  assert.equal((await s.get('/admin/monitoramento', admin)).dados.canais_ligados.descanso, false);
   // Só o administrador muda.
   const c = await s.assinante('curioso@exemplo.com.br', { plano: 2 });
   assert.notEqual((await s.put('/admin/config', { canais_24h: true }, c.token)).status, 200);

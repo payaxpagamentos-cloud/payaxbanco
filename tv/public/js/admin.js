@@ -300,7 +300,7 @@ async function telaMonitoramento(c) {
           indicador('Atraso de resposta', s.atrasoMs === null ? '—' : `${s.atrasoMs} ms`, `alerta em ${m.limites.atrasoMs} ms`),
           indicador('Saída de internet', s.saidaMbps === null ? '—' : `${s.saidaMbps} Mbps`, 'para os assinantes'),
           indicador('Disco livre', s.discoLivreGB === null ? '—' : `${s.discoLivreGB} GB`, null),
-          indicador('Canais convertendo', s.conversoes, null)));
+          indicador('Canais convertendo', s.conversoes, m.canais_ligados?.descanso ? 'em descanso: sobem quando alguém abrir o app' : null)));
 
     const paradosAgora = m.sinal_parado_agora.length
       ? el('div', { class: 'cartao', style: 'border-left:4px solid #E5536B;margin-top:12px' },

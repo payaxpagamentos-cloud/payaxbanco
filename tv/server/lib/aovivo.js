@@ -1033,6 +1033,7 @@ module.exports = {
   conferirEndereco, conferir, ligar, desligar, desligarTudo, sincronizar, situacao, temSinal,
   pedacosNaLista, resumoDaLista, daParaAssistir, maisVistos, canaisQuentes, partidas, recursos, cabeMaisUm, alvoDeQuentes,
   resumoDosQuentes: () => ({ ...resumoDosQuentes }),
+  alvoDeQuentes,
   aquecer, comAtrasoSrt, medirProcessador, processadorEmUso,
   garantir, marcarUso, passouDeRelance, limparOciosos, registrarAtividade,
   // Os canais com conversão de pé agora (o Monitoramento olha a lista de cada um).
