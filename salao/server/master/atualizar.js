@@ -39,6 +39,15 @@ function procurarInstalador(dir, prof = 0) {
   return null;
 }
 
+/** Move pasta/arquivo; entre pontos de montagem diferentes (systemd ReadWritePaths) o rename falha com EXDEV: copia e apaga. */
+function mover(de, para) {
+  try { fs.renameSync(de, para); } catch (err) {
+    if (err.code !== 'EXDEV') throw err;
+    fs.cpSync(de, para, { recursive: true });
+    fs.rmSync(de, { recursive: true, force: true });
+  }
+}
+
 function aplicar(zip) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fm-atualizacao-'));
   try {
@@ -70,16 +79,27 @@ function aplicar(zip) {
     }
     const anterior = lerVersao();
     // Guarda a versão atual (as 3 últimas) e coloca a nova no lugar.
-    const versoes = path.join(config.dados, 'versoes');
+    const versoes = path.join(RAIZ, '.versoes'); // mesma pasta do sistema: troca rápida e sem depender de onde fica o data/
     const guarda = path.join(versoes, new Date().toISOString().replace(/[:.]/g, '-'));
     fs.mkdirSync(guarda, { recursive: true });
-    for (const item of ITENS) {
-      const atual = path.join(RAIZ, item);
-      if (fs.existsSync(path.join(novo, item)) && fs.existsSync(atual)) fs.renameSync(atual, path.join(guarda, item));
-    }
-    for (const item of ITENS) {
-      const origem = path.join(novo, item);
-      if (fs.existsSync(origem)) fs.cpSync(origem, path.join(RAIZ, item), { recursive: true });
+    try {
+      for (const item of ITENS) {
+        const atual = path.join(RAIZ, item);
+        if (fs.existsSync(path.join(novo, item)) && fs.existsSync(atual)) mover(atual, path.join(guarda, item));
+      }
+      for (const item of ITENS) {
+        const origem = path.join(novo, item);
+        if (fs.existsSync(origem)) fs.cpSync(origem, path.join(RAIZ, item), { recursive: true });
+      }
+    } catch (err) {
+      // Volta a versão que estava rodando.
+      for (const item of ITENS) {
+        if (!fs.existsSync(path.join(guarda, item))) continue;
+        fs.rmSync(path.join(RAIZ, item), { recursive: true, force: true });
+        mover(path.join(guarda, item), path.join(RAIZ, item));
+      }
+      fs.rmSync(guarda, { recursive: true, force: true });
+      throw err;
     }
     const antigas = fs.readdirSync(versoes).sort();
     for (const v of antigas.slice(0, Math.max(0, antigas.length - 3))) fs.rmSync(path.join(versoes, v), { recursive: true, force: true });
@@ -109,7 +129,12 @@ module.exports = (master, soMaster) => {
   r.get('/master/versao', (_req, res) => res.json({ ...lerVersao(), reinicio_automatico: Boolean(process.env.INVOCATION_ID), site: Boolean(process.env.SALAO_SITE_DIR) }));
   r.post('/master/atualizar', soMaster, express.raw({ type: () => true, limit: '120mb' }), (req, res) => {
     if (!Buffer.isBuffer(req.body) || req.body.length < 100) throw new ErroNegocio('Escolha o arquivo .zip da atualização.');
-    const r2 = aplicar(req.body);
+    let r2;
+    try { r2 = aplicar(req.body); } catch (err) {
+      if (err instanceof ErroNegocio) throw err;
+      console.error('[Ficou Marcado] Atualização:', err);
+      throw new ErroNegocio(`Não foi possível atualizar (${err.code ?? err.message}). Nada foi alterado ou a versão anterior foi mantida em .versoes.`, 500);
+    }
     auditarMaster(master, req.master.id, 'sistema.atualizar', r2);
     const reinicia = Boolean(process.env.INVOCATION_ID); // rodando pelo systemd: sai e o serviço sobe com o código novo
     res.json({ ok: true, ...r2, reiniciando: reinicia });
