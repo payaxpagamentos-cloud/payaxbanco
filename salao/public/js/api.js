@@ -28,14 +28,15 @@ export class ErroApi extends Error {
   constructor(mensagem, status) { super(mensagem); this.status = status; }
 }
 
-async function chamar(metodo, caminho, corpo, { bruto = false } = {}) {
+async function chamar(metodo, caminho, corpo, { bruto = false, arquivo = null } = {}) {
   const headers = {};
   const s = sessao.get();
   if (s?.token) headers.Authorization = `Bearer ${s.token}`;
-  if (corpo !== undefined) headers['Content-Type'] = 'application/json';
+  if (arquivo) headers['Content-Type'] = 'application/octet-stream';
+  else if (corpo !== undefined) headers['Content-Type'] = 'application/json';
   let resp;
   try {
-    resp = await fetch(`${BASE}/api${caminho}`, { method: metodo, headers, body: corpo === undefined ? undefined : JSON.stringify(corpo) });
+    resp = await fetch(`${BASE}/api${caminho}`, { method: metodo, headers, body: arquivo ?? (corpo === undefined ? undefined : JSON.stringify(corpo)) });
   } catch {
     throw new ErroApi('Sem conexão com o servidor. Verifique a internet.', 0);
   }
@@ -59,4 +60,6 @@ export const api = {
   patch: (c, b) => chamar('PATCH', c, b),
   put: (c, b) => chamar('PUT', c, b),
   del: (c) => chamar('DELETE', c),
+  /** Envia um arquivo inteiro como corpo (ex.: o .zip da atualização). */
+  enviar: (c, arquivo) => chamar('POST', c, undefined, { arquivo }),
 };

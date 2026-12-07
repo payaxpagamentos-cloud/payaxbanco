@@ -11,6 +11,7 @@ const { criarCliente } = require('../lib/evolution');
 const whatsapp = require('../lib/whatsapp');
 const { lerConfigMaster, salvarConfigMaster, auditarMaster } = require('./db');
 const cobranca = require('./cobranca');
+const planos = require('./planos');
 
 /**
  * API do multi-clientes. Decide para onde vai cada chamada:
@@ -36,7 +37,7 @@ function criarDespachante(ger) {
       if (!verificarSenha(req.body?.senha ?? '', m.senha_hash)) throw new ErroNegocio('E-mail ou senha incorretos.', 401);
       if (!m.ativo) throw new ErroNegocio('Usuário desativado.', 401);
       master.prepare('UPDATE master_usuarios SET ultimo_acesso = ? WHERE id = ?').run(new Date().toISOString(), m.id);
-      return res.json({ token: emitirToken(m, {}, 'master'), usuario: { id: m.id, nome: m.nome, email: m.email, perfil: 'master' } });
+      return res.json({ token: emitirToken(m, {}, 'master'), usuario: { id: m.id, nome: m.nome, email: m.email, perfil: 'master', papel: m.papel } });
     }
     const t = ger.porEmail(email);
     if (!t) throw new ErroNegocio('E-mail ou senha incorretos.', 401);
@@ -74,13 +75,19 @@ function criarApiMaster(ger) {
   const r = express.Router();
   r.use((req, _res, next) => {
     const dados = lerTokenBruto(tokenDaRequisicao(req));
-    const u = dados?.aud === 'master' && master.prepare('SELECT id, nome, email, ativo FROM master_usuarios WHERE id = ?').get(dados.sub);
+    const u = dados?.aud === 'master' && master.prepare('SELECT id, nome, email, ativo, papel FROM master_usuarios WHERE id = ?').get(dados.sub);
     if (!u || !u.ativo) return next(new ErroNegocio('Sessão inválida ou expirada.', 401));
     req.master = u;
     next();
   });
 
   r.get('/auth/eu', (req, res) => res.json({ ...req.master, perfil: 'master', plataforma: lerConfigMaster(master).plataforma_nome }));
+  /** Só o master (o administrador da plataforma vê tudo, menos a Configuração). */
+  const soMaster = (req, _res, next) => (req.master.papel === 'master' ? next() : next(new ErroNegocio('Só o master pode fazer isto.', 403)));
+  r.use(require('./financeiro')(master));
+  r.use(planos(master, soMaster));
+  r.use(require('./atualizar')(master, soMaster));
+  r.use(['/master/configuracoes', '/master/usuarios', '/master/auditoria'], soMaster);
   r.post('/auth/senha', (req, res) => {
     const u = master.prepare('SELECT * FROM master_usuarios WHERE id = ?').get(req.master.id);
     if (!verificarSenha(req.body?.atual ?? '', u.senha_hash)) throw new ErroNegocio('Senha atual incorreta.');
@@ -142,12 +149,19 @@ function criarApiMaster(ger) {
       telefone: v.texto(b.telefone, 'o telefone', { max: 30, obrigatorio: false }),
       documento: v.texto(b.documento, 'o CPF/CNPJ', { max: 20, obrigatorio: false }),
       cidade: v.texto(b.cidade, 'a cidade', { max: 60, obrigatorio: false }),
-      plano: v.texto(b.plano || 'Essencial', 'o plano', { max: 40 }),
+      plano: v.texto(b.plano || 'Essencial', 'o plano', { max: 60 }),
       mensalidade_centavos: v.centavos(b.mensalidade_centavos ?? 0, 'a mensalidade'),
+      plano_id: null, adicionais: '[]',
       vencimento_dia: v.inteiro(b.vencimento_dia ?? 10, 'o dia de vencimento', { min: 1, max: 28 }),
       observacoes: v.texto(b.observacoes, 'as observações', { max: 500, obrigatorio: false }),
       inicio_cobranca: v.data(b.inicio_cobranca, 'o início da cobrança', { obrigatorio: false }),
     };
+    if (b.plano_id !== undefined || b.adicionais !== undefined) {
+      const p = planos.resolver(master, b);
+      Object.assign(d, { plano_id: p.plano_id, adicionais: p.adicionais, plano: p.plano_nome ?? d.plano });
+      // Sem valor combinado, a mensalidade é a soma do plano com os adicionais.
+      if (b.mensalidade_centavos === undefined || b.mensalidade_centavos === null || b.mensalidade_centavos === '') d.mensalidade_centavos = p.soma;
+    }
     if (!parcial) Object.assign(d, { admin_nome: b.admin_nome, admin_email: b.admin_email, admin_senha: b.admin_senha });
     return d;
   }
@@ -174,7 +188,7 @@ function criarApiMaster(ger) {
     const t = ger.obter(req.params.id);
     const d = dadosSalao(req.body ?? {}, true);
     master.prepare(`UPDATE saloes SET nome = :nome, responsavel = :responsavel, email = :email, telefone = :telefone, documento = :documento, cidade = :cidade,
-      plano = :plano, mensalidade_centavos = :mensalidade_centavos, vencimento_dia = :vencimento_dia, observacoes = :observacoes,
+      plano = :plano, mensalidade_centavos = :mensalidade_centavos, plano_id = :plano_id, adicionais = :adicionais, vencimento_dia = :vencimento_dia, observacoes = :observacoes,
       inicio_cobranca = COALESCE(:inicio_cobranca, inicio_cobranca) WHERE id = :id`).run({ ...d, id: t.salao.id });
     salvarConfig(t.db, 'salao_nome', d.nome);
     t.salao.nome = d.nome;
@@ -332,14 +346,15 @@ function criarApiMaster(ger) {
     res.json({ ok: true });
   });
 
-  r.get('/master/usuarios', (_req, res) => res.json(master.prepare('SELECT id, nome, email, ativo, ultimo_acesso FROM master_usuarios ORDER BY ativo DESC, nome').all()));
+  r.get('/master/usuarios', (_req, res) => res.json(master.prepare('SELECT id, nome, email, ativo, papel, ultimo_acesso FROM master_usuarios ORDER BY ativo DESC, nome').all()));
+  const papelDe = (p) => (p === 'administrador' ? 'administrador' : 'master');
   r.post('/master/usuarios', (req, res) => {
     const nome = v.texto(req.body?.nome, 'o nome', { max: 80 });
     const email = v.email(req.body?.email, { obrigatorio: true });
     const senha = String(req.body?.senha ?? '');
     if (senha.length < 10) throw new ErroNegocio('A senha do master deve ter pelo menos 10 caracteres.');
     if (master.prepare('SELECT 1 FROM acessos WHERE email = ?').get(email)) throw new ErroNegocio('Este e-mail já é usado num salão.', 409);
-    const id = Number(master.prepare('INSERT INTO master_usuarios (nome, email, senha_hash, criado_em) VALUES (?, ?, ?, ?)').run(nome, email, hashSenha(senha), new Date().toISOString()).lastInsertRowid);
+    const id = Number(master.prepare('INSERT INTO master_usuarios (nome, email, senha_hash, papel, criado_em) VALUES (?, ?, ?, ?, ?)').run(nome, email, hashSenha(senha), papelDe(req.body?.papel), new Date().toISOString()).lastInsertRowid);
     auditarMaster(master, req.master.id, 'master.usuario', { id });
     res.status(201).json({ id });
   });
@@ -347,7 +362,9 @@ function criarApiMaster(ger) {
     const id = Number(req.params.id);
     const ativo = v.booleano(req.body?.ativo ?? 1);
     if (id === req.master.id && !ativo) throw new ErroNegocio('Você não pode desativar a si mesmo.');
-    master.prepare('UPDATE master_usuarios SET nome = ?, ativo = ? WHERE id = ?').run(v.texto(req.body?.nome, 'o nome', { max: 80 }), ativo, id);
+    const papel = req.body?.papel === undefined ? master.prepare('SELECT papel FROM master_usuarios WHERE id = ?').get(id)?.papel : papelDe(req.body.papel);
+    if (id === req.master.id && papel !== 'master') throw new ErroNegocio('Você não pode tirar o seu próprio acesso de master.');
+    master.prepare('UPDATE master_usuarios SET nome = ?, ativo = ?, papel = ? WHERE id = ?').run(v.texto(req.body?.nome, 'o nome', { max: 80 }), ativo, papel, id);
     if (req.body?.senha) {
       if (String(req.body.senha).length < 10) throw new ErroNegocio('A senha do master deve ter pelo menos 10 caracteres.');
       master.prepare('UPDATE master_usuarios SET senha_hash = ? WHERE id = ?').run(hashSenha(req.body.senha), id);

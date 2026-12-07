@@ -66,6 +66,36 @@ CREATE TABLE IF NOT EXISTS faturas (
 );
 CREATE INDEX IF NOT EXISTS ix_faturas_status ON faturas(status, vencimento);
 
+-- Financeiro da plataforma: receitas e despesas lançadas à mão (as mensalidades vêm das faturas).
+CREATE TABLE IF NOT EXISTS lancamentos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tipo TEXT NOT NULL CHECK (tipo IN ('receita','despesa')),
+  descricao TEXT NOT NULL,
+  categoria TEXT NOT NULL DEFAULT 'Outros',
+  valor_centavos INTEGER NOT NULL CHECK (valor_centavos > 0),
+  data TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente','pago')),
+  forma TEXT,
+  pago_em TEXT,
+  salao_id INTEGER REFERENCES saloes(id),
+  observacao TEXT,
+  criado_por INTEGER REFERENCES master_usuarios(id),
+  criado_em TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_lancamentos_data ON lancamentos(data);
+
+-- Planos e serviços mensais vendidos aos salões (a mensalidade do salão = plano + adicionais).
+CREATE TABLE IF NOT EXISTS planos_plataforma (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  nome TEXT NOT NULL,
+  tipo TEXT NOT NULL DEFAULT 'plano' CHECK (tipo IN ('plano','adicional')),
+  valor_centavos INTEGER NOT NULL DEFAULT 0 CHECK (valor_centavos >= 0),
+  descricao TEXT,
+  ativo INTEGER NOT NULL DEFAULT 1,
+  ordem INTEGER NOT NULL DEFAULT 0,
+  criado_em TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS master_auditoria (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   usuario_id INTEGER REFERENCES master_usuarios(id),
@@ -90,7 +120,11 @@ const PADROES = {
 };
 
 /** Colunas incluídas depois (bancos master já instalados recebem com ALTER TABLE). */
-const COLUNAS = { saloes: { inicio_cobranca: 'TEXT', suspenso_auto: 'INTEGER NOT NULL DEFAULT 0' } };
+const COLUNAS = {
+  saloes: { inicio_cobranca: 'TEXT', suspenso_auto: 'INTEGER NOT NULL DEFAULT 0', plano_id: 'INTEGER', adicionais: "TEXT NOT NULL DEFAULT '[]'" },
+  // master: tudo; administrador: tudo menos a Configuração (plataforma, usuários e atualização).
+  master_usuarios: { papel: "TEXT NOT NULL DEFAULT 'master'" },
+};
 
 function abrirMaster(arquivo = config.masterDb) {
   if (arquivo !== ':memory:') fs.mkdirSync(path.dirname(arquivo), { recursive: true });
@@ -104,6 +138,13 @@ function abrirMaster(arquivo = config.masterDb) {
   }
   const ins = db.prepare('INSERT OR IGNORE INTO master_config (chave, valor) VALUES (?, ?)');
   for (const [k, v] of Object.entries(PADROES)) ins.run(k, v ?? '');
+  if (!db.prepare('SELECT 1 FROM planos_plataforma LIMIT 1').get()) {
+    const ins2 = db.prepare('INSERT INTO planos_plataforma (nome, tipo, valor_centavos, descricao, ordem, criado_em) VALUES (?, ?, ?, ?, ?, ?)');
+    const agora = new Date().toISOString();
+    ins2.run('Ficou Marcado', 'plano', 29900, 'Sistema completo: agenda, atendimento, robô do WhatsApp, caixa, comissões e relatórios.', 1, agora);
+    ins2.run('Hospedagem e manutenção do site', 'adicional', 5900, 'Site do salão no ar, com domínio, cadeado e pequenos ajustes.', 2, agora);
+    ins2.run('Gestão de redes sociais', 'adicional', 99000, 'Posts, stories e acompanhamento das redes do salão.', 3, agora);
+  }
   if (!db.prepare('SELECT 1 FROM master_usuarios LIMIT 1').get()) {
     db.prepare('INSERT INTO master_usuarios (nome, email, senha_hash, criado_em) VALUES (?, ?, ?, ?)')
       .run(config.master.nome, config.master.email, hashSenha(config.master.senha), new Date().toISOString());

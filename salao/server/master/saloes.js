@@ -87,12 +87,12 @@ function criarGerenciador(master, { arquivo = (s) => path.join(config.saloesDir,
     for (let i = 2; master.prepare('SELECT 1 FROM saloes WHERE slug = ?').get(slug); i++) slug = `${slugDe(dados.nome)}-${i}`;
     const agora = new Date().toISOString();
     const id = Number(master.prepare(`INSERT INTO saloes (nome, slug, responsavel, email, telefone, documento, cidade, plano, mensalidade_centavos, vencimento_dia, observacoes,
-      inicio_cobranca, criado_em) VALUES (:nome, :slug, :responsavel, :email, :telefone, :documento, :cidade, :plano, :mensalidade_centavos, :vencimento_dia, :observacoes,
-      :inicio_cobranca, :criado_em)`).run({
+      inicio_cobranca, plano_id, adicionais, criado_em) VALUES (:nome, :slug, :responsavel, :email, :telefone, :documento, :cidade, :plano, :mensalidade_centavos, :vencimento_dia, :observacoes,
+      :inicio_cobranca, :plano_id, :adicionais, :criado_em)`).run({
       inicio_cobranca: dados.inicio_cobranca || require('../lib/datas').local().data,
       nome: dados.nome, slug, responsavel: dados.responsavel ?? null, email: dados.email ?? email, telefone: dados.telefone ?? null, documento: dados.documento ?? null,
       cidade: dados.cidade ?? null, plano: dados.plano || 'Essencial', mensalidade_centavos: dados.mensalidade_centavos ?? 0, vencimento_dia: dados.vencimento_dia ?? 10,
-      observacoes: dados.observacoes ?? null, criado_em: agora,
+      observacoes: dados.observacoes ?? null, plano_id: dados.plano_id ?? null, adicionais: dados.adicionais ?? '[]', criado_em: agora,
     }).lastInsertRowid);
     const { db } = obter(id);
     transacao(db, () => {

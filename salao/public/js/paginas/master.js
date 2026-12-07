@@ -6,10 +6,11 @@ import { etiquetaFatura, acoesFatura } from './master-mensalidades.js';
 
 const SITUACAO = { ativo: ['Ativo', 'ok'], suspenso: ['Suspenso', 'aviso'], cancelado: ['Cancelado', 'erro'] };
 const WPP = { open: ['Conectado', 'ok'], connecting: ['Aguardando QR', 'aviso'], close: ['Desconectado', 'erro'] };
-const PLANOS = ['Essencial', 'Profissional', 'Premium'];
+let catalogo = []; // planos e adicionais (Configuração > Planos e serviços)
 const senhaAleatoria = () => Array.from(crypto.getRandomValues(new Uint8Array(9)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
 
 export async function render(raiz) {
+  catalogo = await api.get('/master/planos').catch(() => []);
   let filtro = 'ativo';
   let busca = '';
   let dados = null;
@@ -86,16 +87,50 @@ function camposSalao(s = {}) {
       campo('Telefone', el('input', { name: 'telefone', maxlength: 30, value: s.telefone ?? '' })),
       campo('Cidade', el('input', { name: 'cidade', maxlength: 60, value: s.cidade ?? '', placeholder: 'Cidade/UF' }))),
     campo('E-mail de contato', el('input', { name: 'email', type: 'email', value: s.email ?? '' })),
-    el('div', { class: 'tres' },
-      campo('Plano', el('input', { name: 'plano', list: 'planos-fm', value: s.plano ?? 'Essencial' }), null),
-      campo('Mensalidade (R$)', el('input', { name: 'mensalidade', inputmode: 'decimal', value: s.mensalidade_centavos != null ? reais(s.mensalidade_centavos) : '' })),
-      campo('Vencimento (dia)', el('input', { name: 'vencimento_dia', type: 'number', min: 1, max: 28, value: s.vencimento_dia ?? 10 }))),
+    ...camposPlano(s),
     campo('Início da cobrança', el('input', { name: 'inicio_cobranca', type: 'date', value: s.inicio_cobranca ?? hojeLocal() }), 'Para dar período grátis, coloque uma data futura. A primeira mensalidade vence no primeiro dia de vencimento a partir dessa data.'),
-    el('datalist', { id: 'planos-fm' }, PLANOS.map((p) => el('option', { value: p }))),
     campo('Observações', el('textarea', { name: 'observacoes', maxlength: 500, style: { minHeight: '60px' } }, s.observacoes ?? '')),
   ];
 }
-const lerSalao = (f) => ({ ...f, mensalidade_centavos: paraCentavos(f.mensalidade) || 0, vencimento_dia: Number(f.vencimento_dia) || 10 });
+/** Plano + serviços adicionais: a mensalidade é a soma (pode ser ajustada para um valor combinado). */
+function camposPlano(s) {
+  const selecionados = new Set(JSON.parse(s.adicionais || '[]'));
+  const planos = catalogo.filter((p) => p.tipo === 'plano' && (p.ativo || p.id === s.plano_id));
+  const adicionais = catalogo.filter((p) => p.tipo === 'adicional' && (p.ativo || selecionados.has(p.id)));
+  const novo = s.id === undefined;
+  const planoInicial = s.plano_id ?? (novo ? planos[0]?.id ?? '' : '');
+  const plano = selecao('plano_id', [...planos.map((p) => [p.id, `${p.nome} — ${dinheiro(p.valor_centavos)}/mês`]), ['', 'Personalizado']], planoInicial);
+  const nomeLivre = el('input', { name: 'plano', maxlength: 60, value: s.plano ?? '', placeholder: 'Nome do plano combinado' });
+  const campoNome = campo('Nome do plano', nomeLivre);
+  const valor = el('input', { name: 'mensalidade', inputmode: 'decimal', value: s.mensalidade_centavos != null ? reais(s.mensalidade_centavos) : '' });
+  const soma = el('small', { class: 'mudo' });
+  const caixas = adicionais.map((a) => el('label', { class: 'check', style: { alignItems: 'flex-start' } },
+    el('input', { type: 'checkbox', name: 'adicional', value: a.id, checked: selecionados.has(a.id), onchange: () => recalcular(true) }),
+    el('span', {}, el('b', {}, a.nome), ` + ${dinheiro(a.valor_centavos)}/mês`, a.descricao ? el('div', { class: 'mudo pequeno', style: { fontWeight: 500 } }, a.descricao) : null)));
+  function recalcular(aplicar) {
+    const p = catalogo.find((x) => x.id === Number(plano.value));
+    campoNome.hidden = Boolean(p);
+    const total = (p?.valor_centavos ?? 0) + caixas.filter((c) => c.querySelector('input').checked)
+      .reduce((t, c) => t + (catalogo.find((x) => x.id === Number(c.querySelector('input').value))?.valor_centavos ?? 0), 0);
+    soma.textContent = `Plano + adicionais = ${dinheiro(total)}/mês. Pode ajustar para um valor combinado.`;
+    if (aplicar && (p || caixas.some((c) => c.querySelector('input').checked))) valor.value = reais(total);
+  }
+  plano.addEventListener('change', () => recalcular(true));
+  recalcular(novo);
+  return [
+    el('div', { class: 'duas' }, campo('Plano', plano), campoNome),
+    adicionais.length ? el('div', { class: 'campo' }, el('span', {}, 'Serviços adicionais'), el('div', { class: 'pilha', style: { gap: '8px' } }, caixas)) : null,
+    el('div', { class: 'duas' },
+      el('label', { class: 'campo' }, el('span', {}, 'Mensalidade (R$)'), valor, soma),
+      campo('Vencimento (dia)', el('input', { name: 'vencimento_dia', type: 'number', min: 1, max: 28, value: s.vencimento_dia ?? 10 }))),
+  ];
+}
+const lerSalao = (form) => {
+  const f = Object.fromEntries(new FormData(form));
+  delete f.adicional;
+  return { ...f, plano_id: f.plano_id ? Number(f.plano_id) : null, adicionais: new FormData(form).getAll('adicional').map(Number),
+    mensalidade_centavos: paraCentavos(f.mensalidade) || 0, vencimento_dia: Number(f.vencimento_dia) || 10 };
+};
 
 function novoSalao() {
   return modal('Novo salão', (fechar) => {
@@ -105,7 +140,7 @@ function novoSalao() {
       e.preventDefault();
       acao(ok, async () => {
         const f = Object.fromEntries(new FormData(form));
-        await api.post('/master/saloes', lerSalao(f));
+        await api.post('/master/saloes', lerSalao(form));
         fechar(true);
         modal('Salão criado! 🎉', (f2) => [
           el('p', { class: 'mudo' }, 'Envie o acesso ao responsável. No primeiro acesso, ele troca a senha pelo ícone de engrenagem.'),
@@ -141,7 +176,7 @@ async function detalhe(id) {
       const ok = el('button', { class: 'btn primario' }, 'Salvar dados');
       const form = el('form', { class: 'form', onsubmit: (e) => {
         e.preventDefault();
-        acao(ok, async () => { await api.put(`/master/saloes/${id}`, lerSalao(Object.fromEntries(new FormData(form)))); mudou = true; toast('Dados salvos.'); });
+        acao(ok, async () => { await api.put(`/master/saloes/${id}`, lerSalao(form)); mudou = true; toast('Dados salvos.'); });
       } }, ...camposSalao(s), el('div', { class: 'acoes' }, ok));
       limpar(corpo,
         el('div', { class: 'detalhe-topo' }, el('span', { class: 'avatar' }, iniciais(s.nome)),

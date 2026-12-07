@@ -20,10 +20,11 @@ const PAGINAS = {
   config: { titulo: 'Configurações', icone: 'config', perfis: ['admin'], mod: () => import('./paginas/config.js') },
   master: { titulo: 'Salões', icone: 'balcao', perfis: ['master'], mod: () => import('./paginas/master.js') },
   'master-mensalidades': { titulo: 'Mensalidades', icone: 'dinheiro', perfis: ['master'], mod: () => import('./paginas/master-mensalidades.js') },
-  'master-config': { titulo: 'Plataforma', icone: 'config', perfis: ['master'], mod: () => import('./paginas/master-config.js') },
+  'master-financeiro': { titulo: 'Financeiro', icone: 'grafico', perfis: ['master'], mod: () => import('./paginas/master-financeiro.js') },
+  'master-config': { titulo: 'Configuração', icone: 'config', perfis: ['master'], somenteMaster: true, mod: () => import('./paginas/master-config.js') },
 };
 const MENU = [
-  [null, ['master', 'master-mensalidades', 'master-config', 'atendimento', 'painel', 'agenda', 'profissional']],
+  [null, ['master', 'master-mensalidades', 'master-financeiro', 'master-config', 'atendimento', 'painel', 'agenda', 'profissional']],
   ['Atendimento', ['clientes', 'whatsapp', 'caixa']],
   ['Gestão', ['comissoes', 'relatorios']],
   ['Cadastros', ['equipe', 'servicos', 'produtos', 'fidelidade', 'assinaturas', 'config']],
@@ -41,7 +42,8 @@ const trocarTema = () => {
 
 const raiz = document.getElementById('app');
 let ctx = { usuario: null, salao: 'Salão', parar: null, modulos: {} };
-const permitida = (k) => PAGINAS[k]?.perfis.includes(ctx.usuario.perfil) && (!PAGINAS[k].modulo || ctx.modulos[PAGINAS[k].modulo]);
+const permitida = (k) => PAGINAS[k]?.perfis.includes(ctx.usuario.perfil) && (!PAGINAS[k].modulo || ctx.modulos[PAGINAS[k].modulo])
+  && (!PAGINAS[k].somenteMaster || ctx.usuario.papel !== 'administrador');
 
 window.addEventListener('salao:sair', () => { if (ctx.usuario) { ctx.usuario = null; toast('Sua sessão expirou. Entre novamente.', true); telaLogin(); } });
 
@@ -122,7 +124,7 @@ function shell() {
     el('div', { class: 'rodape' },
       el('div', { class: 'linha', style: { flexWrap: 'nowrap', width: '100%' } },
         el('span', { class: 'avatar' }, iniciais(ctx.usuario.nome)),
-        el('div', { class: 'quem' }, el('b', {}, ctx.usuario.nome), el('small', {}, PERFIS[ctx.usuario.perfil]))),
+        el('div', { class: 'quem' }, el('b', {}, ctx.usuario.nome), el('small', {}, ctx.usuario.papel === 'administrador' ? 'Administrador da plataforma' : PERFIS[ctx.usuario.perfil]))),
       el('div', { class: 'linha', style: { gap: '6px' } },
       el('button', { class: 'btn-icone', title: 'Tema claro/escuro', 'aria-label': 'Trocar tema', onclick: trocarTema }, icone('lua')),
       el('button', { class: 'btn-icone', title: 'Trocar senha', 'aria-label': 'Trocar senha', onclick: trocarSenha }, icone('config')),

@@ -27,7 +27,7 @@ ok "Portas livres"
 
 etapa "Instalando pacotes do sistema"
 apt-get update -qq
-apt-get install -y -qq curl ca-certificates gnupg debian-keyring debian-archive-keyring apt-transport-https openssl tar >/dev/null
+apt-get install -y -qq curl ca-certificates gnupg debian-keyring debian-archive-keyring apt-transport-https openssl tar unzip >/dev/null
 if ! command -v node >/dev/null || ! node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||(a===22&&b>=13)?0:1)'; then
   curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null
   apt-get install -y -qq nodejs >/dev/null
@@ -67,14 +67,19 @@ SALAO_MASTER_NOME=Master Ficou Marcado
 SALAO_SUPORTE=WhatsApp (11) 94335-5979
 SALAO_TRUST_PROXY=1
 SALAO_FUSO=America/Sao_Paulo
+SALAO_SITE_DIR=$SITE
+SALAO_DOMINIO=$DOMINIO
 CFG
   printf 'Ficou Marcado — acesso inicial\n\nSistema: https://app.%s\nPainel master: master@%s\nSenha: %s\n' "$DOMINIO" "$DOMINIO" "$SENHA" > /root/ficoumarcado-acesso.txt
   chmod 600 /root/ficoumarcado-acesso.txt
   NOVO=1
 else
   NOVO=0
+  # Atualização pelo painel (Configuração > Atualizar o sistema) precisa saber onde fica o site.
+  grep -q '^SALAO_SITE_DIR=' "$ENV" || echo "SALAO_SITE_DIR=$SITE" >> "$ENV"
+  grep -q '^SALAO_DOMINIO=' "$ENV" || echo "SALAO_DOMINIO=$DOMINIO" >> "$ENV"
 fi
-chown -R ficoumarcado:ficoumarcado "$BASE"; chmod 600 "$ENV"
+chown -R ficoumarcado:ficoumarcado "$BASE" "$SITE"; chmod 600 "$ENV"
 
 etapa "Serviço do sistema (reinicia sozinho)"
 cat > /etc/systemd/system/ficoumarcado.service <<UNIT

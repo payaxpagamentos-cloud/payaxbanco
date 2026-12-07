@@ -29,6 +29,7 @@ module.exports = {
   producao,
   multi,
   // Multi-clientes: banco master e uma pasta com um banco por salão.
+  dados,
   masterDb: process.env.SALAO_MASTER_DB || path.join(dados, 'master.db'),
   saloesDir: process.env.SALAO_SALOES_DIR || path.join(dados, 'saloes'),
   master: {

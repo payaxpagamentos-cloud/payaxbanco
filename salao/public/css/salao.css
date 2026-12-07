@@ -475,6 +475,7 @@ code { background: var(--vidro-forte); padding: 2px 6px; border-radius: 6px; fon
   .g-painel { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 900px) {
+  [data-fin] { grid-template-columns: minmax(0, 1fr) !important; }
   .shell { grid-template-columns: minmax(0, 1fr); }
   .lateral {
   --texto: #f6f7f2; --mudo: rgba(246, 247, 242, .66); --sutil: rgba(246, 247, 242, .42);
