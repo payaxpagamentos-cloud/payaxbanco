@@ -96,6 +96,20 @@ CREATE TABLE IF NOT EXISTS planos_plataforma (
   criado_em TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS login_falhas (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ip TEXT NOT NULL,
+  email TEXT,
+  criado_em TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_login_falhas ON login_falhas (ip, criado_em);
+CREATE TABLE IF NOT EXISTS ips_bloqueados (
+  ip TEXT PRIMARY KEY,
+  motivo TEXT,
+  ate TEXT,
+  criado_em TEXT NOT NULL,
+  criado_por INTEGER
+);
 CREATE TABLE IF NOT EXISTS master_auditoria (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   usuario_id INTEGER REFERENCES master_usuarios(id),

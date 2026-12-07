@@ -28,8 +28,8 @@ export class ErroApi extends Error {
   constructor(mensagem, status) { super(mensagem); this.status = status; }
 }
 
-async function chamar(metodo, caminho, corpo, { bruto = false, arquivo = null } = {}) {
-  const headers = {};
+async function chamar(metodo, caminho, corpo, { bruto = false, arquivo = null, headers: extras = {} } = {}) {
+  const headers = { ...extras };
   const s = sessao.get();
   if (s?.token) headers.Authorization = `Bearer ${s.token}`;
   if (arquivo) headers['Content-Type'] = 'application/octet-stream';
@@ -62,4 +62,12 @@ export const api = {
   del: (c) => chamar('DELETE', c),
   /** Envia um arquivo inteiro como corpo (ex.: o .zip da atualização). */
   enviar: (c, arquivo) => chamar('POST', c, undefined, { arquivo }),
+  /** Baixa um arquivo autenticado (ex.: backup) e entrega ao navegador para salvar. */
+  async baixar(c, nome, headers = {}) {
+    const resp = await chamar('GET', c, undefined, { bruto: true, headers });
+    const url = URL.createObjectURL(await resp.blob());
+    const a = Object.assign(document.createElement('a'), { href: url, download: nome });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
 };

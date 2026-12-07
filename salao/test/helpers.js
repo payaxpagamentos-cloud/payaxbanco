@@ -3,6 +3,7 @@
 process.env.NODE_ENV = 'test';
 process.env.SALAO_SECRET = 'segredo-de-teste';
 process.env.SALAO_LIMITE_LOGIN = '1000';
+process.env.SALAO_DADOS = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'fm-teste-')); // backups e arquivos dos testes fora do data/
 
 const config = require('../server/config');
 const { abrir } = require('../server/db');

@@ -24,6 +24,7 @@ function criarDespachante(ger) {
   const { master } = ger;
   const r = express.Router();
   const api = criarApiMaster(ger);
+  r.use(require('./servidor').protecao(master)); // IP bloqueado e senhas erradas demais
 
   r.get('/saude', (_req, res) => { master.prepare('SELECT 1').get(); res.json({ ok: true }); });
   r.get('/publico', (_req, res) => {
@@ -88,6 +89,7 @@ function criarApiMaster(ger) {
   r.use(require('./financeiro')(master));
   r.use(planos(master, soMaster));
   r.use(require('./atualizar')(master, soMaster));
+  r.use(require('./servidor')(ger, soMaster));
   r.use(['/master/configuracoes', '/master/usuarios', '/master/auditoria'], soMaster);
   r.post('/auth/senha', (req, res) => {
     const u = master.prepare('SELECT * FROM master_usuarios WHERE id = ?').get(req.master.id);

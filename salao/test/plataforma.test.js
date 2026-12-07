@@ -72,3 +72,32 @@ test('salão demo: criado com dados e logins próprios, sem mensalidade', async 
   assert.equal(det.mensalidade_centavos, 0);
   assert.equal(det.faturas.length, 0);
 });
+
+test('servidor: situação, backup, bloqueio automático de IP e só o master acessa', async (t) => {
+  const api = await iniciar();
+  t.after(api.fechar);
+  const tkM = await api.login(...MASTER);
+  const s = await api.get('/master/servidor', tkM);
+  assert.equal(s.status, 200, JSON.stringify(s.dados));
+  assert.ok(s.dados.memoria.total > 0 && Array.isArray(s.dados.servicos));
+  const b = await api.post('/master/servidor/backups', {}, tkM);
+  assert.equal(b.status, 201, JSON.stringify(b.dados));
+  assert.equal((await api.get('/master/servidor/backups', tkM)).dados.backups[0].nome, b.dados.nome);
+  assert.equal((await api.get(`/master/servidor/backups/${b.dados.nome}`, tkM)).status, 403, 'baixar pede a senha');
+  assert.equal((await api.post('/master/servidor/reiniciar', { senha: 'errada' }, tkM)).status, 403);
+
+  await api.post('/master/usuarios', { nome: 'Adm', email: 'adm2@ficoumarcado.com.br', senha: 'administrador1', papel: 'administrador' }, tkM);
+  const tkAdm = await api.login('adm2@ficoumarcado.com.br', 'administrador1');
+  assert.equal((await api.get('/master/servidor', tkAdm)).status, 403);
+
+  // 10 senhas erradas: o IP fica bloqueado até para quem tem a senha certa.
+  for (let i = 0; i < 10; i++) assert.equal((await api.post('/auth/login', { email: 'ninguem@x.com.br', senha: 'errada' })).status, 401);
+  assert.equal((await api.post('/auth/login', { email: MASTER[0], senha: MASTER[1] })).status, 403);
+  assert.equal((await api.get('/master/servidor/seguranca', tkM)).status, 403, 'IP bloqueado não acessa nem o painel');
+  const bloqueado = api.ger.master.prepare('SELECT * FROM ips_bloqueados').get();
+  assert.ok(bloqueado.ate, 'bloqueio automático tem prazo');
+  api.ger.master.prepare('DELETE FROM ips_bloqueados').run();
+  assert.equal((await api.get('/master/servidor/seguranca', tkM)).dados.falhas_24h, 10);
+  assert.equal((await api.del(`/master/servidor/ips/${encodeURIComponent(bloqueado.ip)}`, tkM)).status, 200);
+  assert.equal((await api.post('/auth/login', { email: MASTER[0], senha: MASTER[1] })).status, 200);
+});
