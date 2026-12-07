@@ -29,10 +29,11 @@ function procurarPacote(dir, prof = 0) {
   }
   return null;
 }
+/** O zip pode trazer outros scripts (ex.: instalar-evolution.sh): vale o instalar-*.sh que tem o pacote dentro. */
 function procurarInstalador(dir, prof = 0) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
-    if (e.isFile() && /^instalar-.*\.sh$/.test(e.name)) return p;
+    if (e.isFile() && /^instalar-.*\.sh$/.test(e.name) && fs.readFileSync(p, 'latin1').includes('\n__PACOTE__\n')) return p;
     if (e.isDirectory() && prof < 3) { const r = procurarInstalador(p, prof + 1); if (r) return r; }
   }
   return null;
