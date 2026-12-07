@@ -556,6 +556,25 @@ code { background: var(--vidro-forte); padding: 2px 6px; border-radius: 6px; fon
   .login-form .ajuda { margin-top: 14px; font-size: 15px; }
 }
 @media (min-width: 1101px) and (max-width: 1360px) { .login-opcoes { font-size: 13.5px; } }
+/* Notebook com zoom do Windows (125–150%): tela bem baixa. Tudo menor, arte em coluna mais estreita. */
+@media (min-width: 1101px) and (max-height: 720px) {
+  .login-tela { grid-template-columns: minmax(0, 56fr) minmax(380px, 44fr); }
+  .login-lado { gap: 10px; padding: 14px 24px; }
+  .login-cartao { width: min(390px, 100%); padding: 20px 28px 18px; border-radius: 22px; }
+  .login-cartao .simbolo { width: 46px; height: 46px; }
+  .login-cartao h2 { font-size: 25px; margin: 0 0 2px; }
+  .login-cartao .sub { margin-bottom: 8px; font-size: 13.5px; }
+  .login-form .rotulo { font-size: 13.5px; margin: 8px 0 5px; }
+  .campo-icone input { height: 42px; font-size: 14.5px; padding: 0 44px 0 44px; }
+  .campo-icone > .ic { left: 14px; width: 18px; height: 18px; }
+  .campo-icone .olho { width: 32px; height: 32px; }
+  .login-opcoes { margin: 10px 0 12px; font-size: 13px; }
+  .login-opcoes input[type=checkbox] { width: 18px; height: 18px; }
+  .btn-entrar { height: 44px; font-size: 16.5px; }
+  .btn-entrar .ic { width: 20px; height: 20px; }
+  .login-form .ajuda { margin-top: 10px; font-size: 13.5px; }
+  .login-lado .copy { font-size: 12.5px; }
+}
 /* Tablet e celular: a arte aparece inteira em cima (sem cortar texto nem foto) e o login logo abaixo. */
 @media (max-width: 1100px) {
   .login-tela { grid-template-columns: minmax(0, 1fr); align-content: start; }

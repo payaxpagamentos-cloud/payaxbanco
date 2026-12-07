@@ -105,6 +105,7 @@ curl -fs http://127.0.0.1:3400/api/saude >/dev/null || { journalctl -u ficoumarc
 ok "Sistema rodando na porta 3400"
 
 etapa "Site e HTTPS"
+IP=$(curl -fs4 -m 8 https://api.ipify.org 2>/dev/null || hostname -I | cut -d' ' -f1)
 [ -f /etc/caddy/Caddyfile ] && cp /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.antes-ficoumarcado.$(date +%s)"
 cat > /etc/caddy/Caddyfile <<CADDY
 $DOMINIO {
@@ -123,6 +124,18 @@ app.$DOMINIO {
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:3400
 }
+
+# Acesso pelo IP, sem cadeado (útil enquanto o DNS não aponta): sistema na porta 80, site na 8080.
+http://$IP {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3400
+}
+
+http://$IP:8080 {
+	root * $SITE
+	encode zstd gzip
+	file_server
+}
 CADDY
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 || erro "Configuração do Caddy inválida."
 systemctl enable -q caddy
@@ -130,13 +143,13 @@ systemctl reload caddy 2>/dev/null || systemctl restart caddy
 ok "Caddy configurado"
 
 if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
-  ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ok "Firewall: portas 80 e 443 liberadas"
+  ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw allow 8080/tcp >/dev/null; ok "Firewall: portas 80 e 443 liberadas"
 fi
 
-IP=$(curl -fs4 https://api.ipify.org 2>/dev/null || hostname -I | cut -d' ' -f1)
 printf '\n\033[1;32m══════════ PRONTO ══════════\033[0m\n'
 echo "Site:     https://$DOMINIO"
 echo "Sistema:  https://app.$DOMINIO"
+echo "Pelo IP (sem cadeado): sistema http://$IP  ·  site http://$IP:8080"
 if [ "$NOVO" = 1 ]; then
   echo "Painel master: master@$DOMINIO"
   echo "Senha:         $SENHA      (guardada também em /root/ficoumarcado-acesso.txt)"
