@@ -213,6 +213,10 @@ module.exports = {
     // seriam cem conexões simultâneas no fornecedor e um pico de processador; aos poucos, a
     // memória medida na rodada seguinte já conta os que acabaram de subir.
     quentesPorRodada: Number(process.env.TV_AO_VIVO_QUENTES_POR_RODADA) || 6,
+    // Proteção do sinal: quando o sinal do fornecedor passa a chegar com perda em vários canais
+    // ao mesmo tempo, a plataforma desliga canais sempre ligados que ninguém está vendo — mas
+    // nunca abaixo desta quantidade (é o padrão do servidor, os 10 mais assistidos).
+    sinalPiso: Math.max(0, Number(process.env.TV_AO_VIVO_SINAL_PISO) || 10),
     // Canal quente só é desligado para aliviar a memória se ninguém o abriu neste intervalo.
     alivioSemUsoMs: 2 * 60_000,
     // Canal que saiu da lista dos sempre ligados é desligado quando fica este tempo sem nenhum

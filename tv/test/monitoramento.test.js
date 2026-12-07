@@ -269,3 +269,58 @@ test('núcleos do processador: o painel mostra os da máquina de verdade, sem li
   assert.doesNotMatch(compose.replace(/^\s*#.*$/gm, ''), /CPUS_APP/);
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'scripts', 'instalar-servidor.sh'), 'utf8'), /^CPUS_APP=/m);
 });
+
+test('sinal chegando com perda: um canal só é do canal; vários juntos é do caminho — ou do servidor, se foi ele que descartou', (t) => {
+  t.after(() => monitoramento._teste.limpar());
+  const agora = Date.now();
+  monitoramento._teste.limpar();
+  monitoramento._teste.amostra({ em: agora - 5000, processador: 12, atrasoMs: 10, memoriaLivreMB: 6000 });
+  const perda = { canal_id: 1, tipo: 'sinal_com_perda', inicio: agora - 25_000, fim: null, pacotes: 340, avisos: 20, ultimo: agora - 2000, detalhe: '' };
+  monitoramento._teste.evento(perda);
+
+  // Só o SBT com perda: defeito do sinal dele no fornecedor.
+  let r = monitoramento.classificar({ inicio: agora - 20_000, fim: agora, canal: canalRtmp, rede: null });
+  assert.equal(r.causa, 'canal');
+  assert.match(r.detalhe, /sinal do SBT chegou com perda \(340 pacotes perdidos\).*Só este canal estava assim/);
+
+  // Vários canais ao mesmo tempo, e o servidor não descartou nada: a perda foi no caminho.
+  const episodio = { inicio: agora - 22_000, fim: null, canais: 14, convertendo: 26, pacotes: 5000, entradaMbps: 98.4, descartados: 0 };
+  monitoramento._teste.episodio(episodio);
+  r = monitoramento.classificar({ inicio: agora - 20_000, fim: agora, canal: canalRtmp, rede: null });
+  assert.equal(r.causa, 'rede');
+  assert.match(r.detalhe, /Outros 13 canais estavam assim ao mesmo tempo, de 26 ligados, com 98,4 Mbps de sinal entrando.*não registrou descarte.*link de entrada do servidor ou saída do fornecedor/);
+  assert.ok(r.provas.some((p) => p.lado === 'limpo' && /Servidor folgado/.test(p.texto)), 'e o servidor folgado fica como prova ao lado');
+
+  // O servidor recebeu e descartou: a perda foi dentro dele.
+  episodio.descartados = 812;
+  r = monitoramento.classificar({ inicio: agora - 20_000, fim: agora, canal: canalRtmp, rede: null });
+  assert.equal(r.causa, 'servidor');
+  assert.match(r.detalhe, /o servidor recebeu e descartou 812 pacotes de sinal.*dentro do servidor/);
+
+  // Servidor sobrecarregado no mesmo instante: quem responde é a sobrecarga, com a perda ao lado.
+  episodio.descartados = 0;
+  monitoramento._teste.amostra({ em: agora - 15_000, processador: 98, atrasoMs: 20, memoriaLivreMB: 4000 });
+  r = monitoramento.classificar({ inicio: agora - 20_000, fim: agora, canal: canalRtmp, rede: null });
+  assert.equal(r.causa, 'servidor');
+  assert.match(r.detalhe, /sobrecarregado: processador em 98%/);
+  assert.ok(r.provas.some((p) => /chegou com perda/.test(p.texto)));
+
+  // Sinal que já saiu corrompido da origem (o conversor avisa, mas nenhum pacote se perdeu no
+  // caminho): é do canal, mesmo com outros canais perdendo pacote no mesmo instante.
+  perda.pacotes = 0;
+  monitoramento._teste.limpar();
+  monitoramento._teste.amostra({ em: agora - 5000, processador: 12, atrasoMs: 10, memoriaLivreMB: 6000 });
+  monitoramento._teste.evento(perda);
+  monitoramento._teste.episodio(episodio);
+  r = monitoramento.classificar({ inicio: agora - 20_000, fim: agora, canal: canalRtmp, rede: null });
+  assert.equal(r.causa, 'canal');
+  assert.match(r.detalhe, /chegou corrompido da origem \(20 avisos do conversor, sem pacote perdido no caminho\)/);
+  perda.pacotes = 340;
+
+  // Outro canal, sem perda nenhuma no sinal dele, não herda a causa.
+  monitoramento._teste.limpar();
+  monitoramento._teste.amostra({ em: agora - 5000, processador: 12, atrasoMs: 10, memoriaLivreMB: 6000 });
+  monitoramento._teste.evento(perda);
+  r = monitoramento.classificar({ inicio: agora - 20_000, fim: agora, canal: { id: 2, nome: 'Band', fonte: 'rtmp' }, rede: null });
+  assert.equal(r.causa, 'indefinido');
+});

@@ -132,6 +132,43 @@ canal convertendo.
 
 Os dois valores são ajustáveis: `TV_AO_VIVO_PEDACOS_INICIO` e `TV_AO_VIVO_PEDACOS_GUARDADOS`.
 
+### Quando ligar canais demais estraga os que já estão no ar
+
+Cada canal ligado é um sinal de 3 a 6 Mbps **entrando** no servidor o tempo todo. O caminho de
+entrada (o link do servidor, ou a saída do fornecedor) tem um limite, e quando a soma dos sinais
+passa dele os pacotes começam a se perder — de todos os canais, não só do último. Na tela do
+assinante isso é imagem quadriculada, verde ou preta, em todos os canais ao mesmo tempo, com o
+processador e a memória do servidor sobrando.
+
+A plataforma mede isso e se protege sozinha:
+
+- **A medida.** O ffmpeg avisa cada pacote que o SRT não conseguiu recuperar (`RCV-DROPPED` e
+  `Packet corrupt`). Os avisos são contados por canal, segundo a segundo. Em Monitoramento, o
+  canal aparece em "Canais com problema" como "sinal com perda"; o cartão "Canais convertendo"
+  mostra quantos Mbps de sinal estão entrando; e "Servidor nas últimas 24 horas" tem o gráfico da
+  entrada, hora a hora.
+- **Perda no caminho não é sinal corrompido na origem.** `RCV-DROPPED` é pacote que se perdeu
+  entre o fornecedor e o servidor. `Packet corrupt` sem `RCV-DROPPED` é sinal que já saiu
+  quebrado de quem o gera: fica anotado no canal ("sinal corrompido na origem") e nunca muda a
+  quantidade de canais ligados.
+- **Onde a perda aconteceu.** Um canal só com perda é defeito daquele sinal no fornecedor.
+  Vários ao mesmo tempo (pelo menos 3, e pelo menos 1 em cada 10 dos ligados) é o caminho. O
+  Monitoramento diz então se o servidor recebeu os pacotes e descartou (contador `RcvbufErrors`
+  do sistema — a perda foi dentro dele) ou se não registrou descarte nenhum (a perda foi antes
+  dele: link de entrada ou fornecedor), e com quantos Mbps entrando isso aconteceu. Esse número é
+  o que se leva ao datacenter ou ao fornecedor.
+- **A proteção.** Com perda em vários canais ao mesmo tempo, a plataforma para de ligar canais
+  sempre ligados e volta à quantidade com que o sinal estava inteiro, desligando do fim da fila
+  (os menos assistidos) os que ninguém está vendo. Se a perda continua, desliga mais 3 por
+  rodada, nunca abaixo de 10 (`TV_AO_VIVO_SINAL_PISO`). Canal com assinante assistindo nunca é
+  desligado, e os que saíram continuam abrindo normalmente quando alguém escolhe.
+- **A nova tentativa.** Depois de 30 minutos com o sinal inteiro ela tenta ligar mais, de 2 em 2
+  canais; se a perda voltar, sai na hora o que entrou por último e a espera triplica (1h30,
+  4h30, até 6 h). Mudar a quantidade em Configurações → Canais ao vivo recomeça do zero.
+
+O Monitoramento só mostra o cartão vermelho do sinal enquanto há perda geral ou a proteção está
+segurando a quantidade de canais; depois, fica uma linha com o que houve nas últimas 24 horas.
+
 ---
 
 ## Conversão sob demanda (é o que faz 116 canais caberem)

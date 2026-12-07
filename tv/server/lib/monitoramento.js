@@ -56,6 +56,12 @@ const amostras = [];   // { em, processador, atrasoMs, memoriaLivreMB, discoLivr
 const minutos = [];    // { em (início do minuto), processador (máx), atrasoMs (máx), memoriaLivreMB (mín), saidaMbps (máx) }
 const eventos = [];    // { canal_id, tipo: 'sinal_parou'|'conversao_caiu', inicio, fim, detalhe }
 const abertos = new Map(); // canal_id → evento 'sinal_parou' em andamento
+// Sinal chegando com perda de pacotes (imagem quadriculada, verde ou preta para todo mundo
+// naquele canal): por canal, enquanto dura (evento 'sinal_com_perda'), e o episódio geral,
+// quando são vários canais ao mesmo tempo — aí o defeito não é de um canal, é do caminho.
+const comPerda = new Map();   // canal_id → evento 'sinal_com_perda' em andamento
+const episodios = [];         // { inicio, fim, canais (máx. ao mesmo tempo), pacotes, entradaMbps (máx.), convertendo (máx.), descartados }
+let episodio = null;
 const tentativasVistas = new Map();
 // Pedidos de vídeo de cada tela (lista e pedaços do ao vivo): quando ela pediu pela última vez e
 // os intervalos em que ficou muda. É o que diz, sem depender do aparelho, se a conexão dele com
@@ -67,6 +73,7 @@ let atraso = null;
 let cpuAntes = null;
 let appAntes = null;
 let redeAntes = null;
+let udpAntes = null;
 
 // ---------------------------------------------------------------- servidor
 
@@ -99,21 +106,48 @@ function lerProcessador() {
   return passouUs > 0 ? Math.min(100, Math.round((100 * (usadoUs - antes.usadoUs)) / (passouUs * nucleos))) : null;
 }
 
-/** Megabits por segundo saindo do servidor (o que vai para os assinantes). */
-function lerSaida() {
+/**
+ * Megabits por segundo saindo do servidor (o que vai para os assinantes) e entrando nele (o
+ * sinal dos canais, vindo do fornecedor). Devolve { saida, entrada }, cada um null sem medida.
+ */
+function lerRede() {
   try {
     const linhas = fs.readFileSync('/proc/net/dev', 'utf8').split('\n').slice(2);
     let bytes = 0;
+    let recebidos = 0;
     for (const l of linhas) {
       const [nome, resto] = l.split(':');
       if (!resto || nome.trim() === 'lo') continue;
-      bytes += Number(resto.trim().split(/\s+/)[8] ?? 0);
+      const campos = resto.trim().split(/\s+/);
+      recebidos += Number(campos[0] ?? 0);
+      bytes += Number(campos[8] ?? 0);
     }
     const agora = Date.now();
     const antes = redeAntes;
-    redeAntes = { bytes, agora };
-    if (!antes || agora <= antes.agora || bytes < antes.bytes) return null;
-    return Math.round(((bytes - antes.bytes) * 8) / ((agora - antes.agora) / 1000) / 1e5) / 10;
+    redeAntes = { bytes, recebidos, agora };
+    if (!antes || agora <= antes.agora) return { saida: null, entrada: null };
+    const mbps = (de, para) => (para < de ? null : Math.round(((para - de) * 8) / ((agora - antes.agora) / 1000) / 1e5) / 10);
+    return { saida: mbps(antes.bytes, bytes), entrada: mbps(antes.recebidos, recebidos) };
+  } catch { return { saida: null, entrada: null }; }
+}
+
+/**
+ * Pacotes de sinal que CHEGARAM ao servidor e foram jogados fora por ele, desde a última
+ * leitura: o sistema não tinha onde guardá-los até a conversão ler (`RcvbufErrors` do UDP, que
+ * é por onde o SRT trafega). É o número que separa "o sinal se perdeu no caminho" de "o sinal
+ * chegou e o servidor não deu conta": no primeiro caso ele fica em zero.
+ */
+function lerDescartados() {
+  try {
+    const linhas = fs.readFileSync('/proc/net/snmp', 'utf8').split('\n').filter((l) => l.startsWith('Udp:'));
+    if (linhas.length < 2) return null;
+    const nomes = linhas[0].split(/\s+/);
+    const valores = linhas[1].split(/\s+/);
+    const total = Number(valores[nomes.indexOf('RcvbufErrors')]);
+    if (!Number.isFinite(total)) return null;
+    const antes = udpAntes;
+    udpAntes = total;
+    return antes === null || total < antes ? null : total - antes;
   } catch { return null; }
 }
 
@@ -138,6 +172,7 @@ function lerApp() {
 
 function amostrar() {
   const { memoriaLivreMB } = aovivo.recursos();
+  const rede = lerRede();
   const amostra = {
     em: Date.now(),
     processador: lerProcessador(),
@@ -145,7 +180,10 @@ function amostrar() {
     atrasoMs: atraso ? Math.round(atraso.percentile(99) / 1e6) : null,
     memoriaLivreMB,
     discoLivreGB: lerDisco(),
-    saidaMbps: lerSaida(),
+    saidaMbps: rede.saida,
+    // O sinal dos canais entrando, e o que dele o servidor recebeu e descartou (ver `lerDescartados`).
+    entradaMbps: rede.entrada,
+    descartados: lerDescartados(),
     conversoes: aovivo.idsConvertendo().length,
     appNucleos: lerApp(),
     // Quantos pedidos de vídeo foram atendidos nestes 10 s, e para quantas telas.
@@ -164,7 +202,7 @@ function amostrar() {
   const minuto = Math.floor(amostra.em / 60_000) * 60_000;
   let m = minutos.at(-1);
   if (!m || m.em !== minuto) {
-    m = { em: minuto, processador: null, atrasoMs: null, memoriaLivreMB: null, saidaMbps: null };
+    m = { em: minuto, processador: null, atrasoMs: null, memoriaLivreMB: null, saidaMbps: null, entradaMbps: null };
     minutos.push(m);
     if (minutos.length > GUARDA_MINUTOS) minutos.splice(0, minutos.length - GUARDA_MINUTOS);
   }
@@ -174,6 +212,7 @@ function amostrar() {
   m.atrasoMs = maior(m.atrasoMs, amostra.atrasoMs);
   m.memoriaLivreMB = menor(m.memoriaLivreMB, amostra.memoriaLivreMB);
   m.saidaMbps = maior(m.saidaMbps, amostra.saidaMbps);
+  m.entradaMbps = maior(m.entradaMbps, amostra.entradaMbps ?? null);
 }
 
 const sobrecarga = (a) => {
@@ -213,12 +252,68 @@ function vigiarCanais() {
       abertos.delete(id);
     }
   }
+  vigiarPerda(agora);
   // Canal que parou de converter com o sinal parado: o acontecimento termina aí.
   for (const [id, ev] of abertos) {
     if (!aovivo.idsConvertendo().includes(id)) { ev.fim = agora; abertos.delete(id); }
   }
   const limite = agora - GUARDA_EVENTOS_MS;
   while (eventos.length && (eventos[0].fim ?? agora) < limite) eventos.shift();
+}
+
+/** Perda sem repetir por este tempo: o acontecimento daquele canal terminou. */
+const PERDA_ACABOU_MS = 20_000;
+
+/**
+ * O sinal que chegou com perda: abre, alimenta e fecha o acontecimento de cada canal, e o
+ * episódio geral quando são vários ao mesmo tempo (a mesma régua da proteção do conversor).
+ */
+function vigiarPerda(agora = Date.now()) {
+  // Só segundos já fechados, para nenhum pacote ser contado duas vezes nem pela metade.
+  const ate = Math.floor(agora / 1000) * 1000 - 1;
+  for (const [id, ev] of comPerda) {
+    const novo = aovivo.defeitosDoSinal(GUARDA_EVENTOS_MS, ate, ev.contadoAte + 1).find((d) => d.id === id);
+    if (novo) { ev.pacotes += novo.pacotes; ev.avisos += novo.avisos; ev.ultimo = novo.ultimo; ev.contadoAte = ate; }
+    if (agora - ev.ultimo > PERDA_ACABOU_MS || !aovivo.idsConvertendo().includes(id)) {
+      ev.fim = ev.ultimo + 1000;
+      comPerda.delete(id);
+    }
+  }
+  for (const d of aovivo.defeitosDoSinal(PERDA_ACABOU_MS, ate)) {
+    if (comPerda.has(d.id)) continue;
+    const ev = { canal_id: d.id, tipo: 'sinal_com_perda', inicio: d.primeiro, fim: null, pacotes: d.pacotes, avisos: d.avisos, ultimo: d.ultimo, contadoAte: ate, detalhe: 'o sinal chegou do fornecedor com pacotes faltando' };
+    comPerda.set(d.id, ev);
+    eventos.push(ev);
+  }
+
+  const saude = aovivo.saudeDoSinal(agora);
+  const ultima = amostras.at(-1);
+  if (saude.doente) {
+    if (!episodio) {
+      // A perda começa uns segundos antes de virar episódio (é preciso ela se repetir): o que o
+      // servidor mediu nesse meio minuto anterior também conta.
+      const antes = amostras.filter((a) => a.em >= agora - 40_000);
+      episodio = {
+        inicio: agora, fim: null, canais: 0, pacotes: 0, convertendo: 0, amostraVista: ultima?.em ?? 0,
+        entradaMbps: antes.reduce((m, a) => (Number.isFinite(a.entradaMbps) ? Math.max(m ?? 0, a.entradaMbps) : m), null),
+        descartados: antes.reduce((t, a) => t + (Number.isFinite(a.descartados) ? a.descartados : 0), 0),
+      };
+      episodios.push(episodio);
+    }
+    episodio.canais = Math.max(episodio.canais, saude.comDefeito.length);
+    episodio.convertendo = Math.max(episodio.convertendo, saude.convertendo);
+    episodio.pacotes = Math.max(episodio.pacotes, saude.comDefeito.reduce((t, d) => t + d.pacotes, 0));
+    episodio.visto = agora;
+    if (ultima && ultima.em > episodio.amostraVista) {
+      episodio.amostraVista = ultima.em;
+      if (Number.isFinite(ultima.entradaMbps)) episodio.entradaMbps = Math.max(episodio.entradaMbps ?? 0, ultima.entradaMbps);
+      if (Number.isFinite(ultima.descartados)) episodio.descartados += ultima.descartados;
+    }
+  } else if (episodio && agora - episodio.visto > PERDA_ACABOU_MS) {
+    episodio.fim = episodio.visto;
+    episodio = null;
+  }
+  while (episodios.length && (episodios[0].fim ?? agora) < agora - GUARDA_EVENTOS_MS) episodios.shift();
 }
 
 // ---------------------------------------------------------------- pedidos de cada tela
@@ -380,6 +475,30 @@ function classificar({ inicio, fim, canal = null, rede = null, prova = null, con
       decidir('canal', por('nosso', `O sinal do ${nome} parou de chegar do fornecedor${s > 0 ? ` por ${s} s` : ''}.`));
     }
     if (caiu) decidir('canal', por('nosso', `A conexão com o fornecedor do ${nome} caiu e reconectou (${caiu.detalhe}).`));
+    // O sinal chegou com pacotes faltando: a imagem quebra para todos os que assistem ao canal.
+    // Se eram vários canais ao mesmo tempo, o defeito é do caminho de entrada, não do canal — e
+    // o contador do sistema diz se os pacotes se perderam antes do servidor ou dentro dele.
+    const perda = doCanal.find((e) => e.tipo === 'sinal_com_perda');
+    if (perda && !perda.pacotes) {
+      // Nenhum pacote se perdeu no caminho: o sinal já saiu corrompido de quem o gera.
+      decidir('canal', por('nosso', `O sinal do ${nome} chegou corrompido da origem (${vezes(perda.avisos, 'aviso', 'avisos')} do conversor, sem pacote perdido no caminho): a imagem quebra para todos os que assistem ao canal, e o defeito é do sinal dele no fornecedor.`));
+    } else if (perda) {
+      const geral = episodios.find((e) => e.inicio <= janelaFim && (e.fim ?? Date.now()) >= janelaIni);
+      const texto = `O sinal do ${nome} chegou com perda (${vezes(perda.pacotes, 'pacote perdido', 'pacotes perdidos')}): a imagem quebra para todos os que assistem ao canal.`;
+      // Servidor sobrecarregado no mesmo instante: a perda é mostrada, e quem responde por ela
+      // é a sobrecarga (o passo 2, logo abaixo, decide).
+      const sobrecarregado = amostras.some((a) => a.em >= janelaIni && a.em <= janelaFim + AMOSTRA_MS && sobrecarga(a).length);
+      if (sobrecarregado) por('nosso', texto);
+      else if (!geral) decidir('canal', por('nosso', `${texto} Só este canal estava assim: o defeito é do sinal dele no fornecedor.`));
+      else {
+        const entrada = geral.entradaMbps ? `, com ${br(geral.entradaMbps)} Mbps de sinal entrando` : '';
+        if (geral.descartados > 0) {
+          decidir('servidor', por('nosso', `${texto} Outros ${geral.canais - 1} canais estavam assim ao mesmo tempo${entrada}, e o servidor recebeu e descartou ${vezes(geral.descartados, 'pacote', 'pacotes')} de sinal por falta de espaço de recepção: a perda aconteceu dentro do servidor.`));
+        } else {
+          decidir('rede', por('nosso', `${texto} Outros ${geral.canais - 1} canais estavam assim ao mesmo tempo, de ${geral.convertendo} ligados${entrada}, e o servidor não registrou descarte de pacote na recepção: a perda aconteceu no caminho até ele (link de entrada do servidor ou saída do fornecedor).`));
+        }
+      }
+    }
     if (p.lista_parada_s >= LISTA_PARADA_S) {
       decidir('canal', por('nosso', `O aparelho recebeu a lista do ${nome} por ${Math.round(p.lista_parada_s)} s sem nenhum pedaço novo: o vídeo do canal não estava sendo produzido.`));
     }
@@ -661,12 +780,14 @@ function resumo(db, { assinante = '' } = {}) {
   const nomes = new Map(db.prepare('SELECT id, nome, numero FROM canais').all().map((c) => [c.id, c]));
   const porCanal = new Map();
   const doCanal = (id) => {
-    if (!porCanal.has(id)) porCanal.set(id, { canal_id: id, nome: nomes.get(id)?.nome ?? `Canal ${id}`, numero: nomes.get(id)?.numero ?? null, sinal_parou: 0, segundos_parado: 0, quedas: 0, travamentos: 0 });
+    if (!porCanal.has(id)) porCanal.set(id, { canal_id: id, nome: nomes.get(id)?.nome ?? `Canal ${id}`, numero: nomes.get(id)?.numero ?? null, sinal_parou: 0, segundos_parado: 0, quedas: 0, perdas: 0, corrompido: 0, pacotes_perdidos: 0, travamentos: 0 });
     return porCanal.get(id);
   };
   for (const e of eventos) {
     const c = doCanal(e.canal_id);
-    if (e.tipo === 'sinal_parou') { c.sinal_parou += 1; c.segundos_parado += Math.round(((e.fim ?? agora) - e.inicio) / 1000); } else c.quedas += 1;
+    if (e.tipo === 'sinal_parou') { c.sinal_parou += 1; c.segundos_parado += Math.round(((e.fim ?? agora) - e.inicio) / 1000); }
+    else if (e.tipo === 'sinal_com_perda') { if (e.pacotes > 0) c.perdas += 1; else c.corrompido += 1; c.pacotes_perdidos += e.pacotes; }
+    else c.quedas += 1;
   }
   for (const r of db.prepare('SELECT canal_id, COUNT(*) AS n FROM travamentos WHERE criado_em >= ? AND canal_id IS NOT NULL GROUP BY canal_id').all(desde)) {
     doCanal(r.canal_id).travamentos = r.n;
@@ -697,8 +818,8 @@ function resumo(db, { assinante = '' } = {}) {
   for (const m of minutos) {
     const hora = Math.floor(m.em / 3_600_000) * 3_600_000;
     let h = horas.at(-1);
-    if (!h || h.em !== hora) { h = { em: new Date(hora).toISOString(), processador: null, atrasoMs: null, memoriaLivreMB: null, saidaMbps: null, _em: hora }; horas.push(h); }
-    for (const k of ['processador', 'atrasoMs', 'saidaMbps']) if (m[k] !== null) h[k] = Math.max(h[k] ?? 0, m[k]);
+    if (!h || h.em !== hora) { h = { em: new Date(hora).toISOString(), processador: null, atrasoMs: null, memoriaLivreMB: null, saidaMbps: null, entradaMbps: null, _em: hora }; horas.push(h); }
+    for (const k of ['processador', 'atrasoMs', 'saidaMbps', 'entradaMbps']) if (m[k] !== null && m[k] !== undefined) h[k] = Math.max(h[k] ?? 0, m[k]);
     if (m.memoriaLivreMB !== null) h.memoriaLivreMB = Math.min(h.memoriaLivreMB ?? Infinity, m.memoriaLivreMB);
   }
 
@@ -741,8 +862,24 @@ function resumo(db, { assinante = '' } = {}) {
       segundos: Math.round((agora - e.inicio) / 1000),
     })),
     travamentos_24h: porCausa,
-    canais: [...porCanal.values()].filter((c) => c.sinal_parou || c.quedas || c.travamentos)
-      .sort((a, b) => (b.travamentos + b.sinal_parou + b.quedas) - (a.travamentos + a.sinal_parou + a.quedas)).slice(0, 30),
+    // O sinal que chega do fornecedor: quem está com perda agora, se é geral (vários canais ao
+    // mesmo tempo), quanto de sinal está entrando e o que a proteção dos sempre ligados fez.
+    sinal: {
+      com_perda_agora: [...comPerda.values()].filter((e) => e.pacotes > 0 && agora - e.ultimo <= PERDA_ACABOU_MS)
+        .map((e) => ({ canal_id: e.canal_id, nome: nomes.get(e.canal_id)?.nome ?? `Canal ${e.canal_id}`, pacotes: e.pacotes })),
+      geral_agora: Boolean(episodio),
+      entrada_mbps: ultima?.entradaMbps ?? null,
+      pico_entrada_mbps: minutos.reduce((m, x) => (x.entradaMbps === null || x.entradaMbps === undefined ? m : Math.max(m ?? 0, x.entradaMbps)), null),
+      // O último episódio geral das 24 h: quando, quantos canais, com quanto sinal entrando e onde a perda aconteceu.
+      episodio: episodios.length ? (({ inicio, fim, canais, convertendo, entradaMbps, descartados }) => ({
+        inicio: new Date(inicio).toISOString(), fim: fim ? new Date(fim).toISOString() : null, canais, convertendo,
+        entrada_mbps: entradaMbps, descartados, onde: descartados > 0 ? 'servidor' : 'caminho',
+      }))(episodios.at(-1)) : null,
+      episodios_24h: episodios.length,
+      protecao: aovivo.sinalDosQuentes(),
+    },
+    canais: [...porCanal.values()].filter((c) => c.sinal_parou || c.quedas || c.perdas || c.corrompido || c.travamentos)
+      .sort((a, b) => (b.travamentos + b.sinal_parou + b.quedas + b.perdas + b.corrompido) - (a.travamentos + a.sinal_parou + a.quedas + a.perdas + a.corrompido)).slice(0, 30),
     ultimos,
     horas: horas.map(({ _em, ...h }) => h),
   };
@@ -762,7 +899,9 @@ function ligar() {
 const _teste = {
   evento: (e) => eventos.push(e),
   amostra: (a) => amostras.push(a),
-  limpar: () => { eventos.length = 0; amostras.length = 0; minutos.length = 0; abertos.clear(); telas.clear(); contagem = { pedidos: 0, telas: new Set() }; },
+  episodio: (e) => episodios.push(e),
+  vigiarPerda,
+  limpar: () => { eventos.length = 0; amostras.length = 0; minutos.length = 0; abertos.clear(); comPerda.clear(); episodios.length = 0; episodio = null; telas.clear(); contagem = { pedidos: 0, telas: new Set() }; },
 };
 
 module.exports = {

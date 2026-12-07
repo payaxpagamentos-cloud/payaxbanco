@@ -145,6 +145,190 @@ let quentesPorAudiencia = new Set();
 let quentesNaRodadaAnterior = new Set();
 const esfriando = new Set();
 
+// ---------------------------------------------------------------- o sinal que chega
+//
+// O sinal SRT vem do fornecedor em pacotes. Pacote que se perde no caminho e não é reenviado a
+// tempo vira imagem quadriculada, verde ou preta — para TODOS os assinantes daquele canal, e
+// sem que servidor, conversão ou player tenham feito nada errado. O ffmpeg avisa cada perda no
+// stderr (medido com ffmpeg 6.1 + libsrt, derrubando pacotes de propósito no caminho):
+//
+//   …/SRT:TsbPd!W:SRT.br: @123: RCV-DROPPED 37 packet(s). Packet seqno %456 delayed for 12 ms
+//   [mpegts @ 0x…] Packet corrupt (stream = 0, dts = 123456).
+//   [in#0/mpegts @ 0x…] corrupt input packet in stream 0
+//
+// Aqui cada aviso é contado por canal, segundo a segundo. É o que deixa o Monitoramento dizer
+// COM PROVA que a imagem ruim veio de antes do servidor, e o que faz a plataforma parar de
+// ligar canais quando ligar mais um passa a estragar os que já estavam no ar (ver `vigiarSinal`).
+const AVISO_DE_PERDA = /RCV-DROPPED\s+(\d+)\s+packet/i;
+const AVISO_DE_CORROMPIDO = /Packet corrupt|corrupt input packet/i;
+const AVISO_REPETIDO = /Last message repeated (\d+) times/i;
+// Os primeiros segundos de uma conexão não contam: o sinal é pego no meio de um quadro e o
+// primeiro pacote pode vir pela metade sem que nada tenha se perdido.
+const CARENCIA_DO_SINAL_MS = 10_000;
+const GUARDA_DEFEITOS_MS = 5 * 60_000;
+// "Com defeito" para a proteção: perda em pelo menos 3 segundos diferentes dos últimos 30. Uma
+// perda isolada é um engasgo de rede; perda que se repete é sinal chegando estragado.
+const JANELA_DO_SINAL_MS = 30_000;
+const SEGUNDOS_COM_DEFEITO = 3;
+
+function anotarDefeito(estado, linha, agoraMs = Date.now()) {
+  let pacotes = 0;
+  let avisos = 0;
+  const perda = AVISO_DE_PERDA.exec(linha);
+  const repetido = !perda && AVISO_REPETIDO.exec(linha);
+  if (perda) { pacotes = Number(perda[1]) || 1; avisos = 1; }
+  else if (AVISO_DE_CORROMPIDO.test(linha)) avisos = 1;
+  else if (repetido && estado.ultimaLinhaFoiDefeito) avisos = Number(repetido[1]) || 1;
+  if (!repetido) estado.ultimaLinhaFoiDefeito = avisos > 0;
+  if (!avisos || agoraMs - (estado.ligadoEm ?? 0) < CARENCIA_DO_SINAL_MS) return;
+  const segundo = Math.floor(agoraMs / 1000) * 1000;
+  const lista = estado.defeitos ?? (estado.defeitos = []);
+  const ultimo = lista.at(-1);
+  if (ultimo && ultimo.em === segundo) { ultimo.pacotes += pacotes; ultimo.avisos += avisos; }
+  else lista.push({ em: segundo, pacotes, avisos });
+  while (lista.length && lista[0].em < agoraMs - GUARDA_DEFEITOS_MS) lista.shift();
+}
+
+/**
+ * Os canais cujo sinal chegou com defeito nos últimos `janelaMs`: quantos pacotes se perderam,
+ * em quantos segundos diferentes e quando foi o último. Só os que tiveram algum defeito.
+ */
+function defeitosDoSinal(janelaMs = JANELA_DO_SINAL_MS, agoraMs = Date.now(), desdeMs = 0) {
+  const saida = [];
+  const de = Math.max(agoraMs - janelaMs, desdeMs);
+  for (const [id, e] of vivos) {
+    const doPeriodo = (e.defeitos ?? []).filter((d) => d.em >= de && d.em <= agoraMs);
+    if (!doPeriodo.length) continue;
+    saida.push({
+      id, nome: e.nome, numero: e.numero,
+      pacotes: doPeriodo.reduce((t, d) => t + d.pacotes, 0),
+      avisos: doPeriodo.reduce((t, d) => t + d.avisos, 0),
+      segundos: doPeriodo.length,
+      // Segundos com pacote perdido NO CAMINHO (aviso do SRT). Os outros são pacote que já saiu
+      // corrompido da origem: defeito daquele sinal, que nada tem a ver com quantos canais há ligados.
+      segundosDePerda: doPeriodo.filter((d) => d.pacotes > 0).length,
+      primeiro: doPeriodo[0].em,
+      ultimo: doPeriodo.at(-1).em,
+    });
+  }
+  return saida;
+}
+
+/**
+ * O retrato do sinal agora: quantos canais convertendo, quais com defeito repetido e se isso
+ * já é "o sinal está chegando estragado" (vários canais ao mesmo tempo: pelo menos 3, e pelo
+ * menos 1 em cada 10 dos que estão no ar). Um canal sozinho com defeito é problema daquele
+ * canal no fornecedor, e não muda nada na quantidade de canais ligados.
+ */
+function saudeDoSinal(agoraMs = Date.now(), desdeMs = 0) {
+  const convertendo = [...vivos.values()].filter((e) => e.processo).length;
+  // Só conta perda no caminho (SRT). Sinal corrompido na origem fica registrado no canal, mas
+  // não é motivo para mexer na quantidade de canais ligados.
+  const comDefeito = defeitosDoSinal(JANELA_DO_SINAL_MS, agoraMs, desdeMs).filter((d) => d.segundosDePerda >= SEGUNDOS_COM_DEFEITO);
+  const minimo = Math.max(3, Math.ceil(convertendo / 10));
+  return { convertendo, comDefeito, minimo, doente: comDefeito.length >= minimo };
+}
+
+// A proteção dos canais sempre ligados contra sinal chegando estragado.
+//
+// O que se viu no servidor do cliente: com poucos canais sempre ligados a imagem é limpa; ao
+// ligar todos, TODOS passam a picotar, com processador e memória sobrando. É o caminho de
+// entrada (link do servidor ou saída do fornecedor) que não comporta tantos sinais juntos, e
+// daí em diante cada canal a mais estraga os que já estavam no ar.
+//
+//  · `bom`: com quantos canais sempre ligados o sinal chegou inteiro pela última vez.
+//  · Defeito em vários canais ao mesmo tempo: para de ligar e volta a `bom`, desligando do fim
+//    da fila (os menos assistidos) os que ninguém está vendo. Esses seguem abrindo sob demanda.
+//  · Continua com defeito: desliga mais 3 por rodada, até o piso de 10 (o padrão do servidor).
+//  · `teto`: dali não passa até a hora de tentar de novo (30 min, depois 1h30, 4h30, 6 h). A
+//    tentativa sobe de 2 em 2, e ao primeiro defeito volta ao `bom` na hora.
+//  · Salvar a escolha de canais no painel zera tudo e recomeça (ver `esquecerSinal`).
+const pisoDaGuarda = () => config.aoVivo.sinalPiso;
+const ESPERA_DA_GUARDA_MS = 30 * 60_000;
+const ESPERA_MAXIMA_DA_GUARDA_MS = 6 * 3600_000;
+const guardaNova = () => ({ teto: null, bom: null, desde: null, voltarEm: null, esperaMs: ESPERA_DA_GUARDA_MS, cautela: false, rodadasBoas: 0, avaliadaEm: 0, cortouEm: 0, doente: false, comDefeito: 0, desligados: 0, pedidos: 0 });
+let guarda = guardaNova();
+
+/** A operação mexeu na escolha dos canais sempre ligados: a proteção começa do zero. */
+function esquecerSinal() { guarda = guardaNova(); }
+
+/**
+ * Uma rodada da proteção. Devolve o motivo de não ligar mais canais agora, ou null.
+ * @param {{id:number, numero:number, nome:string}[]} quentes os sempre ligados, na ordem em que sobem
+ * @param {Set<number>} manuais números marcados à mão no .env (nunca desligados por aqui)
+ */
+function vigiarSinal(quentes, manuais, agoraMs = Date.now()) {
+  const ligados = quentes.filter((c) => vivos.has(c.id));
+  guarda.pedidos = quentes.length;
+  // Uma rodada a cada 30 s. Chamada fora de hora (salvar no painel, sair do descanso) só
+  // repete o que a última rodada decidiu: a janela de 30 s do sinal ainda é a mesma.
+  if (agoraMs - guarda.avaliadaEm >= 20_000) {
+    guarda.avaliadaEm = agoraMs;
+    // Depois de desligar canais, só vale o que o sinal fez dali em diante (com 5 s de folga
+    // para os processos saírem): a perda de antes do corte não pode pedir um corte novo.
+    const saude = saudeDoSinal(agoraMs, guarda.cortouEm ? guarda.cortouEm + 5000 : 0);
+    guarda.doente = saude.doente;
+    guarda.comDefeito = saude.comDefeito.length;
+    if (!saude.doente) {
+      guarda.rodadasBoas += 1;
+      guarda.bom = ligados.length;
+      // Chegou a hora de tentar de novo, com o sinal inteiro há pelo menos 2 minutos.
+      if (guarda.teto !== null && agoraMs >= guarda.voltarEm && guarda.rodadasBoas >= 4) { guarda.teto = null; guarda.cautela = true; }
+      // Todos ligados e inteiros por 5 minutos: o episódio acabou.
+      if (guarda.cautela && guarda.teto === null && ligados.length >= quentes.length && guarda.rodadasBoas >= 10) guarda = { ...guardaNova(), bom: ligados.length, avaliadaEm: agoraMs };
+    } else {
+      guarda.rodadasBoas = 0;
+      const primeira = guarda.teto === null;
+      const alvo = Math.max(pisoDaGuarda(), primeira ? Math.min(guarda.bom ?? ligados.length, ligados.length) : ligados.length - 3);
+      let sobra = ligados.length - alvo;
+      let restam = ligados.length;
+      const assistido = agoraMs - config.aoVivo.esfriarSemUsoMs;
+      for (const c of [...ligados].reverse()) {
+        if (sobra <= 0) break;
+        // Quem tem assinante assistindo (ou acabou de abrir) fica; os marcados à mão também.
+        if (manuais.has(c.numero) || (vivos.get(c.id).pedidoEm ?? 0) >= assistido) continue;
+        desligar(c.id);
+        quentesPorAudiencia.delete(c.id);
+        sobra -= 1;
+        restam -= 1;
+        guarda.desligados += 1;
+        guarda.cortouEm = agoraMs;
+      }
+      guarda.teto = Math.max(pisoDaGuarda(), restam);
+      if (primeira) {
+        guarda.desde = guarda.desde ?? agoraMs;
+        guarda.cautela = false;
+        guarda.voltarEm = agoraMs + guarda.esperaMs;
+        guarda.esperaMs = Math.min(guarda.esperaMs * 3, ESPERA_MAXIMA_DA_GUARDA_MS);
+      }
+    }
+  }
+  // Teto que não aperta ninguém (há menos canais pedidos do que ele) não é notícia.
+  if (guarda.teto === null || guarda.teto >= quentes.length) return null;
+  const faltam = Math.max(1, Math.ceil((guarda.voltarEm - agoraMs) / 60_000));
+  return `o sinal do fornecedor ${guarda.doente ? `está chegando com perda em ${guarda.comDefeito} canais ao mesmo tempo` : 'chegou com perda em vários canais ao mesmo tempo'} `
+    + `(pacotes do sinal que não chegaram — o Monitoramento diz onde se perderam): a plataforma parou em ${guarda.teto} canais sempre ligados para não estragar os que estão no ar. `
+    + `Os demais abrem normalmente quando o assinante escolhe. Nova tentativa de ligar mais em ${faltam >= 90 ? `${Math.round(faltam / 60)} h` : `${faltam} min`}`;
+}
+
+/** O retrato da proteção, para o painel. Null quando ela nunca precisou agir. */
+function sinalDosQuentes(agoraMs = Date.now()) {
+  // "Segurando" é só quando o teto deixa de fora algum canal que a operação pediu: com os 10 do
+  // padrão do servidor, por exemplo, a proteção não tem o que segurar — e não aparece.
+  const segurando = guarda.teto !== null && guarda.teto < (guarda.pedidos ?? 0);
+  const tentando = guarda.cautela && guarda.teto === null;
+  if (!segurando && !tentando) return null;
+  return {
+    segurando,
+    parou_em: segurando ? guarda.teto : null,
+    desde: guarda.desde ? new Date(guarda.desde).toISOString() : null,
+    volta_em: segurando && guarda.voltarEm ? new Date(guarda.voltarEm).toISOString() : null,
+    volta_min: segurando && guarda.voltarEm ? Math.max(1, Math.ceil((guarda.voltarEm - agoraMs) / 60_000)) : null,
+    tentando,
+    desligados: guarda.desligados,
+  };
+}
+
 /** Espera entre reconexões: 2s, 4s, 8s… até 60s. */
 const esperaDaTentativa = (n) => Math.min(2000 * (2 ** Math.max(0, n - 1)), 60_000);
 
@@ -221,6 +405,9 @@ function ligar(canal, db) {
   const estado = atual ?? { tentativas: 0, erro: null, desde: null, processo: null, parando: false, proxima: null };
   estado.parando = false;
   estado.ultimoUso = Date.now();
+  // Quando esta conversão ligou, e os defeitos do sinal que chegou desde então (ver `anotarDefeito`).
+  estado.ligadoEm = Date.now();
+  estado.defeitos = [];
   // O número fica guardado porque é por ele que a operação marca um canal como sempre quente
   // (TV_AO_VIVO_QUENTES), e a limpeza de ociosos precisa saber quem não pode desligar.
   estado.numero = canal.numero;
@@ -281,7 +468,14 @@ function ligar(canal, db) {
   estado.desde = new Date().toISOString();
 
   let ultimasLinhas = '';
-  processo.stderr.on('data', (d) => { ultimasLinhas = `${ultimasLinhas}${d}`.slice(-2000); });
+  let meiaLinha = '';
+  processo.stderr.on('data', (d) => {
+    ultimasLinhas = `${ultimasLinhas}${d}`.slice(-2000);
+    // Linha a linha, para contar o que o sinal perdeu no caminho (ver `anotarDefeito`).
+    const linhas = `${meiaLinha}${d}`.split('\n');
+    meiaLinha = linhas.pop().slice(-500);
+    for (const l of linhas) anotarDefeito(estado, l);
+  });
 
   processo.on('error', (err) => {
     estado.erro = err.code === 'ENOENT' ? 'ffmpeg não encontrado no servidor.' : err.message;
@@ -513,16 +707,27 @@ function sincronizar(db) {
       if ((e.ultimoUso ?? 0) < Date.now() - config.aoVivo.esfriarSemUsoMs) { desligar(id); esfriando.delete(id); }
     }
 
+    // O sinal que chega: se ligar mais canais passou a estragar os que estão no ar, a proteção
+    // segura a quantidade (e desliga os últimos que ninguém vê). Ver `vigiarSinal`.
+    const seguro = vigiarSinal(quentes, manuaisNumeros);
     let limite = null;
     let subiram = 0;
+    // Tentando de novo depois de um episódio, sobe de 2 em 2: se o defeito voltar, voltou por
+    // causa de dois canais, e são só eles que saem.
+    const porRodada = guarda.cautela ? Math.min(2, config.aoVivo.quentesPorRodada) : config.aoVivo.quentesPorRodada;
+    let ligadosAgora = quentes.filter((c) => vivos.has(c.id)).length;
     for (const c of quentes) {
       if (vivos.has(c.id)) continue;
+      if (guarda.teto !== null && ligadosAgora >= guarda.teto) { limite = seguro; break; }
+      // Sinal com defeito nesta rodada: não é hora de ligar mais nenhum.
+      if (guarda.doente && ligadosAgora >= pisoDaGuarda()) { limite = seguro ?? 'sinal chegando com perda: esperando ele firmar para ligar mais canais'; break; }
       // Aos poucos: a memória e o processador medidos na próxima rodada já contam os desta.
-      if (subiram >= config.aoVivo.quentesPorRodada) { limite = 'subindo aos poucos: mais canais na próxima rodada (30 s)'; break; }
+      if (subiram >= porRodada) { limite = 'subindo aos poucos: mais canais na próxima rodada (30 s)'; break; }
       const cabe = cabeMaisUm();
       if (!cabe.cabe) { limite = cabe.motivo; break; }
       ligar(c, db);
       subiram += 1;
+      ligadosAgora += 1;
     }
 
     // Apertou de verdade — memória abaixo de metade da reserva, ou as conversões usando mais
@@ -543,11 +748,24 @@ function sincronizar(db) {
         limite = `${semMemoria ? 'memória no fim' : `processador no limite (${br(usando.total)} de ${br(tetoCpu)} núcleo(s))`}: "${sacrificado.nome}" foi desligado para aliviar (volta a abrir sob demanda)`;
       }
     }
+    // Com a proteção do sinal segurando, só os primeiros da fila (até o teto) são "sempre
+    // ligados". Canal além disso que um assinante abriu é canal sob demanda como outro qualquer:
+    // desliga sozinho quando ninguém mais assiste, em vez de ir ficando e furar o teto aos poucos.
+    if (guarda.teto !== null) {
+      let conta = 0;
+      for (const c of quentes) {
+        if (!vivos.has(c.id)) continue;
+        conta += 1;
+        if (conta > guarda.teto && !manuaisNumeros.has(c.numero)) quentesPorAudiencia.delete(c.id);
+      }
+    }
     limparOciosos();
     const ligadosQuentes = quentes.filter((c) => vivos.has(c.id)).length;
     const emUso = processadorEmUso();
     resumoDosQuentes = {
       ...resumoDosQuentes, alvo: quentes.length, ligados: ligadosQuentes, limite: ligadosQuentes < quentes.length ? limite : null,
+      // A proteção do sinal: se está segurando a quantidade de canais, desde quando e até quando.
+      sinal: sinalDosQuentes(),
       // O que as conversões estão usando agora, para o painel mostrar: é o número que explica
       // tanto "por que parou de ligar" quanto "por que está picotando".
       processador: { uso: Number(emUso.total.toFixed(2)), teto: Number((Math.max(0, recursos().nucleos - 1) * 0.85).toFixed(2)), maior: emUso.maior && emUso.maior.uso >= 0.3 ? { nome: emUso.maior.nome, uso: Number(emUso.maior.uso.toFixed(2)), melhoria: emUso.maior.melhoria } : null },
@@ -566,7 +784,9 @@ function sincronizar(db) {
 /** O player pediu a lista: o canal continua vivo mais um tempo. */
 function marcarUso(id) {
   const e = vivos.get(id);
-  if (e) e.ultimoUso = Date.now();
+  // `pedidoEm` é só de assinante (um player pediu a lista); `ultimoUso` também é mexido por
+  // quem liga o canal. A proteção do sinal usa o primeiro para saber quem tem gente assistindo.
+  if (e) { e.ultimoUso = Date.now(); e.pedidoEm = e.ultimoUso; }
   ultimaAtividade = Date.now();
 }
 
@@ -845,6 +1065,7 @@ async function garantir(canal, db, { esperarMs = config.aoVivo.esperaPrimeiroPed
     }
   }
   const estado = ligar(canal, db);
+  estado.pedidoEm = Date.now();   // há um assinante esperando este canal abrir
   const fim = Date.now() + esperarMs;
   while (Date.now() < fim) {
     await new Promise((r) => { setTimeout(r, 200); });
@@ -1036,6 +1257,10 @@ module.exports = {
   alvoDeQuentes,
   aquecer, comAtrasoSrt, medirProcessador, processadorEmUso,
   garantir, marcarUso, passouDeRelance, limparOciosos, registrarAtividade,
+  // O sinal que chega do fornecedor: defeitos por canal e a proteção dos sempre ligados.
+  defeitosDoSinal, saudeDoSinal, esquecerSinal, sinalDosQuentes,
+  // Para os testes: um aviso de perda como o ffmpeg escreveria, na conversão de um canal.
+  _teste: { defeito: (id, linha, agoraMs) => { const e = vivos.get(id); if (e) anotarDefeito(e, linha, agoraMs); return Boolean(e); } },
   // Os canais com conversão de pé agora (o Monitoramento olha a lista de cada um).
   idsConvertendo: () => [...vivos.keys()].filter((id) => vivos.get(id)?.processo),
   // Quanto cada conversão está gastando agora (núcleos; null = acabou de ligar, sem medida ainda).

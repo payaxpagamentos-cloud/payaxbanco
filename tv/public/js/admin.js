@@ -300,7 +300,31 @@ async function telaMonitoramento(c) {
           indicador('Atraso de resposta', s.atrasoMs === null ? '—' : `${s.atrasoMs} ms`, `alerta em ${m.limites.atrasoMs} ms`),
           indicador('Saída de internet', s.saidaMbps === null ? '—' : `${s.saidaMbps} Mbps`, 'para os assinantes'),
           indicador('Disco livre', s.discoLivreGB === null ? '—' : `${s.discoLivreGB} GB`, null),
-          indicador('Canais convertendo', s.conversoes, m.canais_ligados?.descanso ? 'em descanso: sobem quando alguém abrir o app' : null)));
+          indicador('Canais convertendo', s.conversoes, m.canais_ligados?.descanso ? 'em descanso: sobem quando alguém abrir o app'
+            : s.conversoes > 0 && Number.isFinite(s.entradaMbps) ? `entrada de ${String(s.entradaMbps).replace('.', ',')} Mbps de sinal` : null)));
+
+    // O sinal que chega do fornecedor. Só aparece quando há o que dizer: perda em vários canais
+    // ao mesmo tempo agora, a proteção segurando a quantidade de canais, ou um episódio nas
+    // últimas 24 horas (uma linha, com a prova de onde a perda aconteceu).
+    const sn = m.sinal ?? {};
+    const ep = sn.episodio;
+    const numero = (n) => String(n).replace('.', ',');
+    const ondeFoi = !ep ? '' : ep.onde === 'servidor'
+      ? `A perda aconteceu dentro do servidor: ele recebeu o sinal e descartou ${ep.descartados} ${ep.descartados === 1 ? 'pacote' : 'pacotes'} por falta de espaço de recepção.`
+      : 'A perda aconteceu antes do servidor (ele não registrou descarte na recepção): no link de entrada dele ou na saída do fornecedor.';
+    const medida = !ep ? '' : ` Eram ${ep.convertendo} canais ligados${ep.entrada_mbps ? `, com ${numero(ep.entrada_mbps)} Mbps de sinal entrando` : ''}.`;
+    const sinalRuim = sn.geral_agora || sn.protecao?.segurando
+      ? el('div', { class: 'cartao', id: 'sinal-com-perda', style: 'border-left:4px solid #E5536B;margin-top:12px' },
+        el('strong', {}, sn.geral_agora
+          ? `Sinal do fornecedor chegando com perda em ${sn.com_perda_agora.length} canais agora: a imagem quebra neles para todos os assinantes.`
+          : `O sinal do fornecedor chegou com perda em ${ep?.canais ?? 'vários'} canais ao mesmo tempo (${quando(ep?.inicio ?? sn.protecao.desde)}).`),
+        el('div', { class: 'mini', style: 'margin-top:6px' }, `${ondeFoi}${medida}`),
+        sn.protecao?.segurando ? el('div', { class: 'mini', style: 'margin-top:6px' },
+          `Para não estragar os canais que estão no ar, a plataforma parou em ${sn.protecao.parou_em} canais sempre ligados; os demais abrem normalmente quando o assinante escolhe. `
+          + `Tenta ligar mais ${sn.protecao.volta_min >= 90 ? `em ${Math.round(sn.protecao.volta_min / 60)} h` : `em ${sn.protecao.volta_min} min`}.`) : null)
+      : ep ? el('p', { class: 'mini apagado', id: 'sinal-episodio', style: 'margin:10px 0 0' },
+        `${quando(ep.inicio)}: o sinal do fornecedor chegou com perda em ${ep.canais} canais ao mesmo tempo. ${ondeFoi}${medida}`)
+        : null;
 
     const paradosAgora = m.sinal_parado_agora.length
       ? el('div', { class: 'cartao', style: 'border-left:4px solid #E5536B;margin-top:12px' },
@@ -331,7 +355,7 @@ async function telaMonitoramento(c) {
               td(x.tratamento ? el('span', { style: 'color:#E5536B;font-weight:700' }, x.motivo) : x.motivo)))))
           : null));
 
-    limpar(topo, estadoServidor, usoProcessador, paradosAgora);
+    limpar(topo, estadoServidor, sinalRuim, usoProcessador, paradosAgora);
     const partes = (pares) => pares.map(([nome, n]) => `${nome} ${n}`).join(' · ');
     // Por assinante: só quem travou mais de uma vez. Um travamento isolado já está na lista de baixo.
     const recorrentes = m.busca ? [] : m.assinantes.filter((a) => a.total > 1).slice(0, 10);
@@ -351,6 +375,8 @@ async function telaMonitoramento(c) {
           el('span', { class: 'mini' }, [
             x.sinal_parou ? `sinal parou ${x.sinal_parou}×${x.segundos_parado ? ` (${tempo(x.segundos_parado)})` : ''}` : null,
             x.quedas ? `${x.quedas} ${x.quedas > 1 ? 'quedas' : 'queda'} de conexão` : null,
+            x.perdas ? `sinal com perda ${x.perdas}×` : null,
+            x.corrompido ? `sinal corrompido na origem ${x.corrompido}×` : null,
             x.travamentos ? `${x.travamentos} ${x.travamentos > 1 ? 'travamentos' : 'travamento'}` : null,
           ].filter(Boolean).join(' · ')))))
         : el('p', { class: 'mini apagado', style: 'margin:12px 0 0' }, 'Nenhum canal com problema nas últimas 24 horas.'),
@@ -388,7 +414,9 @@ async function telaMonitoramento(c) {
           el('div', { class: 'mini', style: 'margin:14px 0 6px' }, 'Atraso de resposta (ms)'),
           barras(m.horas, 'atrasoMs', { max: Math.max(m.limites.atrasoMs * 2, ...m.horas.map((h) => h.atrasoMs ?? 0)), limite: m.limites.atrasoMs, sufixo: ' ms' }),
           el('div', { class: 'mini', style: 'margin:14px 0 6px' }, 'Saída de internet (Mbps)'),
-          barras(m.horas, 'saidaMbps', { max: Math.max(1, ...m.horas.map((h) => h.saidaMbps ?? 0)), limite: Infinity, sufixo: ' Mbps' }))));
+          barras(m.horas, 'saidaMbps', { max: Math.max(1, ...m.horas.map((h) => h.saidaMbps ?? 0)), limite: Infinity, sufixo: ' Mbps' }),
+          el('div', { class: 'mini', style: 'margin:14px 0 6px' }, 'Entrada do sinal dos canais (Mbps)'),
+          barras(m.horas, 'entradaMbps', { max: Math.max(1, ...m.horas.map((h) => h.entradaMbps ?? 0)), limite: Infinity, sufixo: ' Mbps' }))));
   };
   pararTela = repetir(atualizar, 15_000);
 }

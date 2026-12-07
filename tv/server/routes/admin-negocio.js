@@ -473,7 +473,11 @@ module.exports = (db) => {
       const a = String(d.srt_atraso_ms ?? '').trim();
       valores.srt_atraso_ms = a === '' ? '' : String(v.opcao(Number(a), 'o atraso do SRT', [500, 1000]));
     }
+    // Mudou a quantidade de canais sempre ligados: a proteção do sinal (que pode estar segurando
+    // essa quantidade por causa de perda no sinal do fornecedor) recomeça do zero com a escolha nova.
+    const mudouQuentes = valores.canais_quentes !== undefined && valores.canais_quentes !== String(lerConfig(db).canais_quentes ?? '');
     gravarConfig(db, valores);
+    if (mudouQuentes) aovivo.esquecerSinal();
     // A escolha dos canais ligados vale já, sem esperar a rodada de 30 s.
     if (valores.canais_quentes !== undefined || valores.canais_24h !== undefined) aovivo.sincronizar(db);
     registrar(db, req, 'config_alterada', Object.keys(valores));

@@ -908,3 +908,194 @@ test('zapear não deixa rastro: canal por onde a pessoa só passou cai em segund
   assert.equal(aovivo.situacao(ids[1]).convertendo, true, 'canal assistido de verdade continua morno');
   assert.equal(aovivo.situacao(ids[2]).convertendo, true, 'canal com outra pessoa assistindo não cai');
 });
+
+test('sinal chegando com perda ao ligar canais demais: volta ao que funcionava, segura e tenta de novo com cuidado', async (t) => {
+  const s = await iniciar();
+  t.after(async () => { await aovivo.desligarTudo(); await s.fechar(); });
+  const admin = await s.adminLogin();
+  const antes = { ...config.aoVivo };
+  const relogio = Date.now;
+  let salto = 0;
+  Date.now = () => relogio() + salto;
+  t.after(() => { Date.now = relogio; Object.assign(config.aoVivo, antes); delete config.aoVivo.recursosFixos; aovivo.esquecerSinal(); });
+  Object.assign(config.aoVivo, { recursosFixos: { memoriaLivreMB: 8000, nucleos: 8 }, quentesPorRodada: 3, quentes: [], sinalPiso: 2, descansoMin: 0 });
+  aovivo.esquecerSinal();
+
+  const ids = [];
+  for (let n = 1; n <= 14; n += 1) {
+    ids.push((await s.post('/admin/canais', { numero: 300 + n, nome: `Sinal ${n}`, fonte: 'rtmp', url_hls: `rtmp://origem.interna/live/s${n}` }, admin)).dados.canal.id);
+  }
+  const ligados = () => ids.filter((id) => aovivo.situacao(id).convertendo);
+  // Uma rodada do servidor (30 s depois da anterior).
+  const rodada = () => { salto += 30_000; aovivo.sincronizar(s.db); };
+  // O que o ffmpeg escreve quando o sinal SRT perde pacotes, em 3 segundos diferentes.
+  const perda = (canais) => {
+    for (const id of canais) {
+      for (const seg of [3, 2, 1]) {
+        assert.equal(aovivo._teste.defeito(id, '12:00:00.000000/SRT:TsbPd!W:SRT.br: @1: RCV-DROPPED 37 packet(s). Packet seqno %1 delayed for 12 ms', Date.now() - seg * 1000), true);
+        aovivo._teste.defeito(id, '[mpegts @ 0x1] Packet corrupt (stream = 0, dts = 1).', Date.now() - seg * 1000);
+      }
+    }
+  };
+
+  assert.equal((await s.put('/admin/config', { canais_quentes: 'todos' }, admin)).status, 200);
+  assert.equal(ligados().length, 3);
+  rodada();
+  rodada();
+  assert.equal(ligados().length, 9, 'três por rodada, com o sinal inteiro');
+  assert.equal(aovivo.resumoDosQuentes().sinal, null, 'a proteção nunca precisou agir: nada a mostrar');
+
+  // Perda isolada (um canal só) não mexe na quantidade de canais: é defeito daquele canal.
+  salto += 30_000;
+  perda([ids[0]]);
+  aovivo.sincronizar(s.db);
+  assert.equal(aovivo.saudeDoSinal().doente, false);
+  assert.equal(ligados().length, 12, 'um canal com perda não segura os outros');
+  assert.equal(aovivo.defeitosDoSinal().find((d) => d.id === ids[0]).pacotes, 111, '37 pacotes em cada um dos 3 segundos');
+
+  // Sinal que já sai corrompido da origem, em vários canais (o conversor avisa, mas nenhum pacote
+  // se perdeu no caminho): não é o caminho de entrada, e a quantidade de canais não muda.
+  for (const id of [ids[4], ids[5], ids[6], ids[7]]) {
+    for (const seg of [3, 2, 1]) aovivo._teste.defeito(id, '[mpegts @ 0x1] Packet corrupt (stream = 0, dts = 1).', Date.now() - seg * 1000);
+  }
+  assert.equal(aovivo.defeitosDoSinal().filter((d) => d.segundos >= 3).length, 5);
+  assert.equal(aovivo.saudeDoSinal().doente, false, 'corrompido na origem não conta como perda no caminho');
+
+  // Agora a perda aparece em vários canais ao mesmo tempo, logo depois de ligar mais três —
+  // e com um assinante assistindo a um dos canais que acabaram de subir.
+  salto += 30_000;
+  // (É o que a rota da lista faz a cada pedido do player de quem está assistindo.)
+  aovivo.marcarUso(ids[11]);
+  perda([ids[0], ids[1], ids[2], ids[3]]);
+  aovivo.sincronizar(s.db);
+  assert.equal(aovivo.saudeDoSinal().doente, true);
+  // Volta aos 9 com que o sinal estava inteiro: saem os últimos da fila que ninguém vê.
+  assert.equal(ligados().length, 9);
+  assert.equal(aovivo.situacao(ids[11]).convertendo, true, 'o canal com assinante assistindo fica no ar');
+  assert.deepEqual([ids[10], ids[9], ids[8]].map((id) => aovivo.situacao(id).convertendo), [false, false, false]);
+  let painel = (await s.get('/admin/canais', admin)).dados.canais_quentes;
+  assert.match(painel.limite, /sinal do fornecedor está chegando com perda em 4 canais.*parou em 9 canais sempre ligados.*Nova tentativa de ligar mais em 30 min/);
+  assert.deepEqual({ segurando: painel.sinal.segurando, parou_em: painel.sinal.parou_em, desligados: painel.sinal.desligados }, { segurando: true, parou_em: 9, desligados: 3 });
+
+  // A perda de antes do corte não pede corte novo; o sinal firmou, e a quantidade fica onde está.
+  rodada();
+  assert.equal(ligados().length, 9);
+  assert.equal(aovivo.saudeDoSinal(Date.now(), Date.now() - 25_000).doente, false);
+  rodada();
+  assert.equal(ligados().length, 9, 'segurando: não liga mais nenhum até a hora de tentar de novo');
+  assert.match(aovivo.resumoDosQuentes().limite, /chegou com perda em vários canais/);
+
+  // Continua com perda depois do corte: saem mais três por rodada, nunca abaixo do piso.
+  salto += 30_000;
+  perda([ids[0], ids[1], ids[2]]);
+  aovivo.sincronizar(s.db);
+  assert.equal(ligados().length, 6);
+  assert.equal(aovivo.resumoDosQuentes().sinal.parou_em, 6);
+
+  // Canal de fora do teto que um assinante abre é canal sob demanda: liga na hora, não conta
+  // como "sempre ligado" e desliga sozinho quando ninguém mais assiste.
+  aovivo.ligar({ id: ids[13], numero: 314, nome: 'Sinal 14', url_hls: 'rtmp://origem.interna/live/s14' }, s.db);
+  aovivo.marcarUso(ids[13]);
+  rodada();
+  assert.equal(aovivo.situacao(ids[13]).convertendo, true);
+  assert.equal(aovivo.situacao(ids[13]).quente, false, 'acima do teto, não é sempre ligado');
+  assert.equal(aovivo.situacao(ids[0]).quente, true);
+  salto += (config.aoVivo.ociosoSegundos + 5) * 1000;
+  aovivo.sincronizar(s.db);
+  assert.equal(aovivo.situacao(ids[13]).convertendo, false, 'ninguém mais assistindo: desliga como qualquer canal sob demanda');
+  assert.equal(ligados().length, 6, 'e os sempre ligados continuam os mesmos');
+
+  // Meia hora depois, com o sinal inteiro: tenta de novo, de dois em dois.
+  // (Só depois de quatro rodadas seguidas de sinal inteiro — duas já passaram acima.)
+  salto += 30 * 60_000;
+  rodada();
+  assert.equal(ligados().length, 6, 'ainda segurando: falta uma rodada de sinal inteiro');
+  rodada();
+  assert.equal(ligados().length, 8, 'a tentativa sobe de 2 em 2');
+  assert.deepEqual({ segurando: aovivo.resumoDosQuentes().sinal.segurando, tentando: aovivo.resumoDosQuentes().sinal.tentando }, { segurando: false, tentando: true });
+  rodada();
+  assert.equal(ligados().length, 10);
+
+  // A perda volta com dez: sai na hora o que entrou por último, e a próxima tentativa demora mais.
+  salto += 30_000;
+  perda([ids[0], ids[1], ids[2]]);
+  aovivo.sincronizar(s.db);
+  assert.equal(ligados().length, 8, 'volta aos 8 que estavam inteiros');
+  assert.equal(aovivo.resumoDosQuentes().sinal.volta_min, 90, 'a segunda tentativa espera o triplo');
+
+  // A operação muda a escolha no painel: a proteção recomeça do zero com a escolha nova.
+  assert.equal((await s.put('/admin/config', { canais_quentes: '5' }, admin)).status, 200);
+  assert.equal(aovivo.sinalDosQuentes(), null);
+});
+
+test('Monitoramento: a perda do sinal fica registrada por canal, o episódio geral diz onde ela aconteceu, e a entrada é medida', async (t) => {
+  const monitoramento = require('../server/lib/monitoramento');
+  const s = await iniciar();
+  t.after(async () => { monitoramento._teste.limpar(); await aovivo.desligarTudo(); await s.fechar(); });
+  const admin = await s.adminLogin();
+  const antes = { ...config.aoVivo };
+  const relogio = Date.now;
+  let salto = 0;
+  Date.now = () => relogio() + salto;
+  t.after(() => { Date.now = relogio; Object.assign(config.aoVivo, antes); delete config.aoVivo.recursosFixos; aovivo.esquecerSinal(); });
+  Object.assign(config.aoVivo, { recursosFixos: { memoriaLivreMB: 8000, nucleos: 8 }, quentesPorRodada: 6, quentes: [], sinalPiso: 2, descansoMin: 0 });
+  aovivo.esquecerSinal();
+  monitoramento._teste.limpar();
+
+  const ids = [];
+  for (let n = 1; n <= 6; n += 1) {
+    ids.push((await s.post('/admin/canais', { numero: 400 + n, nome: `Perda ${n}`, fonte: 'rtmp', url_hls: `rtmp://origem.interna/live/p${n}` }, admin)).dados.canal.id);
+  }
+  assert.equal((await s.put('/admin/config', { canais_quentes: 'todos' }, admin)).status, 200);
+  assert.equal(aovivo.idsConvertendo().length, 6);
+  const perda = (canais, pacotes = 20) => {
+    for (const id of canais) for (const seg of [4, 3, 2]) aovivo._teste.defeito(id, `x/SRT:TsbPd!W:SRT.br: @1: RCV-DROPPED ${pacotes} packet(s). Packet seqno %1 delayed for 9 ms`, Date.now() - seg * 1000);
+  };
+
+  // Sem perda: nada a mostrar.
+  salto += 30_000;
+  monitoramento._teste.vigiarPerda();
+  let painel = (await s.get('/admin/monitoramento', admin)).dados;
+  assert.deepEqual({ agora: painel.sinal.com_perda_agora.length, geral: painel.sinal.geral_agora, episodio: painel.sinal.episodio }, { agora: 0, geral: false, episodio: null });
+
+  // Um canal com perda: aparece nos canais com problema, e não é episódio geral.
+  perda([ids[0]]);
+  monitoramento._teste.vigiarPerda();
+  painel = (await s.get('/admin/monitoramento', admin)).dados;
+  assert.deepEqual(painel.sinal.com_perda_agora.map((c) => [c.nome, c.pacotes]), [['Perda 1', 60]]);
+  assert.equal(painel.sinal.geral_agora, false);
+  assert.deepEqual((({ nome, perdas, pacotes_perdidos }) => ({ nome, perdas, pacotes_perdidos }))(painel.canais.find((c) => c.canal_id === ids[0])), { nome: 'Perda 1', perdas: 1, pacotes_perdidos: 60 });
+
+  // A perda continua: o mesmo acontecimento cresce, sem contar pacote duas vezes.
+  salto += 5000;
+  aovivo._teste.defeito(ids[0], 'x: RCV-DROPPED 5 packet(s).', Date.now() - 2000);
+  monitoramento._teste.vigiarPerda();
+  monitoramento._teste.vigiarPerda();
+  painel = (await s.get('/admin/monitoramento', admin)).dados;
+  assert.equal(painel.canais.find((c) => c.canal_id === ids[0]).pacotes_perdidos, 65);
+  assert.equal(painel.canais.find((c) => c.canal_id === ids[0]).perdas, 1);
+
+  // Vários canais ao mesmo tempo, com 97 Mbps entrando e nenhum descarte no servidor: episódio
+  // geral, e a perda aconteceu no caminho.
+  monitoramento._teste.amostra({ em: Date.now() - 1000, processador: 9, atrasoMs: 8, memoriaLivreMB: 6000, entradaMbps: 97.3, descartados: 0, saidaMbps: 40, conversoes: 6 });
+  perda([ids[1], ids[2], ids[3]]);
+  monitoramento._teste.vigiarPerda();
+  painel = (await s.get('/admin/monitoramento', admin)).dados;
+  assert.equal(painel.sinal.geral_agora, true);
+  assert.equal(painel.sinal.com_perda_agora.length, 4);
+  assert.deepEqual((({ canais, convertendo, entrada_mbps, descartados, onde, fim }) => ({ canais, convertendo, entrada_mbps, descartados, onde, fim }))(painel.sinal.episodio),
+    { canais: 4, convertendo: 6, entrada_mbps: 97.3, descartados: 0, onde: 'caminho', fim: null });
+  assert.equal(painel.sinal.entrada_mbps, 97.3);
+  // O travamento de um assinante num desses canais, nesse instante, sai com a prova.
+  const r = monitoramento.classificar({ inicio: Date.now() - 10_000, fim: Date.now(), canal: { id: ids[2], nome: 'Perda 3', fonte: 'rtmp' }, rede: null });
+  assert.equal(r.causa, 'rede');
+  assert.match(r.detalhe, /Perda 3 chegou com perda \(60 pacotes perdidos\).*Outros 3 canais.*de 6 ligados, com 97,3 Mbps/);
+
+  // O sinal firma: os acontecimentos fecham, o episódio fica guardado para as 24 horas.
+  salto += 60_000;
+  monitoramento._teste.vigiarPerda();
+  painel = (await s.get('/admin/monitoramento', admin)).dados;
+  assert.deepEqual({ agora: painel.sinal.com_perda_agora.length, geral: painel.sinal.geral_agora }, { agora: 0, geral: false });
+  assert.equal(typeof painel.sinal.episodio.fim, 'string');
+  assert.equal(painel.sinal.episodios_24h, 1);
+});
