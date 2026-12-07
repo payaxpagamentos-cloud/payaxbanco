@@ -576,17 +576,18 @@ code { background: var(--vidro-forte); padding: 2px 6px; border-radius: 6px; fon
   .login-form .ajuda { margin-top: 10px; font-size: 13.5px; }
   .login-lado .copy { font-size: 12.5px; }
 }
-/* Tablet e celular: a arte aparece inteira em cima (sem cortar texto nem foto) e o login logo abaixo. */
+/* Tablet e celular: login centralizado na tela, com a foto do salão desfocada ao fundo. */
 @media (max-width: 1100px) {
-  .login-tela { grid-template-columns: minmax(0, 1fr); align-content: start; }
-  .login-arte { min-height: 0; overflow: visible; }
-  .login-arte .arte { position: static; display: block; width: 100%; height: auto; object-fit: initial; }
-  .login-arte::after { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 22%; background: linear-gradient(180deg, rgba(12, 40, 38, 0), #0c2826); }
-  .login-lado { position: relative; z-index: 1; margin-top: -48px; padding: 0 16px 28px; justify-content: flex-start; background: transparent; }
-  .login-cartao .simbolo { display: none; }
+  .login-tela { display: block; position: relative; min-height: 100vh; min-height: 100dvh; }
+  .login-arte { position: fixed; inset: 0; min-height: 0; }
+  .login-arte .arte { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 62% center; filter: blur(12px) brightness(.5); transform: scale(1.15); }
+  .login-arte::after { inset: 0; width: auto; height: auto; background: linear-gradient(180deg, rgba(12, 40, 38, .35), rgba(12, 40, 38, .8)); }
+  .login-lado { position: relative; z-index: 1; min-height: 100vh; min-height: 100dvh; margin: 0; padding: 24px 16px calc(20px + env(safe-area-inset-bottom));
+    justify-content: center; gap: 16px; background: transparent; }
+  .login-cartao .simbolo { display: inline-block; width: 58px; height: 58px; }
 }
 @media (max-width: 600px) {
-  .login-lado { margin-top: -22px; gap: 18px; }
+  .login-lado { gap: 14px; }
   .login-cartao { padding: 26px 20px 22px; border-radius: 22px; }
   .login-cartao h2 { font-size: 28px; margin-top: 0; }
   .login-cartao .sub { font-size: 15px; margin-bottom: 12px; }
