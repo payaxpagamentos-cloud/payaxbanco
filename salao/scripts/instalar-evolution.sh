@@ -6,7 +6,9 @@ set -euo pipefail
 
 DIR=/opt/evolution
 PORTA=8081                      # só no próprio servidor (127.0.0.1); não fica aberta na internet
-IMAGEM=evoapicloud/evolution-api:v2.3.5
+REPO=evoapicloud/evolution-api
+# Versões estáveis, da mais nova para a mais antiga (versões -rc são de teste e ficam de fora).
+VERSOES="2.3.7 v2.3.7 2.3.6 v2.3.6 2.3.5 v2.3.5 latest"
 MASTER_DB=/opt/ficoumarcado/sistema/data/master.db
 
 etapa() { printf '\n\033[1;36m▶ %s\033[0m\n' "$1"; }
@@ -23,8 +25,19 @@ fi
 systemctl enable -q --now docker
 ok "$(docker --version)"
 
-etapa "Configuração da Evolution"
+etapa "Escolhendo a versão estável da Evolution"
 mkdir -p "$DIR"
+IMAGEM=$(grep -s '^IMAGEM=' "$DIR/versao" | cut -d= -f2 || true)
+if [ -z "$IMAGEM" ]; then
+  for t in $VERSOES; do
+    if docker pull -q "$REPO:$t" >/dev/null 2>&1; then IMAGEM="$REPO:$t"; break; fi
+  done
+  [ -n "$IMAGEM" ] || erro "Não consegui baixar a Evolution do Docker Hub. Confira a internet do servidor."
+  echo "IMAGEM=$IMAGEM" > "$DIR/versao"
+fi
+ok "$IMAGEM"
+
+etapa "Configuração da Evolution"
 if [ ! -f "$DIR/.env" ]; then
   cat > "$DIR/.env" <<CFG
 CHAVE=$(openssl rand -hex 24)
