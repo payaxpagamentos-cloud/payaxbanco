@@ -21,12 +21,12 @@ const PAGINAS = {
   master: { titulo: 'Salões', icone: 'balcao', perfis: ['master'], mod: () => import('./paginas/master.js') },
   'master-mensalidades': { titulo: 'Mensalidades', menu: 'master-financeiro', icone: 'dinheiro', perfis: ['master'], mod: () => import('./paginas/master-mensalidades.js') },
   'master-planos': { titulo: 'Planos e serviços', icone: 'etiqueta', perfis: ['master'], mod: () => import('./paginas/master-planos.js') },
-  'master-servidor': { titulo: 'Segurança', icone: 'cadeado', perfis: ['master'], somenteMaster: true, mod: () => import('./paginas/master-servidor.js') },
+  'master-servidor': { titulo: 'Segurança', menu: 'master-config', icone: 'cadeado', perfis: ['master'], somenteMaster: true, mod: () => import('./paginas/master-servidor.js') },
   'master-financeiro': { titulo: 'Financeiro', icone: 'grafico', perfis: ['master'], mod: () => import('./paginas/master-financeiro.js') },
   'master-config': { titulo: 'Configuração', icone: 'config', perfis: ['master'], somenteMaster: true, mod: () => import('./paginas/master-config.js') },
 };
 const MENU = [
-  [null, ['master', 'master-financeiro', 'master-planos', 'master-servidor', 'master-config', 'atendimento', 'painel', 'agenda', 'profissional']],
+  [null, ['master', 'master-financeiro', 'master-planos', 'master-config', 'atendimento', 'painel', 'agenda', 'profissional']],
   ['Atendimento', ['clientes', 'whatsapp', 'caixa']],
   ['Gestão', ['comissoes', 'relatorios']],
   ['Cadastros', ['equipe', 'servicos', 'produtos', 'fidelidade', 'assinaturas', 'config']],

@@ -1,21 +1,23 @@
 /** Configuração da plataforma: WhatsApp, usuários (master/administrador), histórico e atualização do sistema. */
 import { api } from '../api.js';
 import { cabecalho } from '../app.js';
+import { montar as montarSeguranca } from './master-servidor.js';
 import { el, limpar, icone, modal, campo, acao, toast, dataHora, vazio, dinheiro, reais, paraCentavos, selecao, confirmar } from '../ui.js';
 
-const PAPEIS = { master: ['Master', 'Vê e altera tudo, inclusive Configuração.'], administrador: ['Administrador', 'Vê tudo, menos Configuração (planos, usuários, WhatsApp e atualização).'] };
+const PAPEIS = { master: ['Master', 'Vê e altera tudo, inclusive Configuração.'], administrador: ['Administrador', 'Vê tudo, menos Configuração (WhatsApp, usuários, histórico e segurança).'] };
 
 export async function render(raiz) {
   let aba = 'plataforma';
   const abas = el('div', { class: 'abas' });
   const corpo = el('div');
-  raiz.append(cabecalho('Configuração', 'WhatsApp, suporte, usuários do painel e histórico.'), abas, el('div', { style: { height: '14px' } }), corpo);
-  const desenharAbas = () => limpar(abas, [['plataforma', 'WhatsApp e suporte'], ['usuarios', 'Usuários'], ['historico', 'Histórico']].map(([k, t]) =>
+  raiz.append(cabecalho('Configuração', 'WhatsApp, usuários do painel, histórico e segurança — só o master acessa.'), abas, el('div', { style: { height: '14px' } }), corpo);
+  const desenharAbas = () => limpar(abas, [['plataforma', 'WhatsApp e suporte'], ['usuarios', 'Usuários'], ['historico', 'Histórico'], ['seguranca', 'Segurança']].map(([k, t]) =>
     el('button', { class: aba === k ? 'ativo' : '', onclick: () => { aba = k; desenharAbas(); carregar(); } }, t)));
   desenharAbas();
 
   async function carregar() {
     if (aba === 'usuarios') return usuarios();
+    if (aba === 'seguranca') return montarSeguranca(corpo);
     if (aba === 'historico') {
       const l = await api.get('/master/auditoria');
       return limpar(corpo, el('div', { class: 'cartao vidro' }, l.length ? el('div', { class: 'tabela-rolagem' }, el('table', {}, el('tbody', {}, l.map((a) => el('tr', {},

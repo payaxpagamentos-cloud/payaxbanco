@@ -18,12 +18,22 @@ const pedirSenha = (titulo, texto) => modal(titulo, (fechar) => {
     el('div', { class: 'acoes' }, el('button', { type: 'button', class: 'btn', onclick: () => fechar() }, 'Voltar'), el('button', { class: 'btn primario' }, 'Confirmar')));
 });
 
+/** Página avulsa (endereço antigo #/master-servidor). O caminho normal é Configuração › Segurança. */
 export async function render(raiz) {
+  raiz.append(cabecalho('Segurança', 'Servidor, acessos, backups e atualização do sistema — só o master vê esta área.'));
+  const alvo = el('div');
+  raiz.append(alvo);
+  await montar(alvo);
+  return null;
+}
+
+/** Monta a área de Segurança (sub-abas Servidor, Acessos e bloqueios, Backups e Atualizar o sistema) dentro de `alvo`. */
+export async function montar(alvo) {
   let aba = 'situacao';
   const abas = el('div', { class: 'abas' });
   const corpo = el('div');
-  raiz.append(cabecalho('Segurança', 'Servidor, acessos, backups e atualização do sistema — só o master vê esta área.',
-    el('button', { class: 'btn', onclick: () => carregar() }, icone('atualizar'), 'Recarregar')), abas, el('div', { style: { height: '14px' } }), corpo);
+  limpar(alvo, el('div', { class: 'linha entre', style: { gap: '10px', alignItems: 'center' } }, abas,
+    el('button', { class: 'btn pequeno', onclick: () => carregar() }, icone('atualizar'), 'Recarregar')), el('div', { style: { height: '14px' } }), corpo);
   const desenharAbas = () => limpar(abas, [['situacao', 'Servidor'], ['seguranca', 'Acessos e bloqueios'], ['backups', 'Backups'], ['atualizar', 'Atualizar o sistema']].map(([k, t]) =>
     el('button', { class: aba === k ? 'ativo' : '', onclick: () => { aba = k; desenharAbas(); carregar(); } }, t)));
   desenharAbas();
@@ -165,5 +175,4 @@ export async function render(raiz) {
   }
 
   await carregar();
-  return null;
 }
