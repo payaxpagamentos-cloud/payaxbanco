@@ -356,7 +356,7 @@ function financeiroDoMotorista(db, motorista) {
   // Para o motorista aparece só a fatura da semana (a mais recente do aluguel) e o caução enquanto não foi pago; o atrasado vai somado no resumo.
   const atual = faturas.filter((f) => f.tipo === 'aluguel').sort((a, b) => b.vencimento.localeCompare(a.vencimento))[0];
   const visiveis = [atual, ...abertas.filter((f) => f.tipo === 'caucao')].filter(Boolean);
-  const atrasadas = abertas.filter((f) => f.situacao === 'vencida' && f !== atual);
+  const atrasadas = abertas.filter((f) => f.situacao === 'vencida' && !visiveis.includes(f));
   const contratos = listar(db, motorista.empresa_id, { motoristaId: motorista.id }).filter((c) => c.situacao !== 'encerrado')
     .map((c) => ({ numero: c.numero_texto, placa: c.placa, inicio: c.inicio, fim: c.fim, valor_centavos: c.valor_centavos, periodicidade: c.periodicidade, situacao: c.situacao }));
   return { faturas: visiveis, contratos, resumo: { aberto_centavos: abertas.reduce((t, f) => t + f.valor_centavos, 0), abertas: abertas.length,

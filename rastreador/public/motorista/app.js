@@ -343,7 +343,6 @@ async function telaMultas() {
 // ---------- Financeiro: as faturas do aluguel e o caução dos contratos do motorista ----------
 const SIT_FATURA = { paga: ['paga', 'ok'], vencida: ['vencida', 'erro'], hoje: ['vence hoje', 'aviso'], aberta: ['a pagar', ''] };
 const diaBr = (d) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '');
-const CICLO_APP = { semanal: 'por semana', quinzenal: 'por quinzena', mensal: 'por mês' };
 async function telaFinanceiro() {
   const corpo = el('div', { class: 'coluna', style: 'gap:12px' }, el('p', { class: 'mudo' }, 'Carregando…'));
   tela('Financeiro', corpo);
@@ -361,9 +360,6 @@ async function telaFinanceiro() {
         el('strong', {}, reais(f.valor_centavos))));
   };
   limpar(corpo,
-    r.contratos.map((c) => el('section', { class: 'cartao' }, el('div', { class: 'linha entre' },
-      el('div', {}, el('strong', {}, `Contrato nº ${c.numero}`), el('div', { class: 'pequeno mudo' }, `${placa(c.placa)} · ${diaBr(c.inicio)} a ${diaBr(c.fim)}`)),
-      c.valor_centavos ? el('div', { class: 'dir' }, el('strong', {}, reais(c.valor_centavos)), el('div', { class: 'pequeno mudo' }, CICLO_APP[c.periodicidade] ?? '')) : null))),
     r.faturas.map(fatura),
     r.resumo.atrasadas ? el('section', { class: 'cartao' }, el('div', { class: 'linha entre' },
       el('div', {}, el('strong', {}, 'Em atraso'), el('div', { class: 'pequeno mudo' }, `${r.resumo.atrasadas} fatura(s) de semanas anteriores`)),
