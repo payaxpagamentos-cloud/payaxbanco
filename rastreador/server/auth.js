@@ -106,7 +106,7 @@ const permitir = (...perfis) => (req, _res, next) =>
  * cliente e operador, só na própria. O operador consulta, trata os alertas e pergunta ao assistente, sem alterar cadastros nem enviar comandos.
  */
 /** O que a empresa sem rastreamento usa fora do módulo (nada de mapa, posições, alertas, cercas, comandos ou roubo). */
-const SEM_RASTREAMENTO = /^\/($|veiculos\/?$|veiculos\/\d+\/?$|veiculos\/\d+\/(qr|hodometro)\/?$|motoristas(\/|$)|checklists(\/|$)|avarias(\/|$)|abastecimentos(\/|$)|fotos(\/|$)|multas(\/|$)|configuracoes\/?$|usuarios(\/|$)|contatos(\/|$)|notificacoes(\/|$))/;
+const SEM_RASTREAMENTO = /^\/($|veiculos\/?$|veiculos\/\d+\/?$|veiculos\/\d+\/(qr|hodometro|anexos)\/?$|anexos\/\d+\/?$|motoristas(\/|$)|checklists(\/|$)|avarias(\/|$)|abastecimentos(\/|$)|fotos(\/|$)|multas(\/|$)|configuracoes\/?$|usuarios(\/|$)|contatos(\/|$)|notificacoes(\/|$))/;
 
 function acessoEmpresa(db) {
   const buscar = db.prepare("SELECT * FROM empresas WHERE id = ? AND status <> 'excluida'");
@@ -126,7 +126,7 @@ function acessoEmpresa(db) {
     // e o nome da empresa.
     if (u.acesso === 'frota' && !PLATAFORMA.includes(u.perfil)) {
       if (!empresa.gestao_frota) return next(new ErroNegocio('A Gestão de Frota não está contratada para esta empresa. Fale com o suporte.', 403));
-      if (!noModulo && !(req.method === 'GET' && req.path === '/') && !/^\/multas(\/|$)/.test(req.path)) return next(new ErroNegocio('Seu acesso é somente à Gestão de Frota.', 403));
+      if (!noModulo && !(req.method === 'GET' && req.path === '/') && !/^\/(multas(\/|$)|anexos\/\d+\/?$)/.test(req.path)) return next(new ErroNegocio('Seu acesso é somente à Gestão de Frota.', 403));
     }
     // Empresa que contratou só a Gestão de Frota (sem rastreamento): fora do módulo, só os cadastros que ele usa
     // (veículos, motoristas, o que vem do app do motorista), as multas, os usuários e as configurações.

@@ -1153,6 +1153,67 @@ test('Rastreador', async (t) => {
       assert.equal((await api.put(`${F}/categorias/999999`, { nome: 'x' }, cliente)).status, 404);
     }
 
+    // Arquivos do cadastro: CRLV do veículo; foto, CNH, comprovantes e caução do motorista; pendências da documentação.
+    {
+      const pdf = `data:application/pdf;base64,${Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n').toString('base64')}`;
+      const png = `data:image/png;base64,${Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40)]).toString('base64')}`;
+      const doVeiculo = async () => (await api.get(`${base()}/veiculos`, cliente)).dados.find((x) => x.id === veiculo);
+      assert.ok((await doVeiculo()).pendencias.includes('Documento do veículo (CRLV) não anexado'));
+      assert.equal((await api.post(`${base()}/veiculos/${veiculo}/anexos`, { tipo: 'crlv', arquivo: 'data:application/pdf;base64,AAAAAAAAAAAAAAAAAAAAAAAA' }, cliente)).status, 422, 'conteúdo conferido, não o nome');
+      assert.equal((await api.post(`${base()}/veiculos/${veiculo}/anexos`, { tipo: 'cnh', arquivo: pdf }, cliente)).status, 422, 'tipo que não é do veículo');
+      const a1 = await api.post(`${base()}/veiculos/${veiculo}/anexos`, { tipo: 'crlv', arquivo: pdf, nome: 'crlv.pdf' }, cliente);
+      assert.equal(a1.status, 201);
+      const a2 = await api.post(`${base()}/veiculos/${veiculo}/anexos`, { tipo: 'crlv', arquivo: png, nome: 'crlv.png' }, cliente);
+      assert.equal(a2.status, 201, 'enviar de novo troca o arquivo');
+      const va = (await api.get(`${base()}/veiculos/${veiculo}/anexos`, cliente)).dados;
+      assert.equal(va.length, 1);
+      assert.equal(va[0].mime, 'image/png');
+      assert.equal((await api.get(`${base()}/anexos/${a1.dados.id}`, cliente)).status, a1.dados.id === a2.dados.id ? 200 : 404);
+      assert.equal((await api.get(`${base()}/anexos/${a2.dados.id}`, cliente)).status, 200);
+      assert.equal((await api.get(`${base()}/anexos/${a2.dados.id}`)).status, 401, 'sem sessão não abre');
+      assert.ok(!(await doVeiculo()).pendencias.includes('Documento do veículo (CRLV) não anexado'));
+      assert.equal((await doVeiculo()).anexos.crlv, a2.dados.id);
+      assert.equal((await api.put(`${base()}/veiculos/${veiculo}`, { chassi: '123' }, cliente)).status, 422);
+      assert.ok((await api.put(`${base()}/veiculos/${veiculo}`, { chassi: '9bwzzz377vt004251' }, cliente)).status < 300);
+      assert.equal((await doVeiculo()).chassi, '9BWZZZ377VT004251');
+      // Motorista: e-mail, caução e os arquivos
+      assert.equal((await api.post(`${base()}/motoristas`, { nome: 'Sem Mail', email: 'nao-e-email' }, cliente)).status, 422);
+      const mot = (await api.post(`${base()}/motoristas`, { nome: 'Carla Documentos', email: 'Carla@Exemplo.com', caucao_centavos: 150000, caucao_data: '2026-03-10' }, cliente)).dados.id;
+      const doMot = async () => (await api.get(`${base()}/motoristas`, cliente)).dados.find((m) => m.id === mot);
+      let m = await doMot();
+      assert.equal(m.email, 'carla@exemplo.com');
+      assert.equal(m.caucao_centavos, 150000);
+      assert.equal(m.caucao_data, '2026-03-10');
+      assert.ok(m.pendencias.length >= 3, 'sem documentos: pendente');
+      assert.equal((await api.post(`${base()}/motoristas/${mot}/anexos`, { tipo: 'foto', arquivo: pdf }, cliente)).status, 422, 'a foto do motorista é imagem');
+      for (const tipo of ['foto', 'cnh', 'endereco', 'foto_documento', 'caucao']) {
+        assert.equal((await api.post(`${base()}/motoristas/${mot}/anexos`, { tipo, arquivo: tipo === 'cnh' ? pdf : png }, cliente)).status, 201, tipo);
+      }
+      m = await doMot();
+      assert.deepEqual(Object.keys(m.anexos).sort(), ['caucao', 'cnh', 'endereco', 'foto', 'foto_documento']);
+      assert.ok(!m.pendencias.some((x) => /não anexad/.test(x)), 'os três documentos exigidos estão arquivados');
+      const guardados = (await api.get(`${G}/anexos`, cliente)).dados;
+      assert.ok(guardados.some((x) => x.tipo === 'crlv' && x.placa) && guardados.some((x) => x.tipo === 'cnh' && x.motorista === 'Carla Documentos'));
+      assert.ok(!guardados.some((x) => x.tipo === 'foto'), 'a foto do rosto não é documento');
+      assert.equal((await api.del(`${base()}/anexos/${m.anexos.endereco}`, undefined, cliente)).status, 204);
+      assert.ok((await doMot()).pendencias.includes('Comprovante de endereço não anexado'));
+      assert.equal((await api.put(`${base()}/motoristas/${mot}`, { caucao_centavos: null, caucao_data: '' }, cliente)).status < 300, true);
+      assert.equal((await doMot()).caucao_centavos, null);
+      assert.equal((await api.del(`${base()}/motoristas/${mot}`, undefined, cliente)).status, 204);
+      assert.ok(!(await api.get(`${G}/anexos`, cliente)).dados.some((x) => x.dono === 'motorista' && x.dono_id === mot), 'excluir o motorista apaga os arquivos dele');
+      // Multas: filtro por mês e por veículo
+      const todas = (await api.get(`${base()}/multas`, cliente)).dados.multas;
+      if (todas.length) {
+        const ref = todas[0];
+        const dl = new Date(Date.parse(ref.ocorrida_em) - 3 * 3_600_000).toISOString();
+        const [ano, mes] = [Number(dl.slice(0, 4)), Number(dl.slice(5, 7))];
+        assert.ok((await api.get(`${base()}/multas?ano=${ano}&mes=${mes}`, cliente)).dados.multas.some((x) => x.id === ref.id));
+        assert.ok(!(await api.get(`${base()}/multas?ano=${ano - 3}&mes=${mes}`, cliente)).dados.multas.some((x) => x.id === ref.id));
+        assert.ok((await api.get(`${base()}/multas?veiculo_id=${ref.veiculo_id}`, cliente)).dados.multas.every((x) => x.veiculo_id === ref.veiculo_id));
+        assert.equal((await api.get(`${base()}/multas?veiculo_id=999999`, cliente)).dados.multas.length, 0);
+      }
+    }
+
     // Empresa que contratou só a Gestão de Frota (sem rastreamento): o módulo, os cadastros e as multas; nada de mapa, alertas ou comandos.
     assert.equal((await api.put(`/master/empresas/${empresa}/gestao-frota`, { ativo: false, rastreamento: false }, master)).status, 422, 'ao menos um produto');
     assert.equal((await api.put(`/master/empresas/${empresa}/gestao-frota`, { ativo: true, rastreamento: false, preco_centavos: 9900 }, master)).status, 204);

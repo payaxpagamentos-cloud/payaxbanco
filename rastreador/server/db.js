@@ -738,6 +738,23 @@ CREATE TABLE IF NOT EXISTS fotos (
 );
 CREATE INDEX IF NOT EXISTS idx_fotos_origem ON fotos(origem, origem_id);
 
+-- Arquivos do cadastro: o documento do veículo (CRLV) e, do motorista, a foto, a CNH, o comprovante de endereço, a foto com o
+-- documento e o comprovante do caução. Um por tipo em cada cadastro.
+CREATE TABLE IF NOT EXISTS anexos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  empresa_id INTEGER NOT NULL REFERENCES empresas(id),
+  dono TEXT NOT NULL CHECK (dono IN ('veiculo','motorista')),
+  dono_id INTEGER NOT NULL,
+  tipo TEXT NOT NULL,
+  arquivo TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  tamanho INTEGER NOT NULL,
+  nome_original TEXT,
+  criado_por INTEGER REFERENCES usuarios(id),
+  criado_em TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_anexos ON anexos(empresa_id, dono, dono_id, tipo);
+
 -- Avisos no celular do motorista (notificações do navegador) e as chaves do servidor que as assinam.
 CREATE TABLE IF NOT EXISTS push_inscricoes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1033,7 +1050,7 @@ function abrir(arquivo = config.dbFile) {
 function migrar(db) {
   const colunas = (t) => new Set(db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name));
   const NOVAS = {
-    veiculos: { bloqueio_desativado: 'INTEGER NOT NULL DEFAULT 0', multas_auto: 'INTEGER NOT NULL DEFAULT 0', renavam: 'TEXT', multas_consulta_em: 'TEXT', teste_bloqueio_ok: 'INTEGER', teste_bloqueio_em: 'TEXT', consumo_km_l: 'REAL', sumico_alertado: 'INTEGER NOT NULL DEFAULT 0', estacionado_auto: 'INTEGER NOT NULL DEFAULT 0', codigo_qr: 'TEXT' },
+    veiculos: { chassi: 'TEXT', bloqueio_desativado: 'INTEGER NOT NULL DEFAULT 0', multas_auto: 'INTEGER NOT NULL DEFAULT 0', renavam: 'TEXT', multas_consulta_em: 'TEXT', teste_bloqueio_ok: 'INTEGER', teste_bloqueio_em: 'TEXT', consumo_km_l: 'REAL', sumico_alertado: 'INTEGER NOT NULL DEFAULT 0', estacionado_auto: 'INTEGER NOT NULL DEFAULT 0', codigo_qr: 'TEXT' },
     empresas: { preco_combustivel_centavos: 'INTEGER NOT NULL DEFAULT 0', ocioso_l_h: 'REAL NOT NULL DEFAULT 0.8', app_ranking: 'INTEGER NOT NULL DEFAULT 0',
       plano_nome: 'TEXT', plano_valor_centavos: 'INTEGER', atend_whatsapp: 'TEXT', atend_telefone: 'TEXT', atend_horario: 'TEXT',
       multas_auto_dias: 'INTEGER NOT NULL DEFAULT 0', multas_auto_tipo: "TEXT NOT NULL DEFAULT 'completa'",
@@ -1042,7 +1059,8 @@ function migrar(db) {
       rastreamento: 'INTEGER NOT NULL DEFAULT 1',
       multas_credito_centavos: 'INTEGER NOT NULL DEFAULT 0', multas_preco_completa: 'INTEGER', multas_preco_renainf: 'INTEGER', multas_preco_resumida: 'INTEGER' },
     cercas: { horario_inicio: 'TEXT', horario_fim: 'TEXT', acao_saida: "TEXT NOT NULL DEFAULT 'avisar'" },
-    motoristas: { senha_hash: 'TEXT', app_ultimo_acesso: 'TEXT' },
+    // email e caução (valor e data em que o motorista deixou a garantia) no cadastro do motorista.
+    motoristas: { senha_hash: 'TEXT', app_ultimo_acesso: 'TEXT', email: 'TEXT', caucao_centavos: 'INTEGER', caucao_data: 'TEXT' },
     // acesso: completo (rastreamento + módulos contratados) ou frota (só a Gestão de Frota, nada do rastreamento).
     usuarios: { acesso: "TEXT NOT NULL DEFAULT 'completo'" },
     rastreadores: { configurado_em: 'TEXT', rele_invertido: 'INTEGER NOT NULL DEFAULT 0', sinal_gsm: 'INTEGER', firmware: 'TEXT', perfil: "TEXT NOT NULL DEFAULT 'padrao'", saude: 'TEXT', saude_em: 'TEXT' },

@@ -36,6 +36,8 @@ module.exports = (db) => {
   r.get('/veiculos', (req, res) => res.json(db.prepare(`SELECT id, placa, descricao, tipo, marca, modelo, ano, cor, ativo, hodometro_m FROM veiculos
     WHERE empresa_id = ? ORDER BY placa`).all(eid(req))));
   r.get('/motoristas', (req, res) => res.json(db.prepare('SELECT id, nome, ativo FROM motoristas WHERE empresa_id = ? ORDER BY nome').all(eid(req))));
+  // Arquivos guardados nos cadastros (CRLV dos veículos, CNH e comprovantes dos motoristas): a aba Documentos lista todos.
+  r.get('/anexos', (req, res) => res.json(require('../lib/anexos').todos(db, eid(req))));
 
   // ---------- Ordens de serviço ----------
   r.get('/os', (req, res) => res.json(gf.listarOS(db, eid(req), { status: req.query.status, veiculoId: req.query.veiculo_id })));

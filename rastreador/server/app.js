@@ -78,6 +78,8 @@ function criarApp(db, extras = {}) {
   // App do motorista: fotos do checklist, do abastecimento e da avaria (já reduzidas no celular) e poucos envios por minuto.
   r.use(/^\/api\/motorista\/(sos|checklists|abastecimentos|avarias)\/?$/i, limitar({ janelaMs: 60_000, maximo: 10 }));
   r.use('/api/motorista', express.json({ limit: '8mb' }));
+  // Arquivos do cadastro (documento do veículo, documentos do motorista): fotos e PDF de até 8 MB.
+  r.use(/^\/api\/empresas\/\d+\/(veiculos|motoristas)\/\d+\/anexos\/?$/i, express.json({ limit: '12mb' }));
   // A API de integração recebe lotes de posições; o app Traccar Client envia formulário ou JSON.
   // Multas: a notificação (PDF ou fotos) vai junto.
   r.use(/^\/api\/empresas\/\d+\/multas/, express.json({ limit: '24mb' }));

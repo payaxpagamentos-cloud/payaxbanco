@@ -572,7 +572,7 @@ module.exports = (db, extras = {}) => {
   // ---------- Central de multas: todas as empresas ----------
   const multas = require('../lib/multas');
   r.get('/multas', (req, res) => {
-    const lista = multas.listar(db, { empresaId: req.query.empresa_id ? Number(req.query.empresa_id) : undefined, situacao: req.query.situacao || undefined, limite: 1000 });
+    const lista = multas.listar(db, { empresaId: req.query.empresa_id ? Number(req.query.empresa_id) : undefined, situacao: req.query.situacao || undefined, limite: 1000, ...multas.periodo(req.query.ano, req.query.mes) });
     res.json({ resumo: multas.resumo(lista), multas: lista, consulta_automatica: require('../lib/multasConsulta').configurado(), automatica: require('../lib/multasConsulta').situacao(db), situacoes: multas.SITUACOES,
       gravidades: multas.GRAVIDADES, empresas: db.prepare("SELECT id, nome FROM empresas WHERE status <> 'excluida' ORDER BY nome").all() });
   });

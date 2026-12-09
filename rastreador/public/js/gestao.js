@@ -11,6 +11,7 @@ import { api, qs } from './api.js';
 import { el, limpar, dinheiro, inteiro, data, dataHora, placa, toast, modal, formModal, confirmar, campo, area, marcar, escolha, etiqueta,
   reaisCampo, centavos, hojeLocal, somarDias, icone, telefone } from './ui.js';
 import { cartao, indicador, tabela, td, botao, botaoIcone, acoesTopo } from './comum.js';
+import { abrirAnexo } from './anexos.js';
 
 const base = (ctx) => `/empresas/${ctx.empresaId}/gestao`;
 const pode = (ctx) => !ctx.somenteLeitura;
@@ -721,6 +722,18 @@ async function telaDocumentos(ctx) {
       const corpo = { ...x, valor_centavos: centavos(x.valor) ?? 0 };
       return d ? api.put(`${base(ctx)}/documentos/${d.id}`, corpo) : api.post(`${base(ctx)}/documentos`, corpo);
     }).then((r) => { if (r) { toast('Documento salvo.'); carregar(); } });
+    // Arquivos guardados nos cadastros: o CRLV de cada veículo e, dos motoristas, CNH, comprovante de endereço, foto com o documento e caução.
+    const arquivados = el('div');
+    async function carregarArquivos() {
+      const arqs = await api.get(`${base(ctx)}/anexos`);
+      const tam = (b) => (b >= 1_000_000 ? `${(b / 1_000_000).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(b / 1000))} KB`);
+      limpar(arquivados, cartao('Arquivos guardados', el('p', { class: 'mudo', style: 'margin-top:0' }, 'Documentos anexados no cadastro dos veículos e dos motoristas. Para trocar ou tirar um arquivo, edite o cadastro.'),
+        tabela(['Arquivo', 'Veículo / motorista', 'Guardado em', '>Tamanho', '^'], arqs.map((a) => el('tr', {},
+          td([el('strong', {}, a.nome_tipo), a.nome_original ? el('div', { class: 'pequeno mudo' }, a.nome_original) : null]),
+          td(a.placa ? placa(a.placa) : a.motorista ?? '—'), td(dataHora(a.criado_em)), td(tam(a.tamanho), 'dir num'),
+          el('td', { class: 'acoes' }, botaoIcone('relatorios', 'Abrir o arquivo', () => abrirAnexo(ctx, a.id))))),
+        'Nenhum arquivo guardado ainda. Anexe o CRLV no cadastro do veículo e os documentos no cadastro do motorista.')));
+    }
     async function carregar() {
       const docs = await api.get(`${base(ctx)}/documentos`);
       limpar(lista, tabela(['Situação', 'Documento', 'Veículo / motorista', 'Vencimento', '>Valor', '^Ações'], docs.map((d) => el('tr', {},
@@ -733,8 +746,8 @@ async function telaDocumentos(ctx) {
       'Nenhum documento cadastrado. Cadastre IPVA, licenciamento, seguro, tacógrafo e a CNH dos motoristas: o sistema avisa antes de vencer.'));
     }
     limpar(ctx.conteudo, acoesTopo(el('p', { class: 'mudo', style: 'margin:0' }, 'Vencimentos da frota e dos motoristas. Aviso pelo WhatsApp 15 dias antes.'),
-      pode(ctx) ? el('button', { class: 'btn primario', onclick: () => form(null) }, 'Novo documento') : null), cartao(null, lista));
-    await carregar();
+      pode(ctx) ? el('button', { class: 'btn primario', onclick: () => form(null) }, 'Novo documento') : null), cartao(null, lista), arquivados);
+    await Promise.all([carregar(), carregarArquivos()]);
   });
 }
 

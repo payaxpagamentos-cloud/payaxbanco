@@ -29,6 +29,7 @@ const progr = require('../lib/relatoriosProgramados');
 const assistente = require('../lib/assistente');
 const diario = require('../lib/diario');
 const fotos = require('../lib/fotos');
+const anexos = require('../lib/anexos');
 const condutores = require('../lib/condutores');
 const QRCode = require('qrcode');
 const config = require('../config');
@@ -109,6 +110,41 @@ module.exports = (db, extras = {}) => {
     });
   });
 
+  // ---------- Documentação: o que falta em cada cadastro ----------
+  const pendenciasVeiculo = (x, arq) => [
+    arq.crlv ? null : 'Documento do veículo (CRLV) não anexado',
+    x.renavam ? null : 'RENAVAM não informado',
+    x.marca && x.modelo && x.ano ? null : 'Marca, modelo ou ano não informados',
+  ].filter(Boolean);
+  const pendenciasMotorista = (m, arq, dia = hoje()) => [
+    m.cpf ? null : 'CPF não informado',
+    m.cnh ? null : 'Número da CNH não informado',
+    !m.cnh_validade ? 'Validade da CNH não informada' : m.cnh_validade < dia ? 'CNH vencida' : null,
+    arq.cnh ? null : 'CNH não anexada',
+    arq.endereco ? null : 'Comprovante de endereço não anexado',
+    arq.foto_documento ? null : 'Foto com o documento não anexada',
+  ].filter(Boolean);
+
+  // ---------- Arquivos do cadastro (documento do veículo; documentos, foto e caução do motorista) ----------
+  for (const [dono, rota] of [['veiculo', 'veiculos'], ['motorista', 'motoristas']]) {
+    r.get(`/${rota}/:id/anexos`, (req, res) => res.json(anexos.listar(db, eid(req), dono, req.params.id)));
+    r.post(`/${rota}/:id/anexos`, gestor, (req, res) => {
+      const id = anexos.salvar(db, eid(req), dono, req.params.id, req.body, req.usuario.id);
+      registrar(db, req, 'arquivo_anexado', { dono, id: Number(req.params.id), tipo: req.body.tipo });
+      res.status(201).json({ id });
+    });
+  }
+  r.get('/anexos/:id', (req, res) => {
+    const f = anexos.arquivo(db, eid(req), req.params.id);
+    if (!f) throw new ErroNegocio('Arquivo não encontrado.', 404);
+    res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, no-store', 'Content-Disposition': 'inline' }).sendFile(f.caminho);
+  });
+  r.delete('/anexos/:id', gestor, (req, res) => {
+    const a = anexos.excluir(db, eid(req), req.params.id);
+    registrar(db, req, 'arquivo_excluido', { dono: a.dono, id: a.dono_id, tipo: a.tipo });
+    res.status(204).end();
+  });
+
   // ---------- Veículos ----------
   r.get('/veiculos', (req, res) => {
     const cfg = lerConfig(db);
@@ -118,7 +154,10 @@ module.exports = (db, extras = {}) => {
       LEFT JOIN condutores ca ON ca.veiculo_id = v.id AND ca.fim IS NULL LEFT JOIN motoristas mc ON mc.id = ca.motorista_id
       WHERE v.empresa_id = ? ORDER BY v.ativo DESC, v.placa`).all(eid(req));
     // O código do QR não vai na lista: o painel pede o QR pronto (com o link) só quando for imprimir.
-    res.json(lista.map(({ codigo_qr: _qr, ...x }) => ({ ...x, situacao: !x.ativo ? 'inativo' : x.imei ? situacao(x, cfg.online_min) : 'sem_rastreador' })));
+    // Documentação de cada veículo: os arquivos que ele já tem e o que falta para ficar completa.
+    const arquivos = anexos.porDono(db, eid(req), 'veiculo');
+    res.json(lista.map(({ codigo_qr: _qr, ...x }) => ({ ...x, situacao: !x.ativo ? 'inativo' : x.imei ? situacao(x, cfg.online_min) : 'sem_rastreador',
+      anexos: arquivos[x.id] ?? {}, pendencias: pendenciasVeiculo(x, arquivos[x.id] ?? {}) })));
   });
 
   /** Rastreador disponível para a empresa: dela e sem veículo (ou o do próprio veículo). */
@@ -145,6 +184,7 @@ module.exports = (db, extras = {}) => {
       modelo: val('modelo', opc('o modelo', 60)),
       cor: val('cor', opc('a cor', 30)),
       renavam: val('renavam', (x) => { const r = String(x ?? '').replace(/\D/g, ''); v.exigir(!r || /^\d{9,11}$/.test(r), 'O RENAVAM tem 9 a 11 números.'); return r || null; }),
+      chassi: val('chassi', (x) => { const c = String(x ?? '').replace(/\s/g, '').toUpperCase(); v.exigir(!c || /^[A-HJ-NPR-Z0-9]{17}$/.test(c), 'O chassi tem 17 letras e números.'); return c || null; }),
       ano: val('ano', (x) => (x === '' || x === null ? null : v.inteiro(x, 'o ano', { min: 1950, max: new Date().getFullYear() + 1 }))),
       tipo: v.opcao(d.tipo ?? atual?.tipo ?? 'carro', 'o tipo', TIPOS_VEICULO),
       rastreador_id: d.rastreador_id !== undefined ? rastreadorLivre(req, d.rastreador_id, atual?.id ?? null) : atual?.rastreador_id ?? null,
@@ -164,7 +204,7 @@ module.exports = (db, extras = {}) => {
     const r = rastreadorId ? db.prepare('SELECT imei FROM rastreadores WHERE id = ?').get(rastreadorId) : null;
     if (r) require('../lib/equipamento').configurarNovo(db, r.imei);
   };
-  const CAMPOS_VEICULO = ['placa', 'descricao', 'marca', 'modelo', 'cor', 'renavam', 'ano', 'tipo', 'rastreador_id', 'motorista_id', 'limite_velocidade_kmh', 'ativo', 'consumo_km_l', 'estacionado_auto', 'bloqueio_desativado'];
+  const CAMPOS_VEICULO = ['placa', 'descricao', 'marca', 'modelo', 'cor', 'renavam', 'chassi', 'ano', 'tipo', 'rastreador_id', 'motorista_id', 'limite_velocidade_kmh', 'ativo', 'consumo_km_l', 'estacionado_auto', 'bloqueio_desativado'];
   const exigirLimite = (req, extra = 1) => {
     const n = db.prepare('SELECT COUNT(*) AS n FROM veiculos WHERE empresa_id = ? AND ativo = 1').get(eid(req)).n;
     if (n + extra > req.empresa.limite_veiculos) throw new ErroNegocio(`Limite de ${req.empresa.limite_veiculos} veículos ativos do plano atingido. Fale com o suporte.`, 422);
@@ -241,6 +281,7 @@ module.exports = (db, extras = {}) => {
       db.prepare('UPDATE multas SET veiculo_id = NULL WHERE veiculo_id = ?').run(x.id);
       db.prepare('DELETE FROM veiculos WHERE id = ?').run(x.id);
     });
+    anexos.excluirDoDono(db, eid(req), 'veiculo', x.id);
     registrar(db, req, 'veiculo_excluido', { placa: x.placa });
     res.status(204).end();
   });
@@ -401,10 +442,11 @@ module.exports = (db, extras = {}) => {
 
   // ---------- Motoristas ----------
   r.get('/motoristas', (req, res) => {
+    const arquivosMot = anexos.porDono(db, eid(req), 'motorista');
     res.json(db.prepare(`SELECT m.*, (SELECT GROUP_CONCAT(v.placa, ', ') FROM veiculos v WHERE v.motorista_id = m.id AND v.ativo = 1) AS veiculos
       FROM motoristas m WHERE m.empresa_id = ? ORDER BY m.ativo DESC, m.nome`).all(eid(req))
       // O hash da senha do app não sai do servidor: só se o motorista tem acesso.
-      .map(({ senha_hash: senha, ...m }) => ({ ...m, app: Boolean(senha) })));
+      .map(({ senha_hash: senha, ...m }) => ({ ...m, app: Boolean(senha), anexos: arquivosMot[m.id] ?? {}, pendencias: pendenciasMotorista(m, arquivosMot[m.id] ?? {}) })));
   });
 
   const dadosMotorista = (d, atual) => {
@@ -417,10 +459,14 @@ module.exports = (db, extras = {}) => {
       cnh_categoria: d.cnh_categoria !== undefined ? (String(d.cnh_categoria).trim().toUpperCase().slice(0, 3) || null) : atual?.cnh_categoria ?? null,
       cnh_validade: d.cnh_validade !== undefined ? (d.cnh_validade ? v.data(d.cnh_validade, 'a validade da CNH') : null) : atual?.cnh_validade ?? null,
       telefone: d.telefone !== undefined ? (d.telefone ? v.telefone(d.telefone) : null) : atual?.telefone ?? null,
+      email: d.email !== undefined ? (d.email ? v.email(d.email) : null) : atual?.email ?? null,
+      // Caução: o valor que o motorista deixou de garantia e a data.
+      caucao_centavos: d.caucao_centavos !== undefined ? (d.caucao_centavos === '' || d.caucao_centavos === null ? null : v.inteiro(d.caucao_centavos, 'o valor do caução', { min: 0, max: 100_000_000 })) : atual?.caucao_centavos ?? null,
+      caucao_data: d.caucao_data !== undefined ? (d.caucao_data ? v.data(String(d.caucao_data).slice(0, 10), 'a data do caução') : null) : atual?.caucao_data ?? null,
       ativo: d.ativo !== undefined ? (v.booleano(d.ativo) ? 1 : 0) : atual?.ativo ?? 1,
     };
   };
-  const CAMPOS_MOTORISTA = ['nome', 'cpf', 'cnh', 'cnh_categoria', 'cnh_validade', 'telefone', 'ativo'];
+  const CAMPOS_MOTORISTA = ['nome', 'cpf', 'cnh', 'cnh_categoria', 'cnh_validade', 'telefone', 'email', 'caucao_centavos', 'caucao_data', 'ativo'];
 
   r.post('/motoristas', gestor, (req, res) => {
     const d = dadosMotorista(req.body);
@@ -448,6 +494,7 @@ module.exports = (db, extras = {}) => {
       db.prepare('UPDATE multas SET motorista_id = NULL WHERE motorista_id = ?').run(x.id);
       db.prepare('DELETE FROM motoristas WHERE id = ?').run(x.id);
     });
+    anexos.excluirDoDono(db, eid(req), 'motorista', x.id);
     registrar(db, req, 'motorista_excluido', { nome: x.nome });
     res.status(204).end();
   });
@@ -939,7 +986,9 @@ module.exports = (db, extras = {}) => {
   const multas = require('../lib/multas');
   const consultaMultas = require('../lib/multasConsulta');
   r.get('/multas', (req, res) => {
-    const lista = multas.listar(db, { empresaId: eid(req), situacao: req.query.situacao || undefined });
+    const vid = Number(req.query.veiculo_id);
+    const lista = multas.listar(db, { empresaId: eid(req), situacao: req.query.situacao || undefined, veiculoIds: Number.isInteger(vid) && vid > 0 ? [vid] : undefined,
+      ...multas.periodo(req.query.ano, req.query.mes) });
     res.json({ resumo: multas.resumo(lista), multas: lista, consulta_automatica: consultaMultas.configurado(), automatica: consultaMultas.situacao(db, eid(req)), situacoes: multas.SITUACOES, gravidades: multas.GRAVIDADES,
       motoristas: db.prepare('SELECT id, nome FROM motoristas WHERE empresa_id = ? ORDER BY nome').all(eid(req)),
       veiculos: db.prepare('SELECT id, placa, descricao FROM veiculos WHERE empresa_id = ? ORDER BY placa').all(eid(req)) });

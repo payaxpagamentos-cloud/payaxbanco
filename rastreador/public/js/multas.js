@@ -255,7 +255,9 @@ async function detalheMulta(ctx, dados, id, { master, gestor, aoMudar }) {
 
 async function telaMultas(ctx, { master = false } = {}) {
   const gestor = master || !ctx.somenteLeitura;
-  const filtros = { situacao: '', empresa_id: '' };
+  const filtros = { situacao: '', empresa_id: '', mes: '', ano: '', veiculo_id: '' };
+  const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  const anoAtual = new Date().getFullYear();
   const corpo = el('div');
   async function carregar() {
     const q = new URLSearchParams(Object.entries(filtros).filter(([, x]) => x));
@@ -265,15 +267,23 @@ async function telaMultas(ctx, { master = false } = {}) {
     filtroSit.addEventListener('change', () => { filtros.situacao = filtroSit.value; carregar(); });
     const filtroEmp = master ? escolha(null, 'empresa_id', { '': 'Todas as empresas', ...Object.fromEntries(dados.empresas.map((e) => [e.id, e.nome])) }, filtros.empresa_id) : null;
     filtroEmp?.addEventListener('change', () => { filtros.empresa_id = filtroEmp.value; carregar(); });
+    // Período pela data da infração: o mês (do ano escolhido; sem ano, o atual) e o carro.
+    const filtroMes = escolha(null, 'mes', { '': 'Todos os meses', ...Object.fromEntries(MESES.map((n, i) => [i + 1, n])) }, filtros.mes);
+    filtroMes.addEventListener('change', () => { filtros.mes = filtroMes.value; if (filtros.mes && !filtros.ano) filtros.ano = String(anoAtual); carregar(); });
+    const filtroAno = escolha(null, 'ano', { '': 'Todos os anos', ...Object.fromEntries([0, 1, 2, 3, 4].map((i) => [anoAtual - i, String(anoAtual - i)])) }, filtros.ano);
+    filtroAno.addEventListener('change', () => { filtros.ano = filtroAno.value; if (!filtros.ano) filtros.mes = ''; carregar(); });
+    const filtroVeic = master ? null : escolha(null, 'veiculo_id', { '': 'Todos os veículos', ...Object.fromEntries(dados.veiculos.map((x) => [x.id, `${placa(x.placa)}${x.descricao ? ` · ${x.descricao}` : ''}`])) }, filtros.veiculo_id);
+    filtroVeic?.addEventListener('change', () => { filtros.veiculo_id = filtroVeic.value; carregar(); });
+    const filtrado = Boolean(filtros.mes || filtros.ano || filtros.veiculo_id || filtros.situacao);
     limpar(corpo,
       el('div', { class: 'grade' },
-        indicador('Em aberto', String(r.em_aberto), `${r.total} no total`, r.em_aberto ? 'aviso' : 'ok', 'multa'),
+        indicador('Em aberto', String(r.em_aberto), `${r.total} ${filtrado ? 'no filtro' : 'no total'}`, r.em_aberto ? 'aviso' : 'ok', 'multa'),
         indicador('Valor em aberto', dinheiro(r.valor_aberto_centavos), 'multas não pagas', r.valor_aberto_centavos ? 'erro' : '', 'carteira'),
         indicador('Indicar condutor', String(r.indicar_7_dias), 'prazo vence em até 7 dias', r.indicar_7_dias ? 'erro' : 'ok', 'motoristas'),
         indicador('Sem condutor', String(r.sem_condutor), 'multas em aberto sem motorista', r.sem_condutor ? 'aviso' : 'ok', 'usuarios')),
       cartao(null,
         el('div', { class: 'linha entre', style: 'gap:10px;flex-wrap:wrap;margin-bottom:12px' },
-          el('div', { class: 'linha', style: 'gap:8px;flex-wrap:wrap' }, filtroEmp, filtroSit),
+          el('div', { class: 'linha', style: 'gap:8px;flex-wrap:wrap' }, filtroEmp, filtroMes, filtroAno, filtroVeic, filtroSit),
           el('div', { class: 'linha', style: 'gap:8px;flex-wrap:wrap' },
             !master && gestor && dados.consulta_automatica ? botao('Consultar agora', '', async () => {
               const x = await api.post(`/empresas/${ctx.empresaId}/multas/consultar`, {});
@@ -293,7 +303,7 @@ async function telaMultas(ctx, { master = false } = {}) {
           td(etiqueta(dados.situacoes[m.situacao], TOM[m.situacao]), 'centro'),
           td(m.situacao === 'notificada' ? prazoTexto(m.dias_indicacao, m.prazo_indicacao) : '—'),
           el('td', { class: 'acoes' }, botaoIcone('multa', 'Abrir a multa', (e) => { e?.stopPropagation?.(); detalheMulta(ctx, dados, m.id, { master, gestor, aoMudar: carregar }); }))))
-          .filter(Boolean), 'Nenhuma multa por aqui.')));
+          .filter(Boolean), filtrado ? 'Nenhuma multa com esse filtro.' : 'Nenhuma multa por aqui.')));
   }
   const credito = el('div');
   limpar(ctx.conteudo, master ? null : credito, corpo);

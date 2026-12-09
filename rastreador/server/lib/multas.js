@@ -120,6 +120,16 @@ function listar(db, { empresaId, veiculoIds, motoristaId, situacao, de, ate, lim
   return db.prepare(`SELECT ${CAMPOS} ${FROM} WHERE ${onde.join(' AND ')} ORDER BY m.ocorrida_em DESC LIMIT ${Number(limite)}`).all(...p).map(comPrazo);
 }
 
+/** Período do filtro da lista (ano e, se quiser, o mês), no horário de Brasília: devolve { de, ate } para `listar`. */
+function periodo(ano, mes) {
+  const a = Number(ano); const m = Number(mes);
+  if (!ano && !mes) return {};
+  const anoOk = Number.isInteger(a) && a >= 2000 && a <= 2100 ? a : Number(new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 4));
+  const inicio = (y, mm) => new Date(`${y}-${String(mm).padStart(2, '0')}-01T00:00:00-03:00`).toISOString();
+  if (Number.isInteger(m) && m >= 1 && m <= 12) return { de: inicio(anoOk, m), ate: m === 12 ? inicio(anoOk + 1, 1) : inicio(anoOk, m + 1) };
+  return { de: inicio(anoOk, 1), ate: inicio(anoOk + 1, 1) };
+}
+
 /** Dias até o prazo de indicação do condutor e o vencimento (negativo = passou). */
 function comPrazo(m) {
   const dias = (d) => (d ? Math.ceil((Date.parse(`${d}T23:59:59-03:00`) - Date.now()) / 86_400_000) : null);
@@ -178,4 +188,4 @@ function resumo(lista) {
   };
 }
 
-module.exports = { GRAVIDADES, SITUACOES, criar, atualizar, remover, listar, detalhe, arquivo, resumo, cruzamento, condutorNoHorario, placaLimpa };
+module.exports = { GRAVIDADES, SITUACOES, periodo, criar, atualizar, remover, listar, detalhe, arquivo, resumo, cruzamento, condutorNoHorario, placaLimpa };

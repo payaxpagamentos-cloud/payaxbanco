@@ -1441,3 +1441,14 @@ input, textarea, select, [contenteditable="true"]{ caret-color: auto; }
 
 /* Financeiro: o mês atual no fluxo de caixa */
 tr.linha-atual td{ background: var(--surface-2); }
+
+/* Arquivos do cadastro (documento do veículo, documentos e foto do motorista) */
+.grupo-arquivos{ display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin: 0; min-width: 0; }
+.grupo-arquivos legend{ padding: 0 6px; font-weight: 600; font-size: 13px; }
+.campo-arquivo{ display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
+.campo-arquivo .arquivo-rotulo{ display: flex; flex-direction: column; flex: 1 1 160px; min-width: 0; }
+.campo-arquivo .arquivo-acoes{ display: flex; gap: 6px; flex-wrap: wrap; }
+.foto-cadastro{ flex: 0 0 38px; width: 38px; height: 38px; border-radius: 50%; overflow: hidden; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--surface-2); border: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--text-muted, inherit); }
+.foto-cadastro img{ width: 100%; height: 100%; object-fit: cover; display: block; }
+.foto-cadastro.grande{ flex-basis: 96px; width: 96px; height: 96px; font-size: 26px; }

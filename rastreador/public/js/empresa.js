@@ -16,6 +16,8 @@ import { abrirFicha } from './frota.js';
 import { testarBloqueio, etiquetaTeste } from './teste-bloqueio.js';
 import { qrVeiculo, cartaoAvarias } from './diario.js';
 import { miniaturaVeiculo } from './gestao.js';
+import { arquivosDoFormulario, etiquetaDocumentacao, cartoesDocumentacao, fotoAnexo, abrirAnexo } from './anexos.js';
+import { lerPdfDoVeiculo } from './crlv.js';
 
 const base = (ctx) => `/empresas/${ctx.empresaId}`;
 const pode = (ctx) => !ctx.somenteLeitura;
@@ -387,7 +389,36 @@ async function formVeiculo(ctx, x, aoSalvar) {
   };
   tipoSel.querySelector('select').addEventListener('change', desenharPrevia);
   desenharPrevia();
-  const r = await formModal(x ? `Editar ${placa(x.placa)}` : 'Novo veículo', () => [
+  // Documento do veículo (CRLV): fica arquivado no cadastro; sendo o PDF digital, os dados dele preenchem os campos.
+  const atuais = x ? Object.fromEntries((await api.get(`${base(ctx)}/veiculos/${x.id}/anexos`)).map((a) => [a.tipo, a.id])) : {};
+  const arquivos = arquivosDoFormulario(ctx, atuais);
+  let formulario = null;
+  const avisoDoc = el('p', { class: 'pequeno mudo', style: 'margin:0' }, 'Anexe o PDF do CRLV digital: o sistema lê placa, RENAVAM, chassi, marca, modelo, ano e cor e preenche o cadastro. O arquivo fica guardado em Documentos.');
+  const preencher = async (arquivo) => {
+    if (arquivo.type !== 'application/pdf') { avisoDoc.textContent = 'Foto anexada. A leitura automática só funciona com o PDF do CRLV digital; preencha os dados à mão.'; return; }
+    avisoDoc.textContent = 'Lendo o documento...';
+    let lido;
+    try { lido = await lerPdfDoVeiculo(arquivo, BASE); } catch { avisoDoc.textContent = 'Documento anexado, mas não consegui ler o PDF. Preencha os dados à mão.'; return; }
+    const d = lido.dados;
+    const nomes = { placa: 'placa', renavam: 'RENAVAM', chassi: 'chassi', marca: 'marca', modelo: 'modelo', ano: 'ano', cor: 'cor', tipo: 'tipo' };
+    const feitos = [];
+    for (const [k, rotulo] of Object.entries(nomes)) {
+      const c = formulario?.querySelector(`[name="${k}"]`);
+      if (!c || d[k] === undefined || d[k] === null || d[k] === '') continue;
+      if (k === 'placa' && x) continue; // na edição a placa não troca sozinha
+      c.value = String(d[k]);
+      feitos.push(rotulo);
+    }
+    desenharPrevia();
+    avisoDoc.textContent = feitos.length ? `Lido do documento: ${feitos.join(', ')}. Confira antes de salvar.`
+      : lido.temTexto ? 'Documento anexado, mas não reconheci os campos. Preencha os dados à mão.'
+        : 'Documento anexado. Este PDF é uma imagem (escaneado ou foto), sem texto para ler: preencha os dados à mão.';
+    if (x && d.placa && d.placa !== x.placa) avisoDoc.textContent += ` Atenção: o documento é da placa ${placa(d.placa)}.`;
+  };
+  const r = await formModal(x ? `Editar ${placa(x.placa)}` : 'Novo veículo', (f) => [
+    (formulario = f, null),
+    el('fieldset', { class: 'grupo-arquivos' }, el('legend', {}, 'Documento do veículo'),
+      arquivos.campo('crlv', 'CRLV (PDF ou foto)', { aoEscolher: preencher }), avisoDoc),
     el('div', { class: 'linha-previa' }, el('div', { class: 'coluna', style: 'gap:12px;flex:1;min-width:0' },
       campo('Placa', { name: 'placa', required: true, maxlength: 8, value: x ? placa(x.placa) : '', placeholder: 'ABC1D23', style: 'text-transform:uppercase' }), tipoSel), previa),
     campo('Descrição (como aparece no mapa)', { name: 'descricao', maxlength: 120, value: x?.descricao ?? '', placeholder: 'Ex.: Caminhão 03 · Entregas' }),
@@ -395,6 +426,7 @@ async function formVeiculo(ctx, x, aoSalvar) {
       campo('Ano', { name: 'ano', type: 'number', min: 1950, max: new Date().getFullYear() + 1, value: x?.ano ?? '' })),
     el('div', { class: 'duas' }, campo('Cor', { name: 'cor', maxlength: 30, value: x?.cor ?? '' }),
       campo('RENAVAM (para a consulta de multas)', { name: 'renavam', inputmode: 'numeric', maxlength: 11, value: x?.renavam ?? '' })),
+    campo('Chassi', { name: 'chassi', maxlength: 17, value: x?.chassi ?? '', style: 'text-transform:uppercase', placeholder: '17 caracteres' }),
     R ? el('div', { class: 'duas' },
       campo('Limite de velocidade (km/h, 0 = sem alerta)', { name: 'limite_velocidade_kmh', type: 'number', min: 0, max: 300, value: x?.limite_velocidade_kmh ?? 0 })) : null,
     !R ? null : el('div', { class: 'duas' }, campo('Consumo médio (km/l, para o custo em reais)', { name: 'consumo_km_l', inputmode: 'decimal', maxlength: 6,
@@ -411,7 +443,12 @@ async function formVeiculo(ctx, x, aoSalvar) {
       linha.append(botao('Cancelar link', 'perigo', async () => { await api.del(`${base(ctx)}/compartilhamentos/${c.id}`); toast('Link cancelado.'); linha.remove(); }));
       return linha;
     })) : null,
-  ], (d) => (x ? api.put(`${base(ctx)}/veiculos/${x.id}`, d) : api.post(`${base(ctx)}/veiculos`, d)), { largo: true });
+  ], async (d) => {
+    const salvo = x ? await api.put(`${base(ctx)}/veiculos/${x.id}`, d) : await api.post(`${base(ctx)}/veiculos`, d);
+    // O cadastro já está salvo: se o arquivo não subir, avisa e segue (dá para anexar de novo editando).
+    try { await arquivos.enviar('veiculos', x?.id ?? salvo.id); } catch (err) { toast(`Veículo salvo, mas o documento não foi arquivado: ${err.message}`, true); }
+    return salvo ?? true;
+  }, { largo: true });
   if (r) { toast('Veículo salvo.'); aoSalvar?.(); }
 }
 
@@ -437,12 +474,13 @@ async function telaVeiculos(ctx) {
     rastreadores = rs;
     // Sem rastreamento contratado: só o cadastro (placa, veículo, motorista e o hodômetro informado à mão).
     if (!R) {
-      return limpar(corpo, cartao(null, tabela(['Placa', 'Veículo', 'Motorista', '>Hodômetro', 'Situação', '^Ações'], veiculos.map((x) => el('tr', { class: x.ativo ? '' : 'inativo' },
+      return limpar(corpo, cartoesDocumentacao(veiculos, { nome: 'Veículos' }), cartao(null, tabela(['Placa', 'Veículo', 'Motorista', '>Hodômetro', 'Documentação', 'Situação', '^Ações'], veiculos.map((x) => el('tr', { class: x.ativo ? '' : 'inativo' },
         td(el('strong', {}, placa(x.placa))), td([x.descricao ?? TIPOS_VEICULO[x.tipo], el('div', { class: 'pequeno mudo' }, [x.marca, x.modelo, x.ano, x.cor].filter(Boolean).join(' · '))]),
-        td(x.motorista ?? '—'), td(km(x.hodometro_m), 'dir num'), td(x.ativo ? etiqueta('ativo', 'ok') : etiqueta('inativo')),
+        td(x.motorista ?? '—'), td(km(x.hodometro_m), 'dir num'), td(etiquetaDocumentacao(x.pendencias)), td(x.ativo ? etiqueta('ativo', 'ok') : etiqueta('inativo')),
         el('td', { class: 'acoes' },
+          x.anexos?.crlv ? botaoIcone('relatorios', 'Ver o documento (CRLV)', () => abrirAnexo(ctx, x.anexos.crlv)) : null,
           x.ativo ? botaoIcone('qr', 'QR code do veículo (app do motorista)', () => qrVeiculo(ctx, x), 'qr') : null,
-          pode(ctx) ? botaoIcone('relatorios', 'Atualizar o hodômetro', () => ajustarHodometro(ctx, x, carregar)) : null,
+          pode(ctx) ? botaoIcone('rota', 'Atualizar o hodômetro', () => ajustarHodometro(ctx, x, carregar)) : null,
           pode(ctx) ? botaoIcone('editar', 'Editar', () => formVeiculo(ctx, x, carregar)) : null,
           pode(ctx) ? botaoIcone('lixo', 'Excluir', async () => {
             const conf = await perguntar(`Excluir ${placa(x.placa)}`, 'Apaga o veículo e todo o histórico dele. Digite a placa para confirmar:');
@@ -452,14 +490,15 @@ async function telaVeiculos(ctx) {
             carregar();
           }, 'perigo') : null))), 'Nenhum veículo cadastrado.')));
     }
-    limpar(corpo,
-      cartao(null, tabela(['Placa', 'Veículo', 'Rastreador', 'Motorista', '>Limite', '>Hodômetro', 'Situação', '^Ações'], veiculos.map((x) => el('tr', { class: x.ativo ? '' : 'inativo' },
+    limpar(corpo, cartoesDocumentacao(veiculos, { nome: 'Veículos' }),
+      cartao(null, tabela(['Placa', 'Veículo', 'Rastreador', 'Motorista', '>Limite', '>Hodômetro', 'Documentação', 'Situação', '^Ações'], veiculos.map((x) => el('tr', { class: x.ativo ? '' : 'inativo' },
         td(el('strong', {}, placa(x.placa))), td([x.descricao ?? TIPOS_VEICULO[x.tipo], el('div', { class: 'pequeno mudo' }, [x.marca, x.modelo, x.ano, x.cor].filter(Boolean).join(' · '))]),
         td(x.imei ? [el('span', { class: 'mono pequeno' }, x.imei), el('div', { class: 'pequeno mudo' }, x.rastreador_modelo ?? PROTOCOLOS[x.protocolo])] : '—'),
         td([x.motorista ?? (x.condutor ? null : '—'), x.condutor && x.condutor !== x.motorista ? el('div', { class: 'pequeno' }, etiqueta(`com ${x.condutor} (QR)`, 'info')) : null]),
         td(x.limite_velocidade_kmh ? kmh(x.limite_velocidade_kmh) : '—', 'dir num'), td(km(x.hodometro_m), 'dir num'),
-        td([etiquetaSituacao(x.situacao), etiquetaRele(x), etiquetaTeste(x)]),
+        td(etiquetaDocumentacao(x.pendencias)), td([etiquetaSituacao(x.situacao), etiquetaRele(x), etiquetaTeste(x)]),
         el('td', { class: 'acoes' },
+          x.anexos?.crlv ? botaoIcone('relatorios', 'Ver o documento (CRLV)', () => abrirAnexo(ctx, x.anexos.crlv)) : null,
           pode(ctx) && x.ativo && !semComandos(x) && !semBloqueio(x) ? (x.bloqueado
             ? botaoIcone('aberto', 'Desbloquear o veículo', async () => { await enviarComando(ctx, x, 'desbloquear'); carregar(); }, 'desbloquear')
             : botaoIcone('cadeado', 'Bloquear o veículo', async () => { await enviarComando(ctx, x, 'bloquear'); carregar(); }, 'bloquear')) : null,
@@ -472,7 +511,7 @@ async function telaVeiculos(ctx) {
           x.ativo ? botaoIcone('qr', 'QR code do veículo (app do motorista)', () => qrVeiculo(ctx, x), 'qr') : null,
           botaoIcone('historico', 'Histórico', () => { veiculoHistorico = x.id; ctx.ir('historico'); }),
           pode(ctx) ? botaoIcone('editar', 'Editar', () => formVeiculo(ctx, x, carregar)) : null,
-          pode(ctx) ? botaoIcone('relatorios', 'Ajustar hodômetro', () => ajustarHodometro(ctx, x, carregar)) : null,
+          pode(ctx) ? botaoIcone('rota', 'Ajustar hodômetro', () => ajustarHodometro(ctx, x, carregar)) : null,
           pode(ctx) ? botaoIcone('lixo', 'Excluir', async () => {
             const conf = await perguntar(`Excluir ${placa(x.placa)}`, 'Apaga o veículo e TODO o histórico dele (posições, alertas, comandos). Para só parar de rastrear, edite e desmarque "ativo". Digite a placa para confirmar:');
             if (!conf) return;
@@ -505,13 +544,33 @@ async function telaVeiculos(ctx) {
 async function telaMotoristas(ctx) {
   const corpo = el('div');
   const form = async (m) => {
+    const arquivos = arquivosDoFormulario(ctx, m?.anexos ?? {});
     const r = await formModal(m ? `Editar ${m.nome}` : 'Novo motorista', () => [
-      campo('Nome', { name: 'nome', required: true, maxlength: 120, value: m?.nome ?? '' }),
+      el('div', { class: 'linha-previa' }, m?.anexos?.foto ? fotoAnexo(ctx, m.anexos.foto, m.nome, 'foto-cadastro grande') : null,
+        el('div', { class: 'coluna', style: 'gap:12px;flex:1;min-width:0' },
+          campo('Nome', { name: 'nome', required: true, maxlength: 120, value: m?.nome ?? '' }),
+          arquivos.campo('foto', 'Foto do motorista', { aceita: 'image/*', dica: 'aparece na lista' }))),
       el('div', { class: 'duas' }, campo('CPF', { name: 'cpf', inputmode: 'numeric', value: m?.cpf ?? '' }), campo('Telefone', { name: 'telefone', inputmode: 'tel', value: m?.telefone ?? '' })),
+      campo('E-mail', { name: 'email', type: 'email', maxlength: 160, value: m?.email ?? '', placeholder: 'nome@exemplo.com.br' }),
       el('div', { class: 'tres' }, campo('CNH', { name: 'cnh', inputmode: 'numeric', value: m?.cnh ?? '' }), campo('Categoria', { name: 'cnh_categoria', maxlength: 3, value: m?.cnh_categoria ?? '' }),
         campo('Validade da CNH', { name: 'cnh_validade', type: 'date', value: m?.cnh_validade ?? '' })),
+      el('fieldset', { class: 'grupo-arquivos' }, el('legend', {}, 'Documentos do motorista'),
+        arquivos.campo('cnh', 'CNH', { dica: 'foto ou PDF' }),
+        arquivos.campo('endereco', 'Comprovante de endereço', { dica: 'foto ou PDF' }),
+        arquivos.campo('foto_documento', 'Foto com o documento', { dica: 'a pessoa segurando o documento' })),
+      el('fieldset', { class: 'grupo-arquivos' }, el('legend', {}, 'Caução'),
+        el('div', { class: 'duas' }, campo('Valor do caução (R$)', { name: 'caucao', inputmode: 'decimal', value: reaisCampo(m?.caucao_centavos), placeholder: '0,00' }),
+          campo('Data do caução', { name: 'caucao_data', type: 'date', value: m?.caucao_data ?? '' })),
+        arquivos.campo('caucao', 'Comprovante do caução', { dica: 'recibo ou comprovante do pagamento' })),
       m ? marcar('Ativo', { name: 'ativo', checked: Boolean(m.ativo) }) : null,
-    ], (d) => (m ? api.put(`${base(ctx)}/motoristas/${m.id}`, d) : api.post(`${base(ctx)}/motoristas`, d)));
+    ], async ({ caucao, ...d }) => {
+      const valor = centavos(caucao);
+      if (valor !== undefined && !Number.isFinite(valor)) throw new Error('Valor do caução inválido.');
+      const corpoReq = { ...d, caucao_centavos: valor ?? null };
+      const salvo = m ? await api.put(`${base(ctx)}/motoristas/${m.id}`, corpoReq) : await api.post(`${base(ctx)}/motoristas`, corpoReq);
+      try { await arquivos.enviar('motoristas', m?.id ?? salvo.id); } catch (err) { toast(`Motorista salvo, mas um arquivo não foi arquivado: ${err.message}`, true); }
+      return salvo ?? true;
+    }, { largo: true });
     if (r) { toast('Motorista salvo.'); carregar(); }
   };
   const formApp = async (m) => {
@@ -531,19 +590,29 @@ async function telaMotoristas(ctx) {
   async function carregar() {
     const l = await api.get(`${base(ctx)}/motoristas`);
     const hoje = hojeLocal();
-    limpar(corpo, cartao(null, tabela(['Nome', 'CPF', 'Telefone', 'CNH', 'Validade', 'Veículos', 'App', '^Ações'], l.map((m) => el('tr', { class: m.ativo ? '' : 'inativo' },
-      td([el('strong', {}, m.nome), m.ativo ? null : el('div', { class: 'pequeno mudo' }, 'inativo')]), td(m.cpf ? m.cpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : '—'),
-      td(m.telefone ? el('a', { href: `https://wa.me/55${m.telefone}`, target: '_blank', rel: 'noopener' }, telefone(m.telefone)) : '—'),
+    const comCaucao = l.filter((m) => m.caucao_centavos);
+    const DOCS = { cnh: 'CNH', endereco: 'Comprovante de endereço', foto_documento: 'Foto com o documento', caucao: 'Comprovante do caução' };
+    limpar(corpo, cartoesDocumentacao(l, { nome: 'Motoristas', icone: 'motoristas',
+      extra: indicador('Caução recebido', dinheiro(comCaucao.reduce((t, m) => t + m.caucao_centavos, 0)), `${inteiro(comCaucao.length)} motorista(s)`, '', 'carteira') }),
+    cartao(null, tabela(['Motorista', 'Contato', 'CNH', 'Validade', 'Veículos', '>Caução', 'Documentação', 'App', '^Ações'], l.map((m) => el('tr', { class: m.ativo ? '' : 'inativo' },
+      td(el('div', { class: 'linha', style: 'gap:10px;flex-wrap:nowrap' }, fotoAnexo(ctx, m.anexos?.foto, m.nome),
+        el('div', {}, el('strong', {}, m.nome), el('div', { class: 'pequeno mudo' }, [m.cpf ? m.cpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : null, m.ativo ? null : 'inativo'].filter(Boolean).join(' · '))))),
+      td([m.telefone ? el('a', { href: `https://wa.me/55${m.telefone}`, target: '_blank', rel: 'noopener' }, telefone(m.telefone)) : '—',
+        m.email ? el('div', { class: 'pequeno' }, el('a', { href: `mailto:${m.email}` }, m.email)) : null]),
       td(m.cnh ? `${m.cnh}${m.cnh_categoria ? ` (${m.cnh_categoria})` : ''}` : '—'),
       td(!m.cnh_validade ? '—' : m.cnh_validade < hoje ? etiqueta(`vencida ${data(m.cnh_validade)}`, 'erro') : m.cnh_validade <= somarDias(hoje, 30) ? etiqueta(data(m.cnh_validade), 'aviso') : data(m.cnh_validade)),
-      td(m.veiculos ?? '—'), td(m.app ? etiqueta(m.app_ultimo_acesso ? `entrou ${desde(m.app_ultimo_acesso)}` : 'com acesso', 'ok') : '—'),
+      td(m.veiculos ?? '—'),
+      td(m.caucao_centavos ? [dinheiro(m.caucao_centavos), m.caucao_data ? el('div', { class: 'pequeno mudo' }, data(m.caucao_data)) : null] : '—', 'dir num'),
+      td([etiquetaDocumentacao(m.pendencias), el('div', { class: 'linha', style: 'gap:4px;margin-top:4px;flex-wrap:wrap' },
+        Object.entries(DOCS).filter(([t]) => m.anexos?.[t]).map(([t, nome]) => el('button', { type: 'button', class: 'btn pequeno', title: `Abrir: ${nome}`, onclick: () => abrirAnexo(ctx, m.anexos[t]) }, nome.split(' ')[0])))]),
+      td(m.app ? etiqueta(m.app_ultimo_acesso ? `entrou ${desde(m.app_ultimo_acesso)}` : 'com acesso', 'ok') : '—'),
       el('td', { class: 'acoes' }, pode(ctx) ? [botaoIcone('cadeado', 'Acesso ao app do motorista', () => formApp(m)), botaoIcone('editar', 'Editar', () => form(m)), botaoIcone('lixo', 'Excluir', async () => {
-        if (!await confirmar('Excluir motorista', `Excluir ${m.nome}? Os veículos dele ficam sem motorista.`, 'Excluir')) return;
+        if (!await confirmar('Excluir motorista', `Excluir ${m.nome}? Os veículos dele ficam sem motorista e os documentos arquivados são apagados.`, 'Excluir')) return;
         await api.del(`${base(ctx)}/motoristas/${m.id}`);
         carregar();
       }, 'perigo')] : null))), 'Nenhum motorista cadastrado.')));
   }
-  limpar(ctx.conteudo, acoesTopo(el('p', { class: 'mudo', style: 'margin:0' }, 'Motoristas, contato, validade da CNH (avisada no dashboard 30 dias antes) e o acesso ao app do motorista.'),
+  limpar(ctx.conteudo, acoesTopo(el('p', { class: 'mudo', style: 'margin:0' }, 'Motoristas, contato, documentos arquivados, caução, validade da CNH (avisada 30 dias antes) e o acesso ao app do motorista.'),
     pode(ctx) ? el('button', { class: 'btn primario', onclick: () => form(null) }, 'Novo motorista') : null), corpo);
   await carregar();
 }
