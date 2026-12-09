@@ -23,17 +23,22 @@ async function srcFoto(ctx, id) {
   }
   return cacheFotos.get(chave);
 }
-function miniaturas(ctx, ids, titulo) {
+// As 4 fotos do checklist chegam nesta ordem (checklists antigos, com menos fotos, ficam sem nome).
+const FOTOS_CHECKLIST = ['Frente', 'Traseira', 'Lado do motorista', 'Lado do passageiro'];
+function miniaturas(ctx, ids, titulo, rotulos = []) {
   if (!ids?.length) return null;
   const caixa = el('div', { class: 'fotos-painel' });
-  for (const id of ids) {
-    const img = el('img', { alt: 'Foto', loading: 'lazy' });
+  const nomes = rotulos.length === ids.length ? rotulos : [];
+  for (const [i, id] of ids.entries()) {
+    const nome = nomes[i]; const tit = nome ? `${titulo} · ${nome}` : titulo;
+    const img = el('img', { alt: nome ?? 'Foto', loading: 'lazy' });
     srcFoto(ctx, id).then((src) => { if (src) img.src = src; });
-    caixa.append(el('button', { type: 'button', class: 'foto-painel', title: 'Ampliar', onclick: async () => {
+    const botao = el('button', { type: 'button', class: 'foto-painel', title: nome ? `Ampliar · ${nome}` : 'Ampliar', onclick: async () => {
       const src = await srcFoto(ctx, id);
-      if (src) modal(titulo, (fechar) => [el('img', { src, class: 'foto-grande', alt: titulo }), el('div', { class: 'linha', style: 'justify-content:flex-end;margin-top:12px' },
+      if (src) modal(tit, (fechar) => [el('img', { src, class: 'foto-grande', alt: tit }), el('div', { class: 'linha', style: 'justify-content:flex-end;margin-top:12px' },
         el('a', { class: 'btn', href: src, download: `foto-${id}.jpg` }, icone('baixar'), 'Baixar'), el('button', { class: 'btn primario', onclick: () => fechar() }, 'Fechar'))], { largo: true });
-    } }, img));
+    } }, img);
+    caixa.append(nome ? el('figure', { class: 'foto-nome' }, botao, el('figcaption', {}, nome)) : botao);
   }
   return caixa;
 }
@@ -100,7 +105,7 @@ async function telaChecklists(ctx) {
           el('ul', { class: 'itens-check' }, c.itens.map((i) => el('li', { class: i.ok ? 'ok' : 'problema' }, icone(i.ok ? 'check' : 'fechar'),
             el('span', {}, i.texto, i.obs ? el('em', {}, ` · ${i.obs}`) : null)))),
           c.observacao ? el('p', { class: 'pequeno', style: 'margin:0' }, c.observacao) : null,
-          miniaturas(ctx, c.fotos, `Checklist · ${placa(c.placa)}`));
+          miniaturas(ctx, c.fotos, `Checklist · ${placa(c.placa)}`, FOTOS_CHECKLIST));
       })) : cartao(null, el('div', { class: 'vazio-seguranca' }, icone('check'), el('strong', {}, 'Nenhum checklist no período.'),
         el('span', { class: 'mudo' }, 'Os motoristas enviam pelo app do motorista, antes de sair. Libere o acesso ao app em Frota → Motoristas.'))));
   }

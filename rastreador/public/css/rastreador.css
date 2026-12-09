@@ -1252,6 +1252,9 @@ input, textarea, select, [contenteditable="true"]{ caret-color: auto; }
 .fotos-painel{ display: flex; gap: 6px; flex-wrap: wrap; }
 .foto-painel{ width: 54px; height: 54px; padding: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; cursor: zoom-in; background: var(--surface-2); }
 .foto-painel img{ width: 100%; height: 100%; object-fit: cover; display: block; }
+.foto-nome{ margin: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; width: 74px; }
+.foto-nome .foto-painel{ width: 74px; height: 56px; }
+.foto-nome figcaption{ font-size: 11px; line-height: 1.2; text-align: center; color: var(--text-2); }
 .foto-grande{ display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 12px; }
 .qr-area{ display: grid; place-items: center; padding: 16px; background: #FFFFFF; border-radius: 14px; border: 1px solid var(--border); }
 .qr-area svg{ width: min(280px, 100%); height: auto; }
@@ -1449,6 +1452,6 @@ tr.linha-atual td{ background: var(--surface-2); }
 .campo-arquivo .arquivo-rotulo{ display: flex; flex-direction: column; flex: 1 1 160px; min-width: 0; }
 .campo-arquivo .arquivo-acoes{ display: flex; gap: 6px; flex-wrap: wrap; }
 .foto-cadastro{ flex: 0 0 38px; width: 38px; height: 38px; border-radius: 50%; overflow: hidden; display: inline-flex; align-items: center; justify-content: center;
-  background: var(--surface-2); border: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--text-muted, inherit); }
+  background: var(--surface-2); border: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--text-2); }
 .foto-cadastro img{ width: 100%; height: 100%; object-fit: cover; display: block; }
 .foto-cadastro.grande{ flex-basis: 96px; width: 96px; height: 96px; font-size: 26px; }
