@@ -1,0 +1,1 @@
+pdf.js 4.10.38 (Mozilla), licença Apache 2.0. Usado só para ler o texto do PDF do documento do veículo, no navegador.
