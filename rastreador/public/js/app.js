@@ -17,6 +17,7 @@ import { TELAS_CLIENTES } from './clientes.js';
 import { TELAS_MULTAS, TELAS_MULTAS_MASTER } from './multas.js';
 import { TELAS_GESTAO } from './gestao.js';
 import { TELAS_FINANCEIRO } from './financeiro.js';
+import { TELAS_CONTRATOS } from './contratos.js';
 import { iniciarCena } from './cena-entrada.js';
 import { efeitosPausados, alternarEfeitos } from './efeitos.js';
 
@@ -106,7 +107,8 @@ const MENU_EMPRESA = [
   // Cadastros (valem para os dois produtos). O que depende do GPS só aparece com o rastreamento.
   ['frota', 'Veículos e motoristas', 'veiculos', null, [
     ['veiculos', 'Veículos', 'veiculos', 'Cadastro, hodômetro e motorista fixo'],
-    ['motoristas', 'Motoristas', 'motoristas', 'Cadastro, CNH e acesso ao app'],
+    ['motoristas', 'Motoristas', 'motoristas', 'Cadastro, documentos e caução'],
+    ['contratos', 'Contratos', 'relatorios', 'Quem está com cada veículo e até quando'],
     ['checklists', 'Checklists', 'check', 'Saída do veículo, pelo app do motorista'],
     ['ranking', 'Nota e ranking', 'dashboard', 'Nota de 0 a 100 de cada motorista', null, 'R'],
     ['custos', 'Combustível', 'combustivel', 'Gasto estimado pelo GPS: km rodado e motor parado', null, 'R'],
@@ -186,7 +188,7 @@ async function desenhar() {
   }
   const menu = empresaId ? MENU_EMPRESA : MENU_MASTER;
   const telas = empresaId
-    ? { ...TELAS_EMPRESA, ...TELAS_SEGURANCA, ...TELAS_FROTA, ...TELAS_AVISOS, ...TELAS_DIARIO, ...TELAS_SEGUROS, ...TELAS_CLIENTES, ...TELAS_MULTAS, ...TELAS_GESTAO, ...TELAS_FINANCEIRO }
+    ? { ...TELAS_EMPRESA, ...TELAS_SEGURANCA, ...TELAS_FROTA, ...TELAS_AVISOS, ...TELAS_DIARIO, ...TELAS_SEGUROS, ...TELAS_CLIENTES, ...TELAS_MULTAS, ...TELAS_GESTAO, ...TELAS_FINANCEIRO, ...TELAS_CONTRATOS }
     : { ...TELAS_MASTER, ...TELAS_SEGUROS_MASTER, ...TELAS_MULTAS_MASTER };
   // Dados da empresa (nome e módulos contratados) antes do menu: um módulo não contratado não aparece nem abre.
   if (empresaId && !modulosEmpresa.has(empresaId)) {

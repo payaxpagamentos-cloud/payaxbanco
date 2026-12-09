@@ -1,0 +1,218 @@
+'use strict';
+/*
+ Rastreador de Veículos — © 2026 Adriano Almeida. Todos os direitos reservados.
+ Software proprietário. Uso mediante licença. É proibida a reprodução, distribuição, engenharia reversa ou
+ criação de obra derivada sem autorização expressa do titular (Leis 9.609/98 e 9.610/98 — Brasil).
+*/
+
+/**
+ * Contratos: qual motorista ficou com qual veículo, desde quando e por quanto tempo (3 meses, 6 meses, 1 ano...).
+ * É por eles que se sabe quem estava com o carro na data de uma multa, quais contratos estão vigentes, quais estão perto de
+ * vencer e quais venceram e precisam ser renovados (ou o veículo, devolvido).
+ *
+ * Situações: `agendado` (ainda não começou), `vigente`, `vencendo` (vence em até 30 dias), `vencido` (passou do fim e não foi
+ * renovado nem devolvido) e `encerrado` (veículo devolvido ou contrato renovado por outro).
+ * Enquanto não for encerrado, o veículo continua com o motorista: um veículo só tem um contrato aberto por período.
+ */
+const { agora, transacao } = require('../db');
+const { ErroNegocio } = require('./erros');
+const { hoje, somarDias } = require('./datas');
+const v = require('./validacao');
+
+const PRAZOS = { 1: '1 mês', 3: '3 meses', 6: '6 meses', 12: '1 ano', 24: '2 anos' };
+const PERIODOS = { semanal: 'por semana', quinzenal: 'por quinzena', mensal: 'por mês' };
+const SITUACOES = { agendado: 'Agendado', vigente: 'Vigente', vencendo: 'Vence em breve', vencido: 'Vencido', encerrado: 'Encerrado' };
+const AVISO_DIAS = 30;
+
+/** Soma meses a uma data AAAA-MM-DD (dia 31 + 1 mês cai no último dia do mês seguinte). */
+function somarMeses(dia, meses) {
+  const [a, m, d] = dia.split('-').map(Number);
+  const alvo = new Date(Date.UTC(a, m - 1 + meses, 1));
+  const ultimo = new Date(Date.UTC(alvo.getUTCFullYear(), alvo.getUTCMonth() + 1, 0)).getUTCDate();
+  return `${alvo.getUTCFullYear()}-${String(alvo.getUTCMonth() + 1).padStart(2, '0')}-${String(Math.min(d, ultimo)).padStart(2, '0')}`;
+}
+const diasEntre = (de, ate) => Math.round((Date.parse(`${ate}T12:00:00Z`) - Date.parse(`${de}T12:00:00Z`)) / 86_400_000);
+
+function situacao(c, dia = hoje()) {
+  if (c.encerrado_em) return 'encerrado';
+  if (c.inicio > dia) return 'agendado';
+  if (c.fim < dia) return 'vencido';
+  return diasEntre(dia, c.fim) <= AVISO_DIAS ? 'vencendo' : 'vigente';
+}
+const completo = (c, dia = hoje()) => ({ ...c, numero_texto: String(c.numero).padStart(4, '0'), situacao: situacao(c, dia), dias: diasEntre(dia, c.fim), nome_prazo: c.prazo_meses ? PRAZOS[c.prazo_meses] ?? `${c.prazo_meses} meses` : 'Prazo próprio' });
+
+const SELECT = `SELECT c.*, ve.placa, ve.descricao AS veiculo, mo.nome AS motorista, mo.telefone AS motorista_telefone,
+  (SELECT a.id FROM anexos a WHERE a.empresa_id = c.empresa_id AND a.dono = 'contrato' AND a.dono_id = c.id AND a.tipo = 'contrato') AS anexo_id,
+  (SELECT l.status FROM fin_lancamentos l WHERE l.empresa_id = c.empresa_id AND l.origem = 'caucao' AND l.origem_id = c.id AND l.status <> 'cancelado') AS caucao_financeiro
+  FROM contratos c JOIN veiculos ve ON ve.id = c.veiculo_id JOIN motoristas mo ON mo.id = c.motorista_id`;
+
+function buscar(db, empresaId, id) {
+  const c = Number.isInteger(Number(id)) ? db.prepare(`${SELECT} WHERE c.id = ? AND c.empresa_id = ?`).get(Number(id), empresaId) : null;
+  if (!c) throw new ErroNegocio('Contrato não encontrado.', 404);
+  return completo(c);
+}
+function listar(db, empresaId, { veiculoId, motoristaId, situacao: sit } = {}) {
+  const onde = ['c.empresa_id = ?']; const p = [empresaId];
+  if (veiculoId) { onde.push('c.veiculo_id = ?'); p.push(Number(veiculoId)); }
+  if (motoristaId) { onde.push('c.motorista_id = ?'); p.push(Number(motoristaId)); }
+  const l = db.prepare(`${SELECT} WHERE ${onde.join(' AND ')} ORDER BY (c.encerrado_em IS NOT NULL), c.fim, c.id DESC`).all(...p).map((c) => completo(c));
+  return sit ? l.filter((c) => c.situacao === v.opcao(sit, 'a situação', Object.keys(SITUACOES))) : l;
+}
+/** Os números do painel: vigentes, perto de vencer, vencidos (a renovar), agendados e os veículos sem contrato. */
+function resumo(db, empresaId, lista = listar(db, empresaId)) {
+  const n = (s) => lista.filter((c) => c.situacao === s).length;
+  const abertos = lista.filter((c) => ['vigente', 'vencendo', 'vencido'].includes(c.situacao));
+  const veiculos = db.prepare('SELECT COUNT(*) AS n FROM veiculos WHERE empresa_id = ? AND ativo = 1').get(empresaId).n;
+  return { vigentes: n('vigente') + n('vencendo'), vencendo: n('vencendo'), vencidos: n('vencido'), agendados: n('agendado'), encerrados: n('encerrado'),
+    veiculos, veiculos_livres: Math.max(0, veiculos - new Set(abertos.map((c) => c.veiculo_id)).size),
+    valor_mensal_centavos: abertos.reduce((s, c) => s + Math.round((c.valor_centavos ?? 0) * ({ semanal: 52 / 12, quinzenal: 26 / 12, mensal: 1 }[c.periodicidade] ?? 0)), 0),
+    aviso_dias: AVISO_DIAS };
+}
+
+function dados(db, empresaId, d, atual) {
+  const de = (k) => (d[k] !== undefined ? d[k] : atual?.[k]);
+  const veiculoId = Number(de('veiculo_id')); const motoristaId = Number(de('motorista_id'));
+  v.exigir(db.prepare('SELECT 1 FROM veiculos WHERE id = ? AND empresa_id = ?').get(veiculoId || 0, empresaId), 'Escolha o veículo.');
+  v.exigir(db.prepare('SELECT 1 FROM motoristas WHERE id = ? AND empresa_id = ?').get(motoristaId || 0, empresaId), 'Escolha o motorista.');
+  const inicio = v.data(String(de('inicio') ?? '').slice(0, 10), 'a data de retirada do veículo');
+  const prazo = de('prazo_meses') === '' || de('prazo_meses') === null || de('prazo_meses') === undefined ? null : v.inteiro(de('prazo_meses'), 'o prazo', { min: 1, max: 120 });
+  // Com prazo (3 meses, 6 meses, 1 ano...), o fim é calculado; sem prazo, o fim é a data informada.
+  const fim = prazo && (d.prazo_meses !== undefined || d.inicio !== undefined || !atual) ? somarMeses(inicio, prazo) : v.data(String(de('fim') ?? '').slice(0, 10), 'a data de término');
+  v.exigir(fim >= inicio, 'O término não pode ser antes da retirada.');
+  const km = (k, nome) => (de(k) === '' || de(k) === null || de(k) === undefined ? null : v.inteiro(de(k), nome, { min: 0, max: 9_999_999 }));
+  const valor = de('valor_centavos') === '' || de('valor_centavos') === null || de('valor_centavos') === undefined ? null : v.inteiro(de('valor_centavos'), 'o valor', { min: 0, max: 100_000_000 });
+  const caucao = de('caucao_centavos') === '' || de('caucao_centavos') === null || de('caucao_centavos') === undefined ? null : v.inteiro(de('caucao_centavos'), 'o valor do caução', { min: 0, max: 100_000_000 });
+  return { caucao_centavos: caucao || null, caucao_data: caucao ? (de('caucao_data') ? v.data(String(de('caucao_data')).slice(0, 10), 'a data do caução') : inicio) : null,
+    veiculo_id: veiculoId, motorista_id: motoristaId, inicio, prazo_meses: prazo, fim, km_retirada: km('km_retirada', 'o km na retirada'),
+    valor_centavos: valor, periodicidade: valor ? v.opcao(de('periodicidade') || 'mensal', 'a periodicidade', Object.keys(PERIODOS)) : null,
+    observacao: v.opcional(de('observacao'), 'a observação', 500) };
+}
+/** Número do contrato: sequência da empresa, que só cresce (um número excluído não volta a ser usado). */
+function proximoNumero(db, empresaId) {
+  db.prepare('UPDATE empresas SET contrato_seq = contrato_seq + 1 WHERE id = ?').run(empresaId);
+  return db.prepare('SELECT contrato_seq AS n FROM empresas WHERE id = ?').get(empresaId).n;
+}
+const numeroTexto = (n) => String(n).padStart(4, '0');
+
+/** Um veículo não fica com dois motoristas no mesmo período: contrato aberto vale até ser encerrado. */
+function conferirPeriodo(db, empresaId, x, ignorarId = null) {
+  const outros = db.prepare('SELECT c.id, c.inicio, c.fim, c.encerrado_em, mo.nome FROM contratos c JOIN motoristas mo ON mo.id = c.motorista_id WHERE c.empresa_id = ? AND c.veiculo_id = ? AND c.id <> ?')
+    .all(empresaId, x.veiculo_id, ignorarId ?? 0);
+  const dia = hoje();
+  const ate = (c) => c.encerrado_em ?? (c.fim < dia ? dia : c.fim); // vencido e não devolvido: o carro ainda está com o motorista
+  const choque = outros.find((c) => x.inicio <= ate(c) && c.inicio <= (x.encerrado_em ?? x.fim));
+  if (choque) {
+    const br = (s) => s.split('-').reverse().join('/');
+    throw new ErroNegocio(`Este veículo já tem contrato com ${choque.nome} de ${br(choque.inicio)} a ${br(choque.encerrado_em ?? choque.fim)}${choque.encerrado_em || choque.fim >= dia ? '' : ' (vencido, sem devolução)'}. Encerre ou renove esse contrato antes.`, 409);
+  }
+}
+/**
+ * Caução do contrato no Financeiro (quando a Gestão de Frota está contratada): vira uma conta a receber do motorista, na categoria
+ * "Caução de motoristas", com vencimento na data do caução. A baixa (em qual caixa ou banco entrou) é dada no Financeiro.
+ * Mudou o valor ou a data: a conta em aberto acompanha. Tirou o caução ou excluiu o contrato: a conta em aberto sai.
+ * Conta já recebida não é mexida. O valor também fica no cadastro do motorista.
+ */
+function sincronizarCaucao(db, empresaId, contratoId, usuarioId, { remover = false } = {}) {
+  const c = remover ? null : db.prepare(`SELECT c.*, ve.placa, mo.nome FROM contratos c JOIN veiculos ve ON ve.id = c.veiculo_id JOIN motoristas mo ON mo.id = c.motorista_id WHERE c.id = ?`).get(contratoId);
+  if (c?.caucao_centavos) db.prepare('UPDATE motoristas SET caucao_centavos = ?, caucao_data = ? WHERE id = ?').run(c.caucao_centavos, c.caucao_data, c.motorista_id);
+  if (!db.prepare('SELECT gestao_frota FROM empresas WHERE id = ?').get(empresaId)?.gestao_frota) return;
+  const l = db.prepare("SELECT id, status FROM fin_lancamentos WHERE empresa_id = ? AND origem = 'caucao' AND origem_id = ? AND status <> 'cancelado'").get(empresaId, contratoId);
+  if (!c?.caucao_centavos) {
+    if (l?.status === 'aberto') db.prepare('DELETE FROM fin_lancamentos WHERE id = ?').run(l.id);
+    return;
+  }
+  if (l?.status === 'pago') return;
+  require('./financeiro').preparar(db, empresaId);
+  let cat = db.prepare("SELECT id FROM fin_categorias WHERE empresa_id = ? AND nome = 'Caução de motoristas' AND tipo = 'receita'").get(empresaId)?.id;
+  cat ??= Number(db.prepare("INSERT INTO fin_categorias (empresa_id, nome, tipo) VALUES (?, 'Caução de motoristas', 'receita')").run(empresaId).lastInsertRowid);
+  const descricao = `Caução referente ao contrato nº ${numeroTexto(c.numero)} · ${c.placa} · ${c.nome}`.slice(0, 160);
+  if (l) {
+    db.prepare('UPDATE fin_lancamentos SET descricao = ?, documento = ?, pessoa = ?, veiculo_id = ?, valor_centavos = ?, vencimento = ? WHERE id = ?').run(descricao, `Contrato ${numeroTexto(c.numero)}`, c.nome, c.veiculo_id, c.caucao_centavos, c.caucao_data, l.id);
+  } else {
+    db.prepare(`INSERT INTO fin_lancamentos (empresa_id, tipo, descricao, pessoa, veiculo_id, categoria_id, documento, valor_centavos, vencimento, observacao, origem, origem_id, criado_por, criado_em)
+      VALUES (?, 'receber', ?, ?, ?, ?, ?, ?, ?, ?, 'caucao', ?, ?, ?)`).run(empresaId, descricao, c.nome, c.veiculo_id, cat, `Contrato ${numeroTexto(c.numero)}`, c.caucao_centavos, c.caucao_data,
+      'Lançado automaticamente pelo contrato do motorista.', contratoId, usuarioId ?? null, agora());
+  }
+}
+
+/** Contrato em andamento: o motorista dele passa a ser o motorista do veículo no cadastro. */
+function refletirNoVeiculo(db, c) {
+  const dia = hoje();
+  if (!c.encerrado_em && c.inicio <= dia) db.prepare('UPDATE veiculos SET motorista_id = ? WHERE id = ?').run(c.motorista_id, c.veiculo_id);
+}
+
+function criar(db, empresaId, d, usuarioId) {
+  const x = dados(db, empresaId, d);
+  return transacao(db, () => {
+    conferirPeriodo(db, empresaId, x);
+    const id = Number(db.prepare(`INSERT INTO contratos (empresa_id, veiculo_id, motorista_id, numero, inicio, prazo_meses, fim, km_retirada, valor_centavos, periodicidade, caucao_centavos, caucao_data, observacao, criado_por, criado_em)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(empresaId, x.veiculo_id, x.motorista_id, proximoNumero(db, empresaId), x.inicio, x.prazo_meses, x.fim, x.km_retirada, x.valor_centavos, x.periodicidade, x.caucao_centavos, x.caucao_data, x.observacao, usuarioId ?? null, agora()).lastInsertRowid);
+    refletirNoVeiculo(db, x);
+    sincronizarCaucao(db, empresaId, id, usuarioId);
+    return id;
+  });
+}
+function atualizar(db, empresaId, id, d, usuarioId) {
+  const atual = buscar(db, empresaId, id);
+  if (atual.encerrado_em) throw new ErroNegocio('Contrato encerrado não pode ser alterado.', 409);
+  const x = dados(db, empresaId, d, atual);
+  transacao(db, () => {
+    conferirPeriodo(db, empresaId, x, atual.id);
+    db.prepare('UPDATE contratos SET veiculo_id = ?, motorista_id = ?, inicio = ?, prazo_meses = ?, fim = ?, km_retirada = ?, valor_centavos = ?, periodicidade = ?, caucao_centavos = ?, caucao_data = ?, observacao = ? WHERE id = ?')
+      .run(x.veiculo_id, x.motorista_id, x.inicio, x.prazo_meses, x.fim, x.km_retirada, x.valor_centavos, x.periodicidade, x.caucao_centavos, x.caucao_data, x.observacao, atual.id);
+    refletirNoVeiculo(db, x);
+    sincronizarCaucao(db, empresaId, atual.id, usuarioId);
+  });
+}
+/** Devolução do veículo: encerra o contrato na data informada e tira o motorista do cadastro do veículo. */
+function encerrar(db, empresaId, id, d = {}) {
+  const c = buscar(db, empresaId, id);
+  if (c.encerrado_em) throw new ErroNegocio('Este contrato já foi encerrado.', 409);
+  const dia = d.data ? v.data(String(d.data).slice(0, 10), 'a data da devolução') : hoje();
+  v.exigir(dia >= c.inicio, 'A devolução não pode ser antes da retirada.');
+  v.exigir(dia <= hoje(), 'A devolução não pode ser em data futura.');
+  const km = d.km_devolucao === '' || d.km_devolucao === null || d.km_devolucao === undefined ? null : v.inteiro(d.km_devolucao, 'o km na devolução', { min: 0, max: 9_999_999 });
+  transacao(db, () => {
+    db.prepare("UPDATE contratos SET encerrado_em = ?, motivo_fim = 'devolvido', km_devolucao = ? WHERE id = ?").run(dia, km, c.id);
+    db.prepare('UPDATE veiculos SET motorista_id = NULL WHERE id = ? AND motorista_id = ?').run(c.veiculo_id, c.motorista_id);
+  });
+}
+/** Renovação: o contrato atual é encerrado no fim dele e nasce outro, do dia seguinte, com o novo prazo (mesmo veículo e motorista). */
+function renovar(db, empresaId, id, d = {}, usuarioId) {
+  const c = buscar(db, empresaId, id);
+  if (c.encerrado_em) throw new ErroNegocio('Este contrato já foi encerrado.', 409);
+  const inicio = somarDias(c.fim, 1);
+  return transacao(db, () => {
+    db.prepare("UPDATE contratos SET encerrado_em = fim, motivo_fim = 'renovado' WHERE id = ?").run(c.id);
+    const x = dados(db, empresaId, { veiculo_id: c.veiculo_id, motorista_id: c.motorista_id, inicio, prazo_meses: d.prazo_meses ?? c.prazo_meses ?? '', fim: d.fim,
+      valor_centavos: d.valor_centavos !== undefined ? d.valor_centavos : c.valor_centavos, periodicidade: d.periodicidade ?? c.periodicidade, observacao: d.observacao ?? null });
+    conferirPeriodo(db, empresaId, x);
+    const novo = Number(db.prepare(`INSERT INTO contratos (empresa_id, veiculo_id, motorista_id, numero, inicio, prazo_meses, fim, valor_centavos, periodicidade, observacao, renovacao_de, criado_por, criado_em)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(empresaId, x.veiculo_id, x.motorista_id, proximoNumero(db, empresaId), x.inicio, x.prazo_meses, x.fim, x.valor_centavos, x.periodicidade, x.observacao, c.id, usuarioId ?? null, agora()).lastInsertRowid);
+    refletirNoVeiculo(db, x);
+    return novo;
+  });
+}
+function excluir(db, empresaId, id) {
+  const c = buscar(db, empresaId, id);
+  transacao(db, () => {
+    db.prepare('UPDATE contratos SET renovacao_de = NULL WHERE renovacao_de = ?').run(c.id);
+    sincronizarCaucao(db, empresaId, c.id, null, { remover: true });
+    db.prepare('DELETE FROM contratos WHERE id = ?').run(c.id);
+  });
+  require('./anexos').excluirDoDono(db, empresaId, 'contrato', c.id);
+  return c;
+}
+/** Ao excluir o veículo ou o motorista, os contratos dele saem junto (com o arquivo do contrato). */
+function excluirDe(db, empresaId, coluna, id) {
+  v.exigir(['veiculo_id', 'motorista_id'].includes(coluna), 'Cadastro inválido.');
+  for (const c of db.prepare(`SELECT id FROM contratos WHERE empresa_id = ? AND ${coluna} = ?`).all(empresaId, Number(id))) excluir(db, empresaId, c.id);
+}
+
+/** Quem estava com o veículo no dia (AAAA-MM-DD), pelo contrato: usado para indicar o condutor de uma multa. */
+function motoristaNoDia(db, veiculoId, dia) {
+  return db.prepare(`SELECT c.id AS contrato_id, c.motorista_id, mo.nome, c.inicio, c.fim, c.encerrado_em FROM contratos c JOIN motoristas mo ON mo.id = c.motorista_id
+    WHERE c.veiculo_id = ? AND c.inicio <= ? AND (c.encerrado_em IS NULL OR c.encerrado_em >= ?) ORDER BY c.inicio DESC LIMIT 1`).get(veiculoId, dia, dia) ?? null;
+}
+
+module.exports = { PRAZOS, PERIODOS, SITUACOES, AVISO_DIAS, somarMeses, situacao, listar, buscar, resumo, criar, atualizar, encerrar, renovar, excluir, excluirDe, motoristaNoDia };

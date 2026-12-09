@@ -30,6 +30,7 @@ const assistente = require('../lib/assistente');
 const diario = require('../lib/diario');
 const fotos = require('../lib/fotos');
 const anexos = require('../lib/anexos');
+const contratos = require('../lib/contratos');
 const condutores = require('../lib/condutores');
 const QRCode = require('qrcode');
 const config = require('../config');
@@ -134,6 +135,45 @@ module.exports = (db, extras = {}) => {
       res.status(201).json({ id });
     });
   }
+  // ---------- Contratos: motorista × veículo, com a data de retirada e o prazo ----------
+  r.get('/contratos', (req, res) => {
+    const todosC = contratos.listar(db, eid(req));
+    const f = req.query;
+    const lista = todosC.filter((c) => (!f.situacao || c.situacao === f.situacao || (f.situacao === 'abertos' && c.situacao !== 'encerrado'))
+      && (!f.veiculo_id || c.veiculo_id === Number(f.veiculo_id)) && (!f.motorista_id || c.motorista_id === Number(f.motorista_id)));
+    res.json({ resumo: contratos.resumo(db, eid(req), todosC), contratos: lista, prazos: contratos.PRAZOS, periodos: contratos.PERIODOS, situacoes: contratos.SITUACOES });
+  });
+  r.post('/contratos', gestor, (req, res) => {
+    const id = contratos.criar(db, eid(req), req.body ?? {}, req.usuario.id);
+    registrar(db, req, 'contrato_criado', { contrato: id });
+    res.status(201).json({ id });
+  });
+  r.get('/contratos/:id', (req, res) => res.json(contratos.buscar(db, eid(req), req.params.id)));
+  r.put('/contratos/:id', gestor, (req, res) => {
+    contratos.atualizar(db, eid(req), req.params.id, req.body ?? {}, req.usuario.id);
+    registrar(db, req, 'contrato_alterado', { contrato: Number(req.params.id) });
+    res.status(204).end();
+  });
+  r.post('/contratos/:id/encerrar', gestor, (req, res) => {
+    contratos.encerrar(db, eid(req), req.params.id, req.body ?? {});
+    registrar(db, req, 'contrato_encerrado', { contrato: Number(req.params.id) });
+    res.status(204).end();
+  });
+  r.post('/contratos/:id/renovar', gestor, (req, res) => {
+    const id = contratos.renovar(db, eid(req), req.params.id, req.body ?? {}, req.usuario.id);
+    registrar(db, req, 'contrato_renovado', { contrato: Number(req.params.id), novo: id });
+    res.status(201).json({ id });
+  });
+  r.delete('/contratos/:id', gestor, (req, res) => {
+    contratos.excluir(db, eid(req), req.params.id);
+    registrar(db, req, 'contrato_excluido', { contrato: Number(req.params.id) });
+    res.status(204).end();
+  });
+  r.post('/contratos/:id/anexos', gestor, (req, res) => {
+    const id = anexos.salvar(db, eid(req), 'contrato', req.params.id, { ...req.body, tipo: 'contrato' }, req.usuario.id);
+    res.status(201).json({ id });
+  });
+
   r.get('/anexos/:id', (req, res) => {
     const f = anexos.arquivo(db, eid(req), req.params.id);
     if (!f) throw new ErroNegocio('Arquivo não encontrado.', 404);
@@ -271,6 +311,7 @@ module.exports = (db, extras = {}) => {
     const x = veiculo(req, req.params.id);
     if (String(req.body?.confirmacao ?? '').toUpperCase().replace(/[\s-]/g, '') !== x.placa) throw new ErroNegocio('Digite a placa para confirmar a exclusão.', 422);
     transacao(db, () => {
+      contratos.excluirDe(db, eid(req), 'veiculo_id', x.id);
       db.prepare('DELETE FROM manutencao_registros WHERE veiculo_id = ?').run(x.id);
       db.prepare('DELETE FROM usuario_final_veiculos WHERE veiculo_id = ?').run(x.id);
       db.prepare('DELETE FROM testes_bloqueio WHERE veiculo_id = ?').run(x.id);
@@ -282,6 +323,7 @@ module.exports = (db, extras = {}) => {
       db.prepare('DELETE FROM veiculos WHERE id = ?').run(x.id);
     });
     anexos.excluirDoDono(db, eid(req), 'veiculo', x.id);
+
     registrar(db, req, 'veiculo_excluido', { placa: x.placa });
     res.status(204).end();
   });
@@ -489,6 +531,7 @@ module.exports = (db, extras = {}) => {
   r.delete('/motoristas/:id', gestor, (req, res) => {
     const x = motorista(req, req.params.id);
     transacao(db, () => {
+      contratos.excluirDe(db, eid(req), 'motorista_id', x.id);
       db.prepare('UPDATE veiculos SET motorista_id = NULL WHERE motorista_id = ?').run(x.id);
       db.prepare('UPDATE seguros_contratacoes SET motorista_id = NULL WHERE motorista_id = ?').run(x.id);
       db.prepare('UPDATE multas SET motorista_id = NULL WHERE motorista_id = ?').run(x.id);

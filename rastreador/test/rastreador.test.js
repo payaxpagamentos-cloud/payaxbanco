@@ -1201,6 +1201,85 @@ test('Rastreador', async (t) => {
       assert.equal((await doMot()).caucao_centavos, null);
       assert.equal((await api.del(`${base()}/motoristas/${mot}`, undefined, cliente)).status, 204);
       assert.ok(!(await api.get(`${G}/anexos`, cliente)).dados.some((x) => x.dono === 'motorista' && x.dono_id === mot), 'excluir o motorista apaga os arquivos dele');
+      // Contratos: motorista × veículo com retirada e prazo; vigentes, a vencer e vencidos; a multa vai para o motorista do contrato
+      {
+        const ct = require('../server/lib/contratos');
+        assert.equal(ct.somarMeses('2026-01-31', 1), '2026-02-28');
+        assert.equal(ct.somarMeses('2026-06-15', 12), '2027-06-15');
+        const dia = require('../server/lib/datas').hoje();
+        const menos = (n) => require('../server/lib/datas').somarDias(dia, -n);
+        const fixo = api.db.prepare('SELECT motorista_id FROM veiculos WHERE id = ?').get(veiculo).motorista_id;
+        const m1 = (await api.post(`${base()}/motoristas`, { nome: 'Contrato Um' }, cliente)).dados.id;
+        const m2 = (await api.post(`${base()}/motoristas`, { nome: 'Contrato Dois' }, cliente)).dados.id;
+        assert.equal((await api.post(`${base()}/contratos`, { veiculo_id: veiculo, motorista_id: 999999, inicio: dia, prazo_meses: 6 }, cliente)).status, 422);
+        // Contrato antigo de 3 meses que já venceu e não foi devolvido
+        const c1 = await api.post(`${base()}/contratos`, { veiculo_id: veiculo, motorista_id: m1, inicio: menos(120), prazo_meses: 3, valor_centavos: 60000, periodicidade: 'semanal' }, cliente);
+        assert.equal(c1.status, 201);
+        let lista = (await api.get(`${base()}/contratos`, cliente)).dados;
+        const v1 = lista.contratos.find((c) => c.id === c1.dados.id);
+        assert.equal(v1.fim, ct.somarMeses(menos(120), 3));
+        assert.equal(v1.situacao, 'vencido');
+        assert.equal(lista.resumo.vencidos, 1);
+        assert.equal((await api.get(`${base()}/veiculos`, cliente)).dados.find((x) => x.id === veiculo).motorista, 'Contrato Um', 'o motorista do contrato vira o motorista do veículo');
+        // Enquanto não for encerrado, o carro está com ele: outro contrato no mesmo veículo é recusado
+        assert.equal((await api.post(`${base()}/contratos`, { veiculo_id: veiculo, motorista_id: m2, inicio: dia, prazo_meses: 6 }, cliente)).status, 409);
+        // Multa na vigência: o condutor sugerido é o do contrato
+        const mu = await api.post(`${base()}/multas`, { placa: (await api.get(`${base()}/veiculos/${veiculo}`, cliente)).dados.placa, descricao: 'Teste do contrato', ocorrida_em: `${menos(100)}T15:00:00-03:00`, valor_centavos: 13016 }, cliente);
+        assert.equal(mu.status, 201);
+        assert.equal((await api.get(`${base()}/multas/${mu.dados.id}`, cliente)).dados.motorista_id, m1);
+        // Caução no contrato: entra sozinho no Financeiro (conta a receber), acompanha a mudança e sai se for tirado
+        assert.equal((await api.put(`${base()}/contratos/${c1.dados.id}`, { caucao_centavos: 150000, caucao_data: menos(120) }, cliente)).status, 204);
+        const lc = api.db.prepare("SELECT * FROM fin_lancamentos WHERE origem = 'caucao' AND origem_id = ?").all(c1.dados.id);
+        assert.equal(lc.length, 1);
+        assert.equal(lc[0].tipo, 'receber');
+        assert.equal(lc[0].valor_centavos, 150000);
+        assert.equal(lc[0].vencimento, menos(120));
+        assert.equal(lc[0].descricao, `Caução referente ao contrato nº ${v1.numero_texto} · ${v1.placa} · Contrato Um`);
+        assert.equal(v1.numero_texto, '0001');
+        assert.equal(api.db.prepare('SELECT nome FROM fin_categorias WHERE id = ?').get(lc[0].categoria_id).nome, 'Caução de motoristas');
+        assert.equal(api.db.prepare('SELECT caucao_centavos FROM motoristas WHERE id = ?').get(m1).caucao_centavos, 150000);
+        assert.equal((await api.put(`${base()}/contratos/${c1.dados.id}`, { caucao_centavos: 200000 }, cliente)).status, 204);
+        assert.deepEqual(api.db.prepare("SELECT valor_centavos FROM fin_lancamentos WHERE origem = 'caucao' AND origem_id = ?").all(c1.dados.id).map((x) => x.valor_centavos), [200000], 'uma conta só, com o valor novo');
+        assert.equal((await api.put(`${base()}/contratos/${c1.dados.id}`, { caucao_centavos: '' }, cliente)).status, 204);
+        assert.equal(api.db.prepare("SELECT COUNT(*) AS n FROM fin_lancamentos WHERE origem = 'caucao'").get().n, 0);
+        assert.equal((await api.put(`${base()}/contratos/${c1.dados.id}`, { caucao_centavos: 150000 }, cliente)).status, 204);
+        assert.equal((await api.get(`${base()}/contratos/${c1.dados.id}`, cliente)).dados.caucao_financeiro, 'aberto');
+        // Renovar: o antigo encerra no fim dele e o novo começa no dia seguinte
+        const rn = await api.post(`${base()}/contratos/${c1.dados.id}/renovar`, { prazo_meses: 6 }, cliente);
+        assert.equal(rn.status, 201);
+        lista = (await api.get(`${base()}/contratos`, cliente)).dados;
+        const novo = lista.contratos.find((c) => c.id === rn.dados.id);
+        assert.equal(lista.contratos.find((c) => c.id === c1.dados.id).situacao, 'encerrado');
+        assert.equal(novo.inicio, require('../server/lib/datas').somarDias(v1.fim, 1));
+        assert.equal(novo.valor_centavos, 60000);
+        assert.equal(novo.numero, v1.numero + 1, 'a renovação ganha número novo');
+        assert.ok(['vigente', 'vencendo'].includes(novo.situacao));
+        assert.equal(lista.resumo.vigentes, 1);
+        assert.equal(lista.resumo.vencidos, 0);
+        assert.equal((await api.get(`${G}/painel`, cliente)).dados.contratos.vigentes, 1);
+        // Arquivo do contrato assinado entra nos arquivos guardados
+        assert.equal((await api.post(`${base()}/contratos/${novo.id}/anexos`, { arquivo: pdf, nome: 'contrato.pdf' }, cliente)).status, 201);
+        assert.ok((await api.get(`${G}/anexos`, cliente)).dados.some((x) => x.dono === 'contrato' && x.motorista === 'Contrato Um'));
+        // Devolução: encerra, libera o veículo e aceita o próximo motorista
+        assert.equal((await api.post(`${base()}/contratos/${novo.id}/encerrar`, { data: require('../server/lib/datas').somarDias(dia, 2) }, cliente)).status, 422, 'devolução no futuro');
+        assert.equal((await api.post(`${base()}/contratos/${novo.id}/encerrar`, { data: dia, km_devolucao: 50000 }, cliente)).status, 204);
+        assert.equal((await api.put(`${base()}/contratos/${novo.id}`, { prazo_meses: 12 }, cliente)).status, 409, 'encerrado não muda');
+        assert.equal((await api.get(`${base()}/veiculos`, cliente)).dados.find((x) => x.id === veiculo).motorista ?? null, null);
+        const amanha = require('../server/lib/datas').somarDias(dia, 1);
+        const c3 = await api.post(`${base()}/contratos`, { veiculo_id: veiculo, motorista_id: m2, inicio: amanha, prazo_meses: '', fim: require('../server/lib/datas').somarDias(dia, 20) }, cliente);
+        assert.equal(c3.status, 201);
+        assert.equal((await api.get(`${base()}/contratos/${c3.dados.id}`, cliente)).dados.situacao, 'agendado');
+        // Número excluído não volta: o próximo contrato continua a sequência
+        assert.equal((await api.del(`${base()}/contratos/${c3.dados.id}`, undefined, cliente)).status, 204);
+        const c4 = await api.post(`${base()}/contratos`, { veiculo_id: veiculo, motorista_id: m2, inicio: amanha, prazo_meses: 3 }, cliente);
+        assert.equal((await api.get(`${base()}/contratos/${c4.dados.id}`, cliente)).dados.numero, v1.numero + 3);
+        assert.equal((await api.get(`${base()}/contratos?situacao=abertos`, cliente)).dados.contratos.length, 1);
+        // Excluir o motorista leva os contratos dele; a multa e o resto ficam
+        assert.equal((await api.del(`${base()}/multas/${mu.dados.id}`, undefined, cliente)).status < 300, true);
+        for (const m of [m1, m2]) assert.equal((await api.del(`${base()}/motoristas/${m}`, undefined, cliente)).status, 204);
+        assert.equal((await api.get(`${base()}/contratos`, cliente)).dados.contratos.length, 0);
+        api.db.prepare('UPDATE veiculos SET motorista_id = ? WHERE id = ?').run(fixo, veiculo); // o resto dos testes usa o motorista fixo
+      }
       // Multas: filtro por mês e por veículo
       const todas = (await api.get(`${base()}/multas`, cliente)).dados.multas;
       if (todas.length) {

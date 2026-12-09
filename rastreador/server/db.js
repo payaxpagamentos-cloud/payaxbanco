@@ -743,7 +743,7 @@ CREATE INDEX IF NOT EXISTS idx_fotos_origem ON fotos(origem, origem_id);
 CREATE TABLE IF NOT EXISTS anexos (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   empresa_id INTEGER NOT NULL REFERENCES empresas(id),
-  dono TEXT NOT NULL CHECK (dono IN ('veiculo','motorista')),
+  dono TEXT NOT NULL CHECK (dono IN ('veiculo','motorista','contrato')),
   dono_id INTEGER NOT NULL,
   tipo TEXT NOT NULL,
   arquivo TEXT NOT NULL,
@@ -754,6 +754,34 @@ CREATE TABLE IF NOT EXISTS anexos (
   criado_em TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_anexos ON anexos(empresa_id, dono, dono_id, tipo);
+
+-- Contratos: qual motorista ficou com qual veículo, de quando (retirada) até quando (prazo de 3, 6, 12 meses...).
+-- encerrado_em: o veículo foi devolvido ou o contrato foi renovado por outro (motivo_fim).
+CREATE TABLE IF NOT EXISTS contratos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  empresa_id INTEGER NOT NULL REFERENCES empresas(id),
+  veiculo_id INTEGER NOT NULL REFERENCES veiculos(id),
+  motorista_id INTEGER NOT NULL REFERENCES motoristas(id),
+  numero INTEGER NOT NULL,
+  inicio TEXT NOT NULL,
+  prazo_meses INTEGER,
+  fim TEXT NOT NULL,
+  km_retirada INTEGER,
+  km_devolucao INTEGER,
+  valor_centavos INTEGER,
+  periodicidade TEXT,
+  caucao_centavos INTEGER,
+  caucao_data TEXT,
+  observacao TEXT,
+  encerrado_em TEXT,
+  motivo_fim TEXT,
+  renovacao_de INTEGER REFERENCES contratos(id),
+  criado_por INTEGER REFERENCES usuarios(id),
+  criado_em TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_contratos_veiculo ON contratos(veiculo_id, inicio);
+CREATE INDEX IF NOT EXISTS ix_contratos_empresa ON contratos(empresa_id, fim);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_contratos_numero ON contratos(empresa_id, numero);
 
 -- Avisos no celular do motorista (notificações do navegador) e as chaves do servidor que as assinam.
 CREATE TABLE IF NOT EXISTS push_inscricoes (
@@ -1051,7 +1079,7 @@ function migrar(db) {
   const colunas = (t) => new Set(db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name));
   const NOVAS = {
     veiculos: { chassi: 'TEXT', bloqueio_desativado: 'INTEGER NOT NULL DEFAULT 0', multas_auto: 'INTEGER NOT NULL DEFAULT 0', renavam: 'TEXT', multas_consulta_em: 'TEXT', teste_bloqueio_ok: 'INTEGER', teste_bloqueio_em: 'TEXT', consumo_km_l: 'REAL', sumico_alertado: 'INTEGER NOT NULL DEFAULT 0', estacionado_auto: 'INTEGER NOT NULL DEFAULT 0', codigo_qr: 'TEXT' },
-    empresas: { preco_combustivel_centavos: 'INTEGER NOT NULL DEFAULT 0', ocioso_l_h: 'REAL NOT NULL DEFAULT 0.8', app_ranking: 'INTEGER NOT NULL DEFAULT 0',
+    empresas: { contrato_seq: 'INTEGER NOT NULL DEFAULT 0', preco_combustivel_centavos: 'INTEGER NOT NULL DEFAULT 0', ocioso_l_h: 'REAL NOT NULL DEFAULT 0.8', app_ranking: 'INTEGER NOT NULL DEFAULT 0',
       plano_nome: 'TEXT', plano_valor_centavos: 'INTEGER', atend_whatsapp: 'TEXT', atend_telefone: 'TEXT', atend_horario: 'TEXT',
       multas_auto_dias: 'INTEGER NOT NULL DEFAULT 0', multas_auto_tipo: "TEXT NOT NULL DEFAULT 'completa'",
       gestao_frota: 'INTEGER NOT NULL DEFAULT 0', gestao_frota_preco_centavos: 'INTEGER',

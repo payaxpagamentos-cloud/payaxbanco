@@ -349,7 +349,7 @@ function resultado(db, empresaId, de, ate) {
 }
 
 module.exports = {
-  TIPOS_CONTA, FORMAS, somarMeses, situacao,
+  TIPOS_CONTA, FORMAS, somarMeses, situacao, preparar,
   listarContas, salvarConta, transferir, listarTransferencias, excluirTransferencia, listarCategorias, salvarCategoria,
   listar, criar, editar, baixar, estornar, excluir, pendenciasDaFrota, importarDaFrota, resumo, resultado,
 };

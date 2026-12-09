@@ -21,6 +21,7 @@ const v = require('./validacao');
 
 const TIPOS = {
   veiculo: { crlv: 'Documento do veículo (CRLV)' },
+  contrato: { contrato: 'Contrato assinado' },
   motorista: { foto: 'Foto do motorista', cnh: 'CNH', endereco: 'Comprovante de endereço', foto_documento: 'Foto com o documento', caucao: 'Comprovante do caução' },
 };
 /** O que a documentação precisa ter para estar completa. */
@@ -33,12 +34,12 @@ const FORMATOS = [
   ['image/webp', 'webp', (b) => b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP'],
   ['application/pdf', 'pdf', (b) => b.subarray(0, 5).toString() === '%PDF-'],
 ];
-const TABELA = { veiculo: 'veiculos', motorista: 'motoristas' };
+const TABELA = { veiculo: 'veiculos', motorista: 'motoristas', contrato: 'contratos' };
 
 function donoDa(db, empresaId, dono, id) {
   v.exigir(TABELA[dono], 'Cadastro inválido.');
   const x = Number.isInteger(Number(id)) ? db.prepare(`SELECT id FROM ${TABELA[dono]} WHERE id = ? AND empresa_id = ?`).get(Number(id), empresaId) : null;
-  if (!x) throw new ErroNegocio(dono === 'veiculo' ? 'Veículo não encontrado.' : 'Motorista não encontrado.', 404);
+  if (!x) throw new ErroNegocio({ veiculo: 'Veículo não encontrado.', motorista: 'Motorista não encontrado.' }[dono] ?? 'Contrato não encontrado.', 404);
   return x.id;
 }
 function decodificar(texto, tipo) {
@@ -86,8 +87,9 @@ function porDono(db, empresaId, dono) {
 }
 /** Todos os arquivos da empresa, com a placa ou o nome de quem é (aba Documentos). */
 function todos(db, empresaId) {
-  return db.prepare(`SELECT a.*, v.placa, m.nome AS motorista FROM anexos a LEFT JOIN veiculos v ON a.dono = 'veiculo' AND v.id = a.dono_id
-    LEFT JOIN motoristas m ON a.dono = 'motorista' AND m.id = a.dono_id WHERE a.empresa_id = ? AND a.tipo <> 'foto' ORDER BY a.dono DESC, v.placa, m.nome, a.tipo`).all(empresaId)
+  return db.prepare(`SELECT a.*, COALESCE(v.placa, vc.placa) AS placa, COALESCE(m.nome, mc.nome) AS motorista FROM anexos a LEFT JOIN veiculos v ON a.dono = 'veiculo' AND v.id = a.dono_id
+    LEFT JOIN motoristas m ON a.dono = 'motorista' AND m.id = a.dono_id LEFT JOIN contratos c ON a.dono = 'contrato' AND c.id = a.dono_id
+    LEFT JOIN veiculos vc ON vc.id = c.veiculo_id LEFT JOIN motoristas mc ON mc.id = c.motorista_id WHERE a.empresa_id = ? AND a.tipo <> 'foto' ORDER BY a.dono DESC, v.placa, m.nome, a.tipo`).all(empresaId)
     .map((a) => ({ ...publico(a), placa: a.placa, motorista: a.motorista }));
 }
 function arquivo(db, empresaId, id) {

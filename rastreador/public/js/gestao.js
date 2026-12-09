@@ -12,6 +12,7 @@ import { el, limpar, dinheiro, inteiro, data, dataHora, placa, toast, modal, for
   reaisCampo, centavos, hojeLocal, somarDias, icone, telefone } from './ui.js';
 import { cartao, indicador, tabela, td, botao, botaoIcone, acoesTopo } from './comum.js';
 import { abrirAnexo } from './anexos.js';
+import { cartoesContratos } from './contratos.js';
 
 const base = (ctx) => `/empresas/${ctx.empresaId}/gestao`;
 const pode = (ctx) => !ctx.somenteLeitura;
@@ -63,6 +64,10 @@ async function telaPainel(ctx) {
         indicador('OS abertas', inteiro(i.os_abertas), 'na oficina ou aguardando', '', 'manutencao'),
         indicador('Vencidos', inteiro(i.vencidos), 'manutenção, pneus e documentos', i.vencidos ? 'erro' : 'ok', 'alertas'),
         indicador('Atenção', inteiro(i.atencao), 'perto de vencer', i.atencao ? 'aviso' : 'ok', 'relatorios')),
+      p.contratos && (p.contratos.vigentes || p.contratos.vencidos || p.contratos.agendados) ? el('div', {},
+        el('div', { class: 'linha entre', style: 'margin-bottom:8px' }, el('h2', { style: 'margin:0;font-size:15px' }, 'Contratos dos motoristas'),
+          el('button', { class: 'btn pequeno', onclick: () => ir(ctx, 'contratos') }, 'Ver contratos')),
+        el('div', { class: 'grade' }, ...cartoesContratos(p.contratos))) : null,
       cartao('Precisa de atenção agora', tabela(['Veículo', 'Item', 'Situação', '^Ação'], p.atencao.map((a) => el('tr', {},
         td(el('strong', {}, a.placa ? placa(a.placa) : '—')), td([a.titulo, el('div', { class: 'pequeno mudo' }, { componente: 'Plano preventivo', pneu: 'Pneu', documento: 'Documento' }[a.tipo])]),
         td(etiqueta(a.texto, a.gravidade === 2 ? 'erro' : 'aviso')), el('td', { class: 'acoes' }, acaoAtencao(a)))),

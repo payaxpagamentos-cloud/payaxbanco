@@ -700,7 +700,7 @@ async function telaSistema(ctx) {
 
   limpar(ctx.conteudo,
     cartao('Atualizar o sistema',
-      el('p', { class: 'mudo', style: 'margin:0 0 14px' }, 'Envie aqui o arquivo da atualização (rastreador-AAAA.MM.NN.zip). O sistema confere o arquivo, testa a versão nova antes de instalar e instala sozinho; se ela não ficar de pé, volta sozinho para a anterior. Funciona do mesmo jeito que a atualização pelo terminal. Se a versão nova não subir, ele volta para a anterior.'),
+      el('p', { class: 'mudo', style: 'margin:0 0 14px' }, 'Envie aqui o arquivo da atualização (atualizacao-AAAA.MM.DD-HHMM.zip). O sistema confere o arquivo, testa a versão nova antes de instalar e instala sozinho; se ela não ficar de pé, volta sozinho para a anterior.'),
       info.exemplo_no_env?.length ? el('p', { class: 'aviso erro', style: 'margin:0 0 14px' },
         `Atenção: o arquivo .env do servidor ainda tem o valor de exemplo em ${info.exemplo_no_env.join(' e ')}. Esse valor é público. Troque por um próprio e reinicie o sistema.`) : null,
       info.ultima_falha ? el('p', { class: 'aviso erro', style: 'margin:0 0 14px' },

@@ -709,6 +709,7 @@ function painel(db, empresaId) {
       pneus_montados: pneus.length, componentes: comps.length,
     },
     custos_mes: mes.totais, atencao: atencao.slice(0, 60), os_abertas: abertas, avarias,
+    contratos: require('./contratos').resumo(db, empresaId),
   };
 }
 

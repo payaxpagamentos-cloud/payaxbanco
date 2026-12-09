@@ -106,7 +106,7 @@ const permitir = (...perfis) => (req, _res, next) =>
  * cliente e operador, só na própria. O operador consulta, trata os alertas e pergunta ao assistente, sem alterar cadastros nem enviar comandos.
  */
 /** O que a empresa sem rastreamento usa fora do módulo (nada de mapa, posições, alertas, cercas, comandos ou roubo). */
-const SEM_RASTREAMENTO = /^\/($|veiculos\/?$|veiculos\/\d+\/?$|veiculos\/\d+\/(qr|hodometro|anexos)\/?$|anexos\/\d+\/?$|motoristas(\/|$)|checklists(\/|$)|avarias(\/|$)|abastecimentos(\/|$)|fotos(\/|$)|multas(\/|$)|configuracoes\/?$|usuarios(\/|$)|contatos(\/|$)|notificacoes(\/|$))/;
+const SEM_RASTREAMENTO = /^\/($|veiculos\/?$|veiculos\/\d+\/?$|veiculos\/\d+\/(qr|hodometro|anexos)\/?$|anexos\/\d+\/?$|motoristas(\/|$)|contratos(\/|$)|checklists(\/|$)|avarias(\/|$)|abastecimentos(\/|$)|fotos(\/|$)|multas(\/|$)|configuracoes\/?$|usuarios(\/|$)|contatos(\/|$)|notificacoes(\/|$))/;
 
 function acessoEmpresa(db) {
   const buscar = db.prepare("SELECT * FROM empresas WHERE id = ? AND status <> 'excluida'");

@@ -141,6 +141,10 @@ function condutorNoHorario(db, veiculoId, quando) {
   const c = db.prepare(`SELECT c.motorista_id, mo.nome FROM condutores c JOIN motoristas mo ON mo.id = c.motorista_id
     WHERE c.veiculo_id = ? AND c.inicio <= ? AND (c.fim IS NULL OR c.fim >= ?) ORDER BY c.inicio DESC LIMIT 1`).get(veiculoId, quando, quando);
   if (c) return { ...c, origem: 'check-in pelo QR code do veículo' };
+  // Contrato: quem estava com o veículo no dia da infração (horário de Brasília).
+  const dia = new Date(Date.parse(quando) - 3 * 3_600_000).toISOString().slice(0, 10);
+  const ct = require('./contratos').motoristaNoDia(db, veiculoId, dia);
+  if (ct) return { motorista_id: ct.motorista_id, nome: ct.nome, origem: `contrato do veículo (retirada em ${ct.inicio.split('-').reverse().join('/')})` };
   const f = db.prepare('SELECT v.motorista_id, mo.nome FROM veiculos v JOIN motoristas mo ON mo.id = v.motorista_id WHERE v.id = ?').get(veiculoId);
   return f ? { ...f, origem: 'motorista fixo do veículo' } : null;
 }
