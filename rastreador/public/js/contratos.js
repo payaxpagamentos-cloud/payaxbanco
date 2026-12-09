@@ -64,7 +64,7 @@ async function formContrato(ctx, cat, c, aoSalvar) {
           escolha('Ciclo do aluguel', 'periodicidade', CICLOS, c?.periodicidade ?? 'semanal'),
           campo('Primeiro vencimento', { name: 'cobranca_inicio', type: 'date', value: c?.cobranca_inicio ?? '' })),
         el('p', { class: 'pequeno mudo', style: 'margin:0' }, ctx.modulos?.gestao_frota
-          ? 'A cada ciclo o sistema lança sozinho a fatura do aluguel no Financeiro, em Contas a receber, e ela aparece para o motorista no aplicativo. Sem primeiro vencimento, a primeira fatura vence no dia da retirada. A baixa é feita no Financeiro quando o motorista pagar.'
+          ? 'A cada ciclo o sistema lança sozinho a fatura do aluguel no Financeiro, em Contas a receber, e ela aparece para o motorista no aplicativo. A fatura nasce no dia do vencimento, uma por ciclo. Sem primeiro vencimento, o ciclo semanal sai todo domingo (a partir do primeiro domingo depois da retirada) e os outros contam do dia da retirada. A baixa é feita no Financeiro quando o motorista pagar.'
           : 'O valor fica registrado no contrato.'),
         c && c.valor_centavos && !c.cobranca_inicio && ctx.modulos?.gestao_frota ? el('p', { class: 'pequeno', style: 'margin:6px 0 0' }, 'Este contrato ainda não gera faturas: informe o primeiro vencimento para começar a cobrança automática.') : null),
       marcar('Renovar automaticamente: ao chegar ao término, o sistema cria sozinho um novo contrato com o mesmo prazo', { name: 'renovar_auto', checked: Boolean(c?.renovar_auto) }),

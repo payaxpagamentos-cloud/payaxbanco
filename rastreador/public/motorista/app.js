@@ -331,7 +331,6 @@ async function telaFinanceiro() {
   tela('Financeiro', corpo);
   let r;
   try { r = await chamar('GET', '/financeiro'); } catch (err) { return aviso(corpo, err.message); }
-  const abertas = r.faturas.filter((f) => f.situacao !== 'paga'); const pagas = r.faturas.filter((f) => f.situacao === 'paga');
   const fatura = (f) => {
     const [rot, tom] = SIT_FATURA[f.situacao] ?? [f.situacao, ''];
     return el('article', { class: 'cartao' },
@@ -344,15 +343,15 @@ async function telaFinanceiro() {
         el('strong', {}, reais(f.valor_centavos))));
   };
   limpar(corpo,
-    el('section', { class: 'cartao' }, el('div', { class: 'linha entre' },
-      el('div', {}, el('strong', {}, reais(r.resumo.aberto_centavos)), el('div', { class: 'pequeno mudo' }, `a pagar · ${r.resumo.abertas} fatura(s)`)),
-      el('div', { class: 'dir' }, el('strong', {}, reais(r.resumo.vencido_centavos)), el('div', { class: 'pequeno mudo' }, 'já vencido'))),
-      abertas.length ? el('p', { class: 'pequeno mudo', style: 'margin:10px 0 0' }, 'Depois de pagar, envie o comprovante para o financeiro da empresa. A fatura aparece como paga aqui assim que a baixa for feita.') : null),
     r.contratos.map((c) => el('section', { class: 'cartao' }, el('div', { class: 'linha entre' },
       el('div', {}, el('strong', {}, `Contrato nº ${c.numero}`), el('div', { class: 'pequeno mudo' }, `${placa(c.placa)} · ${diaBr(c.inicio)} a ${diaBr(c.fim)}`)),
       c.valor_centavos ? el('div', { class: 'dir' }, el('strong', {}, reais(c.valor_centavos)), el('div', { class: 'pequeno mudo' }, CICLO_APP[c.periodicidade] ?? '')) : null))),
-    abertas.length ? [el('h2', { class: 'pequeno mudo', style: 'margin:6px 0 0' }, 'A pagar'), abertas.sort((a, b) => a.vencimento.localeCompare(b.vencimento)).map(fatura)] : null,
-    pagas.length ? [el('h2', { class: 'pequeno mudo', style: 'margin:6px 0 0' }, 'Pagas'), pagas.map(fatura)] : null,
+    r.faturas.map(fatura),
+    r.resumo.atrasadas ? el('section', { class: 'cartao' }, el('div', { class: 'linha entre' },
+      el('div', {}, el('strong', {}, 'Em atraso'), el('div', { class: 'pequeno mudo' }, `${r.resumo.atrasadas} fatura(s) de semanas anteriores`)),
+      el('strong', {}, reais(r.resumo.atrasado_centavos)))) : null,
+    r.faturas.some((f) => f.situacao !== 'paga') || r.resumo.atrasadas
+      ? el('p', { class: 'pequeno mudo', style: 'margin:0 4px' }, 'Depois de pagar, envie o comprovante para o financeiro da empresa. A fatura aparece como paga aqui assim que a baixa for feita.') : null,
     r.faturas.length ? null : el('section', { class: 'cartao' }, el('p', { class: 'mudo', style: 'margin:0' }, 'Nenhuma fatura em seu nome por enquanto.')));
 }
 

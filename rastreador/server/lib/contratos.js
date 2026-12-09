@@ -82,6 +82,11 @@ function resumo(db, empresaId, lista = listar(db, empresaId)) {
     aviso_dias: AVISO_DIAS };
 }
 
+/** Sem data informada: no ciclo semanal a fatura sai todo domingo (o primeiro domingo a partir da retirada); nos outros, no dia da retirada. */
+function primeiroVencimentoPadrao(inicio, periodicidade) {
+  if (periodicidade && periodicidade !== 'semanal') return inicio;
+  return somarDias(inicio, (7 - new Date(`${inicio}T12:00:00Z`).getUTCDay()) % 7);
+}
 function dados(db, empresaId, d, atual) {
   const de = (k) => (d[k] !== undefined ? d[k] : atual?.[k]);
   const veiculoId = Number(de('veiculo_id')); const motoristaId = Number(de('motorista_id'));
@@ -97,7 +102,7 @@ function dados(db, empresaId, d, atual) {
   const caucao = de('caucao_centavos') === '' || de('caucao_centavos') === null || de('caucao_centavos') === undefined ? null : v.inteiro(de('caucao_centavos'), 'o valor do caução', { min: 0, max: 100_000_000 });
   // Contrato novo sem primeiro vencimento: a primeira fatura vence na retirada. Num contrato que já existia, vazio = sem cobrança automática
   // (não nasce fatura retroativa de surpresa em contrato feito antes desta função).
-  const cobrancaInicio = valor ? (de('cobranca_inicio') ? v.data(String(de('cobranca_inicio')).slice(0, 10), 'o primeiro vencimento do aluguel') : atual ? null : inicio) : null;
+  const cobrancaInicio = valor ? (de('cobranca_inicio') ? v.data(String(de('cobranca_inicio')).slice(0, 10), 'o primeiro vencimento do aluguel') : atual ? null : primeiroVencimentoPadrao(inicio, de('periodicidade'))) : null;
   return { cobranca_inicio: cobrancaInicio, renovar_auto: v.booleano(de('renovar_auto') ?? false) ? 1 : 0, caucao_centavos: caucao || null, caucao_data: caucao ? (de('caucao_data') ? v.data(String(de('caucao_data')).slice(0, 10), 'a data do caução') : inicio) : null,
     veiculo_id: veiculoId, motorista_id: motoristaId, inicio, prazo_meses: prazo, fim, km_retirada: km('km_retirada', 'o km na retirada'),
     valor_centavos: valor, periodicidade: valor ? v.opcao(de('periodicidade') || 'mensal', 'a periodicidade', Object.keys(PERIODOS)) : null,
@@ -322,7 +327,7 @@ function gerarCobrancas(db, empresaId = null) {
       let cat = null;
       for (let k = 0; k < 1000; k++) {
         const venc = vencimentoDoCiclo(c, k);
-        if (c.encerrado_em && venc > c.encerrado_em) break;
+        if (venc > dia || (c.encerrado_em && venc > c.encerrado_em)) break; // a fatura nasce no dia do vencimento (ex.: todo domingo), nunca adiantada
         const ate = somarDias(vencimentoDoCiclo(c, k + 1), -1);
         if (!ja.has(venc)) {
           cat ??= categoriaDoFinanceiro(db, c.empresa_id, 'Locação de veículos', 'receita');
@@ -332,7 +337,6 @@ function gerarCobrancas(db, empresaId = null) {
             c.nome, c.veiculo_id, cat, `Contrato ${numeroTexto(c.numero)}`, c.valor_centavos, venc, 'Lançado automaticamente pelo contrato do motorista.', cob, agora());
           criadas++;
         }
-        if (venc > dia) break; // já existe (ou acabou de nascer) a próxima a vencer
       }
     }
   });
@@ -349,10 +353,14 @@ function financeiroDoMotorista(db, motorista) {
     .map((f) => ({ id: f.id, tipo: f.origem, contrato: numeroTexto(f.numero), placa: f.placa, valor_centavos: f.status === 'pago' ? f.valor_pago_centavos : f.valor_centavos, vencimento: f.vencimento,
       periodo_de: f.periodo_de, periodo_ate: f.periodo_ate, pago_em: f.pago_em, situacao: f.status === 'pago' ? 'paga' : f.vencimento < dia ? 'vencida' : f.vencimento === dia ? 'hoje' : 'aberta' }));
   const abertas = faturas.filter((f) => f.situacao !== 'paga');
+  // Para o motorista aparece só a fatura da semana (a mais recente do aluguel) e o caução enquanto não foi pago; o atrasado vai somado no resumo.
+  const atual = faturas.filter((f) => f.tipo === 'aluguel').sort((a, b) => b.vencimento.localeCompare(a.vencimento))[0];
+  const visiveis = [atual, ...abertas.filter((f) => f.tipo === 'caucao')].filter(Boolean);
+  const atrasadas = abertas.filter((f) => f.situacao === 'vencida' && f !== atual);
   const contratos = listar(db, motorista.empresa_id, { motoristaId: motorista.id }).filter((c) => c.situacao !== 'encerrado')
     .map((c) => ({ numero: c.numero_texto, placa: c.placa, inicio: c.inicio, fim: c.fim, valor_centavos: c.valor_centavos, periodicidade: c.periodicidade, situacao: c.situacao }));
-  return { faturas, contratos, resumo: { aberto_centavos: abertas.reduce((s, f) => s + f.valor_centavos, 0), vencido_centavos: abertas.filter((f) => f.situacao === 'vencida').reduce((s, f) => s + f.valor_centavos, 0),
-    abertas: abertas.length } };
+  return { faturas: visiveis, contratos, resumo: { aberto_centavos: abertas.reduce((t, f) => t + f.valor_centavos, 0), abertas: abertas.length,
+    atrasado_centavos: atrasadas.reduce((t, f) => t + f.valor_centavos, 0), atrasadas: atrasadas.length } };
 }
 
 /** Liga ou desliga a renovação automática de um contrato em aberto. */

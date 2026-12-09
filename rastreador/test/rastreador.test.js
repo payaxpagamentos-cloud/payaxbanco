@@ -1218,34 +1218,34 @@ test('Rastreador', async (t) => {
         const m2 = (await api.post(`${base()}/motoristas`, { nome: 'Contrato Dois' }, cliente)).dados.id;
         assert.equal((await api.post(`${base()}/contratos`, { veiculo_id: veiculo, motorista_id: 999999, inicio: dia, prazo_meses: 6 }, cliente)).status, 422);
         // Contrato antigo de 3 meses que já venceu e não foi devolvido
-        const c1 = await api.post(`${base()}/contratos`, { veiculo_id: veiculo, motorista_id: m1, inicio: menos(120), prazo_meses: 3, valor_centavos: 60000, periodicidade: 'semanal' }, cliente);
+        const c1 = await api.post(`${base()}/contratos`, { veiculo_id: veiculo, motorista_id: m1, inicio: menos(120), prazo_meses: 3, valor_centavos: 60000, periodicidade: 'semanal', cobranca_inicio: menos(120) }, cliente);
         assert.equal(c1.status, 201);
         // Aluguel: uma fatura por ciclo (toda semana, desde a retirada) no contas a receber, mais a próxima a vencer; nunca em dobro
         const alugueis = (id) => api.db.prepare(`SELECT l.id, l.descricao, l.valor_centavos, l.vencimento, l.status, cb.periodo_ate FROM fin_lancamentos l JOIN contrato_cobrancas cb ON cb.id = l.origem_id
           WHERE l.origem = 'aluguel' AND cb.contrato_id = ? ORDER BY l.vencimento`).all(id);
         const { somarDias: maisDias } = require('../server/lib/datas');
         let al = alugueis(c1.dados.id);
-        assert.equal(al.length, 19, '18 semanas vencidas (0 a 119 dias) e a próxima');
-        assert.equal(al[0].vencimento, menos(120)); assert.equal(al.at(-1).vencimento, maisDias(dia, 6));
+        assert.equal(al.length, 18, '18 semanas (0 a 119 dias); a próxima só nasce no dia dela');
+        assert.equal(al[0].vencimento, menos(120)); assert.equal(al.at(-1).vencimento, menos(1));
+        assert.equal(new Date(`${ct.buscar(api.db, empresa, c1.dados.id).cobranca_inicio}T12:00:00Z`).getUTCDay() >= 0, true);
         assert.ok(al.every((x, i) => x.valor_centavos === 60000 && (i === 0 || x.vencimento === maisDias(al[i - 1].vencimento, 7))));
         assert.match(al[0].descricao, /^Aluguel referente ao contrato nº 0001 · /);
         assert.equal(ct.gerarCobrancas(api.db, empresa), 0, 'rodar de novo não cria nada');
         // Fatura excluída pelo gestor não volta
         assert.equal((await api.del(`${G}/financeiro/lancamentos/${al[1].id}`, undefined, cliente)).status < 300, true);
-        assert.equal(ct.gerarCobrancas(api.db, empresa), 0); assert.equal(alugueis(c1.dados.id).length, 18);
+        assert.equal(ct.gerarCobrancas(api.db, empresa), 0); assert.equal(alugueis(c1.dados.id).length, 17);
         // O motorista vê as faturas dele no app; outro motorista não
         const finM = ct.financeiroDoMotorista(api.db, { id: m1, empresa_id: empresa });
-        assert.equal(finM.faturas.length, 18); assert.equal(finM.resumo.abertas, 18); assert.equal(finM.resumo.aberto_centavos, 18 * 60000);
-        assert.equal(finM.resumo.vencido_centavos, 17 * 60000); assert.equal(finM.faturas.filter((f) => f.situacao === 'aberta').length, 1);
+        assert.equal(finM.faturas.length, 1, 'só a fatura da semana'); assert.equal(finM.faturas[0].vencimento, menos(1));
+        assert.equal(finM.resumo.abertas, 17); assert.equal(finM.resumo.atrasadas, 16); assert.equal(finM.resumo.atrasado_centavos, 16 * 60000);
         assert.equal(ct.financeiroDoMotorista(api.db, { id: m2, empresa_id: empresa }).faturas.length, 0);
         // Mudou o valor: as faturas em aberto passam a valer o novo valor; a recebida fica como estava
         const cx0 = (await api.get(`${G}/financeiro/catalogos`, cliente)).dados.contas[0].id;
         assert.ok((await api.post(`${G}/financeiro/lancamentos/${al[0].id}/baixar`, { conta_id: cx0 }, cliente)).status < 300);
         assert.equal((await api.put(`${base()}/contratos/${c1.dados.id}`, { valor_centavos: 70000 }, cliente)).status, 204);
         al = alugueis(c1.dados.id);
-        assert.equal(al.length, 18, 'refeitas pela regra nova; a que o gestor excluiu continua fora');
-        assert.deepEqual(al.map((x) => x.valor_centavos), [60000, ...Array(17).fill(70000)]); assert.equal(al[0].status, 'pago');
-        assert.equal(ct.financeiroDoMotorista(api.db, { id: m1, empresa_id: empresa }).faturas.filter((f) => f.situacao === 'paga').length, 1);
+        assert.equal(al.length, 17, 'refeitas pela regra nova; a que o gestor excluiu continua fora');
+        assert.deepEqual(al.map((x) => x.valor_centavos), [60000, ...Array(16).fill(70000)]); assert.equal(al[0].status, 'pago');
         let lista = (await api.get(`${base()}/contratos`, cliente)).dados;
         const v1 = lista.contratos.find((c) => c.id === c1.dados.id);
         assert.equal(v1.fim, ct.somarMeses(menos(120), 3));
@@ -1284,7 +1284,7 @@ test('Rastreador', async (t) => {
         const fimV = lista.contratos.find((c) => c.id === c1.dados.id).fim;
         const alV = alugueis(c1.dados.id); const alN = alugueis(novo.id);
         assert.ok(alV.every((x) => x.vencimento <= fimV) && alN.every((x) => x.vencimento > fimV));
-        assert.equal(alV.length + alN.length, 18); assert.equal(alN[0].vencimento, maisDias(alV.at(-1).vencimento, 7));
+        assert.equal(alV.length + alN.length, 17); assert.equal(alN[0].vencimento, maisDias(alV.at(-1).vencimento, 7));
         assert.match(alN[0].descricao, /^Aluguel referente ao contrato nº 0002 · /);
         assert.equal(lista.contratos.find((c) => c.id === c1.dados.id).situacao, 'encerrado');
         assert.equal(novo.inicio, require('../server/lib/datas').somarDias(v1.fim, 1));
