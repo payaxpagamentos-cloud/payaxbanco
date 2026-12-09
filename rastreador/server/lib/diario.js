@@ -63,6 +63,8 @@ function checklist(db, m, veiculo, d) {
   const km = v.inteiro(d.km, 'o km do painel', { min: 0, max: 9_999_999 });
   const obs = textoOpcional(d.observacao, 'a observação', 500);
   const lista = fotos.conferir(d.fotos);
+  // Quatro fotos do veículo, nesta ordem: frente, traseira, lado do motorista e lado do passageiro.
+  v.exigir(lista.length === 4, 'Tire as 4 fotos do veículo: frente, traseira, lado do motorista e lado do passageiro.');
   const aprovado = itens.every((i) => i.ok);
   const id = transacao(db, () => {
     const novo = Number(db.prepare('INSERT INTO checklists (empresa_id, veiculo_id, motorista_id, itens, aprovado, km, observacao, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')

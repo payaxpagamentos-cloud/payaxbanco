@@ -144,6 +144,22 @@ function seletorFotos(lista, max = 4, rotulo = 'Adicionar foto') {
   return el('div', { class: 'seletor-fotos' }, miniaturas, botao, entrada);
 }
 
+const FOTOS_CHECKLIST = ['Frente', 'Traseira', 'Lado do motorista', 'Lado do passageiro'];
+/** Fotos obrigatórias com nome (frente, traseira...): um quadro por foto; `lista` fica na mesma ordem dos rótulos. */
+function fotosNomeadas(lista, rotulos) {
+  return el('div', { class: 'fotos-nomeadas' }, rotulos.map((rotulo, i) => {
+    const entrada = el('input', { type: 'file', accept: 'image/*', capture: 'environment', class: 'oculto' });
+    const quadro = el('button', { type: 'button', class: 'foto-nomeada', onclick: () => entrada.click() });
+    const desenhar = () => limpar(quadro, lista[i] ? el('img', { src: lista[i], alt: rotulo }) : icone('camera'), el('span', {}, rotulo));
+    entrada.addEventListener('change', async () => {
+      try { if (entrada.files[0]) lista[i] = await reduzir(entrada.files[0]); } catch { /* foto ilegível: ignora */ }
+      entrada.value = ''; desenhar();
+    });
+    desenhar();
+    return el('div', {}, quadro, entrada);
+  }));
+}
+
 /** Escolha do veículo quando o motorista tem mais de um. */
 function escolhaVeiculo() {
   const vs = dados?.veiculos ?? [];
@@ -197,12 +213,13 @@ function telaChecklist() {
     const itens = dados.checklist_itens.map((i) => respostas.get(i.id)).filter(Boolean);
     if (itens.length < dados.checklist_itens.length) throw new Error('Responda todos os itens (OK ou Problema).');
     if (!km.value.replace(/\D/g, '')) throw new Error('Informe o km do painel.');
+    if (FOTOS_CHECKLIST.some((_, i) => !fotos[i])) throw new Error('Tire as 4 fotos do veículo: frente, traseira, lado do motorista e lado do passageiro.');
     const r = await chamar('POST', '/checklists', { veiculo_id: ve.valor(), km: km.value.replace(/\D/g, '') || null, fotos,
       itens: itens.map((i) => ({ id: i.id, ok: i.ok, obs: i.ok ? undefined : i.obs.value })) });
     feito(r.aprovado ? 'Checklist enviado' : 'Checklist enviado com problema', r.aprovado ? 'Tudo certo. Boa viagem!' : 'O gestor foi avisado dos itens com problema.');
   }));
   tela('Checklist de saída', ve.campo, el('div', { class: 'linha entre' }, el('span', { class: 'mudo pequeno' }, 'Confira antes de sair.'), tudoOk), lista,
-    el('label', { class: 'campo' }, 'Km do painel', km), el('div', {}, el('strong', { class: 'pequeno' }, 'Fotos (opcional)'), seletorFotos(fotos)), erro, enviar);
+    el('label', { class: 'campo' }, 'Km do painel', km), el('div', {}, el('strong', { class: 'pequeno' }, 'Fotos do veículo (obrigatórias)'), fotosNomeadas(fotos, FOTOS_CHECKLIST)), erro, enviar);
 }
 
 // ---------- Abastecimento ----------

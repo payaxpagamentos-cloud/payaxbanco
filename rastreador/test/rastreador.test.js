@@ -1709,8 +1709,11 @@ test('Rastreador', async (t) => {
       assert.equal((await mot('POST', '/checklists', { itens, km: 1, fotos: [Buffer.from('não é foto').toString('base64')] })).status, 422);
       const grande = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(1_600_000)]).toString('base64');
       assert.match((await mot('POST', '/checklists', { itens, km: 1, fotos: [grande] })).dados.erro, /grande demais/, 'corpo grande passa do limite geral e a foto é recusada pelo tamanho');
-      assert.match((await mot('POST', '/checklists', { itens })).dados.erro, /Informe o km do painel/, 'km é obrigatório no checklist');
-      const ck = await mot('POST', '/checklists', { itens, km: 120500, fotos: [`data:image/jpeg;base64,${jpeg}`] });
+      // km e as 4 fotos (frente, traseira, lado do motorista e lado do passageiro) são obrigatórios (direto na regra, para não gastar o limite de envios por minuto)
+      const regraCk = (d) => () => require('../server/lib/diario').checklist(api.db, { id: 0 }, { id: 0, empresa_id: 0 }, d);
+      assert.throws(regraCk({ itens }), /Informe o km do painel/);
+      assert.throws(regraCk({ itens, km: 120500, fotos: [`data:image/jpeg;base64,${jpeg}`] }), /4 fotos/);
+      const ck = await mot('POST', '/checklists', { itens, km: 120500, fotos: Array(4).fill(`data:image/jpeg;base64,${jpeg}`) });
       assert.equal(ck.status, 201);
       assert.equal(ck.dados.aprovado, false);
       const lista = (await api.get(`${base()}/checklists?reprovados=1`, operador)).dados.checklists;

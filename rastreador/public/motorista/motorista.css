@@ -118,3 +118,9 @@ body.app-motorista-pagina{ font-size: 15px; background: var(--bg); min-height: 1
 .item-check > span{ flex: 1 1 auto; min-width: 0; }
 .item-check .opcoes{ flex: none; }
 .item-check:has(.obs:not(.oculto)){ flex-wrap: wrap; }
+
+.fotos-nomeadas{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 6px; }
+.foto-nomeada{ position: relative; width: 100%; aspect-ratio: 4 / 3; border-radius: 12px; border: 1px dashed var(--border, #C9D3E0); background: var(--surface-2); color: inherit; overflow: hidden; display: grid; place-items: center; padding: 0; }
+.foto-nomeada svg{ width: 26px; height: 26px; opacity: .6; }
+.foto-nomeada img{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.foto-nomeada span{ position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 6px; font-size: 12px; font-weight: 600; background: rgba(0, 0, 0, .55); color: #FFFFFF; }
