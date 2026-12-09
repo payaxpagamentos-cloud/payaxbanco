@@ -70,6 +70,8 @@ function checklist(db, m, veiculo, d) {
     const novo = Number(db.prepare('INSERT INTO checklists (empresa_id, veiculo_id, motorista_id, itens, aprovado, km, observacao, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .run(veiculo.empresa_id, veiculo.id, m.id, JSON.stringify(itens), aprovado ? 1 : 0, km, obs, agora()).lastInsertRowid);
     fotos.salvar(db, veiculo.empresa_id, 'checklist', novo, lista);
+    // O km do painel informado no checklist atualiza o hodômetro do veículo no painel do gestor (só para a frente; com rastreador, vale o GPS).
+    if (!veiculo.rastreador_id && km * 1000 > (veiculo.hodometro_m ?? 0)) db.prepare('UPDATE veiculos SET hodometro_m = ? WHERE id = ?').run(km * 1000, veiculo.id);
     return novo;
   });
   if (!aprovado) {

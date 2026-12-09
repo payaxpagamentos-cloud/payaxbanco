@@ -1924,6 +1924,16 @@ test('demonstração: motorista demo oculto, só para pré-visualizar o app', as
     assert.ok(fin.faturas.some((f) => f.tipo === 'aluguel') && fin.faturas.some((f) => f.tipo === 'caucao'));
     assert.equal(fin.faturas.filter((f) => f.tipo === 'aluguel').length, 1, 'só a fatura da semana');
     assert.ok(fin.resumo.atrasadas >= 1 && fin.contratos.length === 1);
+    // Checklist: o km do painel atualiza o hodômetro do veículo sem rastreador (só para a frente)
+    const diario = require('../server/lib/diario');
+    const vd = db.prepare('SELECT v.* FROM veiculos v JOIN empresas e ON e.id = v.empresa_id WHERE e.demo = 1').get();
+    const md = db.prepare('SELECT id, nome FROM motoristas WHERE empresa_id = ?').get(vd.empresa_id);
+    const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xd9]).toString('base64');
+    const itensD = diario.ITENS_CHECKLIST.map((i) => ({ id: i.id, ok: true }));
+    diario.checklist(db, md, vd, { itens: itensD, km: 45210, fotos: Array(4).fill(`data:image/jpeg;base64,${jpg}`) });
+    assert.equal(db.prepare('SELECT hodometro_m FROM veiculos WHERE id = ?').get(vd.id).hodometro_m, 45_210_000, 'km do checklist vai para o hodômetro');
+    diario.checklist(db, md, { ...vd, hodometro_m: 45_210_000 }, { itens: itensD, km: 40000, fotos: Array(4).fill(`data:image/jpeg;base64,${jpg}`) });
+    assert.equal(db.prepare('SELECT hodometro_m FROM veiculos WHERE id = ?').get(vd.id).hodometro_m, 45_210_000, 'km menor não volta o hodômetro');
     // O master não enxerga a empresa demo em lugar nenhum
     const master = (await req('POST', '/auth/login', { email: 'master@rastreador.com.br', senha: 'master123' })).dados.token;
     assert.ok(master, 'master criado');
