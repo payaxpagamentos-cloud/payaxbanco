@@ -124,3 +124,12 @@ body.app-motorista-pagina{ font-size: 15px; background: var(--bg); min-height: 1
 .foto-nomeada svg{ width: 26px; height: 26px; opacity: .6; }
 .foto-nomeada img{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .foto-nomeada span{ position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 6px; font-size: 12px; font-weight: 600; background: rgba(0, 0, 0, .55); color: #FFFFFF; }
+
+.contrato-dados{ margin-top: 10px; border-top: 1px solid var(--border, #DCE3EC); }
+.contrato-linha{ padding: 8px 0; border-bottom: 1px solid var(--border, #DCE3EC); gap: 12px; font-size: 14px; }
+.contrato-linha strong{ text-align: right; }
+.aceite{ margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.aceite-marcar{ display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.35; }
+.aceite-marcar input{ width: 20px; height: 20px; margin: 0; flex: none; }
+.aceite-feito{ margin-top: 14px; display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-radius: 10px; background: var(--ok-bg, #E3F6EF); color: var(--ok, #0B7A5A); font-size: 14px; font-weight: 600; }
+.aceite-feito svg{ width: 18px; height: 18px; flex: none; }

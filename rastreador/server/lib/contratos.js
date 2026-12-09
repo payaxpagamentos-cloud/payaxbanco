@@ -78,6 +78,8 @@ function resumo(db, empresaId, lista = listar(db, empresaId)) {
   const veiculos = db.prepare('SELECT COUNT(*) AS n FROM veiculos WHERE empresa_id = ? AND ativo = 1').get(empresaId).n;
   return { vigentes: n('vigente') + n('vencendo'), vencendo: n('vencendo'), vencidos: n('vencido'), agendados: n('agendado'), encerrados: n('encerrado'),
     veiculos, veiculos_livres: Math.max(0, veiculos - new Set(abertos.map((c) => c.veiculo_id)).size),
+    // Contratos em andamento (ou agendados) que o motorista ainda não aceitou no app.
+    aguardando_aceite: lista.filter((c) => c.situacao !== 'encerrado' && !c.renovado && !c.aceite_em).length,
     valor_mensal_centavos: abertos.reduce((s, c) => s + Math.round((c.valor_centavos ?? 0) * ({ semanal: 52 / 12, quinzenal: 26 / 12, mensal: 1 }[c.periodicidade] ?? 0)), 0),
     aviso_dias: AVISO_DIAS };
 }
@@ -222,6 +224,10 @@ function atualizar(db, empresaId, id, d, usuarioId) {
       .run(x.veiculo_id, x.motorista_id, x.inicio, x.prazo_meses, x.fim, x.km_retirada, x.valor_centavos, x.periodicidade, x.caucao_centavos, x.caucao_data, x.renovar_auto, x.cobranca_inicio, x.observacao, atual.id);
     refletirNoVeiculo(db, x);
     sincronizarCaucao(db, empresaId, atual.id, usuarioId);
+    // Mudou o que o motorista aceitou (veículo, motorista, datas, aluguel, ciclo, caução ou renovação): ele precisa aceitar de novo.
+    if (atual.aceite_em && ['veiculo_id', 'motorista_id', 'inicio', 'fim', 'valor_centavos', 'periodicidade', 'caucao_centavos', 'renovar_auto'].some((k) => (x[k] ?? null) !== (atual[k] ?? null))) {
+      db.prepare('UPDATE contratos SET aceite_em = NULL, aceite_ip = NULL, aceite_dispositivo = NULL WHERE id = ?').run(atual.id);
+    }
     // Mudou o valor, o ciclo ou o primeiro vencimento: as cobranças ainda em aberto são refeitas com a regra nova (as já recebidas ficam).
     if (x.valor_centavos !== atual.valor_centavos || x.periodicidade !== atual.periodicidade || x.cobranca_inicio !== atual.cobranca_inicio) {
       const abertas = db.prepare(`SELECT l.id, l.origem_id FROM fin_lancamentos l WHERE l.empresa_id = ? AND l.origem = 'aluguel' AND l.status = 'aberto'
@@ -363,11 +369,41 @@ function financeiroDoMotorista(db, motorista) {
     atrasado_centavos: atrasadas.reduce((t, f) => t + f.valor_centavos, 0), atrasadas: atrasadas.length } };
 }
 
+// ---------- O contrato no app do motorista: as condições e o aceite ----------
+/** Os contratos do motorista que ainda valem (em andamento, a vencer, vencidos e agendados), com o que ele precisa saber. */
+function doMotorista(db, motorista) {
+  return listar(db, motorista.empresa_id, { motoristaId: motorista.id }).filter((c) => c.situacao !== 'encerrado' && !c.renovado)
+    .map((c) => ({ id: c.id, numero: c.numero_texto, situacao: c.situacao, placa: c.placa, veiculo: c.veiculo, inicio: c.inicio, fim: c.fim, prazo: c.nome_prazo,
+      valor_centavos: c.valor_centavos, periodicidade: c.periodicidade, caucao_centavos: c.caucao_centavos, renovar_auto: Boolean(c.renovar_auto),
+      km_retirada: c.km_retirada, observacao: c.observacao, arquivo: Boolean(c.anexo_id), aceite_em: c.aceite_em }));
+}
+/** O motorista leu e aceitou o contrato: grava quando, de que endereço e de que aparelho, e avisa a empresa. */
+function aceitar(db, motorista, id, { ip = null, dispositivo = null } = {}) {
+  const c = buscar(db, motorista.empresa_id, id);
+  if (c.motorista_id !== motorista.id) throw new ErroNegocio('Contrato não encontrado.', 404);
+  if (c.situacao === 'encerrado' || c.renovado) throw new ErroNegocio('Este contrato já foi encerrado.', 409);
+  if (c.aceite_em) return { aceite_em: c.aceite_em };
+  const quando = agora();
+  db.prepare('UPDATE contratos SET aceite_em = ?, aceite_ip = ?, aceite_dispositivo = ? WHERE id = ?')
+    .run(quando, ip ? String(ip).slice(0, 64) : null, dispositivo ? String(dispositivo).slice(0, 200) : null, c.id);
+  require('./notificacoes').avisar(db, c.empresa_id, 'app_motorista', { titulo: `Contrato aceito · ${c.placa}`,
+    texto: `${c.motorista} aceitou o contrato nº ${c.numero_texto} pelo app.`, caminho: `/empresa/${c.empresa_id}/contratos` });
+  return { aceite_em: quando };
+}
+/** O arquivo do contrato assinado, para o próprio motorista abrir no app. */
+function arquivoDoMotorista(db, motorista, id) {
+  const c = buscar(db, motorista.empresa_id, id);
+  if (c.motorista_id !== motorista.id || !c.anexo_id) return null;
+  return require('./anexos').arquivo(db, motorista.empresa_id, c.anexo_id);
+}
+
 /** Liga ou desliga a renovação automática de um contrato em aberto. */
 function definirRenovacao(db, empresaId, id, ligar) {
   const c = buscar(db, empresaId, id);
   if (c.encerrado_em) throw new ErroNegocio('Este contrato já foi encerrado ou renovado.', 409);
-  db.prepare('UPDATE contratos SET renovar_auto = ? WHERE id = ?').run(v.booleano(ligar) ? 1 : 0, c.id);
+  const novo = v.booleano(ligar) ? 1 : 0;
+  // A renovação faz parte do que o motorista aceitou: mudou, ele aceita de novo.
+  if (novo !== c.renovar_auto) db.prepare('UPDATE contratos SET renovar_auto = ?, aceite_em = NULL, aceite_ip = NULL, aceite_dispositivo = NULL WHERE id = ?').run(novo, c.id);
 }
 /**
  * Renovação automática: contrato marcado para renovar sozinho que chegou ao fim ganha outro, com o mesmo prazo e número novo,
@@ -410,4 +446,4 @@ function motoristaNoDia(db, veiculoId, dia) {
     WHERE c.veiculo_id = ? AND c.inicio <= ? AND (c.encerrado_em IS NULL OR c.encerrado_em >= ?) ORDER BY c.inicio DESC LIMIT 1`).get(veiculoId, dia, dia) ?? null;
 }
 
-module.exports = { PRAZOS, PERIODOS, SITUACOES, AVISO_DIAS, somarMeses, situacao, listar, buscar, resumo, criar, atualizar, encerrar, saldoCaucao, gerarCobrancas, financeiroDoMotorista, renovar, definirRenovacao, renovarAutomaticos, excluir, excluirDe, motoristaNoDia };
+module.exports = { PRAZOS, PERIODOS, SITUACOES, AVISO_DIAS, somarMeses, situacao, listar, buscar, resumo, criar, atualizar, encerrar, saldoCaucao, gerarCobrancas, financeiroDoMotorista, doMotorista, aceitar, arquivoDoMotorista, renovar, definirRenovacao, renovarAutomaticos, excluir, excluirDe, motoristaNoDia };

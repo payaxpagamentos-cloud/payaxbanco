@@ -69,6 +69,9 @@ module.exports = (db) => {
       avisos: { chave: push.chavePublica(db), inscrito: push.inscrito(db, m.id) },
       // Gestão de Frota contratada: o app mostra a medição dos pneus.
       gestao_frota: Boolean(db.prepare('SELECT gestao_frota FROM empresas WHERE id = ?').get(m.empresa_id)?.gestao_frota),
+      // Contratos em nome do motorista e quantos ainda esperam o aceite dele (o botão Contrato mostra o aviso).
+      contratos: require('../lib/contratos').doMotorista(db, m).length,
+      contratos_pendentes: require('../lib/contratos').doMotorista(db, m).filter((c) => !c.aceite_em).length,
     });
   });
 
@@ -80,6 +83,18 @@ module.exports = (db) => {
     const multas = require('../lib/multas');
     res.json({ situacoes: multas.SITUACOES, multas: multas.listar(db, { empresaId: req.motorista.empresa_id, motoristaId: req.motorista.id })
       .map((m) => ({ ...multasPublico(m), arquivos: db.prepare('SELECT id, tipo FROM multa_arquivos WHERE multa_id = ? ORDER BY id').all(m.id) })) });
+  });
+  // Contrato: as condições, o arquivo assinado e o aceite do motorista.
+  r.get('/contratos', autenticado, (req, res) => res.json({ contratos: require('../lib/contratos').doMotorista(db, req.motorista) }));
+  r.post('/contratos/:id/aceite', autenticado, (req, res) => {
+    const feito = require('../lib/contratos').aceitar(db, req.motorista, req.params.id, { ip: req.ip, dispositivo: req.get('user-agent') });
+    registrar(db, req, 'contrato_aceito_motorista', { contrato_id: Number(req.params.id), motorista_id: req.motorista.id }, req.motorista.empresa_id);
+    res.json(feito);
+  });
+  r.get('/contratos/:id/arquivo', autenticado, (req, res) => {
+    const a = require('../lib/contratos').arquivoDoMotorista(db, req.motorista, req.params.id);
+    if (!a) return res.status(404).json({ erro: 'Arquivo não encontrado.' });
+    res.set({ 'Content-Type': a.mime, 'Cache-Control': 'private, no-store' }).sendFile(a.caminho);
   });
   // Financeiro do motorista: as faturas do aluguel e o caução dos contratos dele.
   r.get('/financeiro', autenticado, (req, res) => res.json(require('../lib/contratos').financeiroDoMotorista(db, req.motorista)));

@@ -1924,6 +1924,30 @@ test('demonstração: motorista demo oculto, só para pré-visualizar o app', as
     assert.ok(fin.faturas.some((f) => f.tipo === 'aluguel') && fin.faturas.some((f) => f.tipo === 'caucao'));
     assert.equal(fin.faturas.filter((f) => f.tipo === 'aluguel').length, 1, 'só a fatura da semana');
     assert.ok(fin.resumo.atrasadas >= 1 && fin.contratos.length === 1);
+    // Contrato no app: o motorista vê as condições e aceita; o gestor vê o aceite; mudou a condição, aceita de novo
+    const ctLib = require('../server/lib/contratos');
+    const tk = lg.dados.token;
+    assert.deepEqual([eu.contratos, eu.contratos_pendentes], [1, 1]);
+    const meus = (await req('GET', '/motorista/contratos', undefined, tk)).dados.contratos;
+    assert.equal(meus.length, 1); assert.equal(meus[0].valor_centavos, 65000); assert.equal(meus[0].aceite_em, null); assert.equal(meus[0].arquivo, false);
+    assert.equal((await req('GET', `/motorista/contratos/${meus[0].id}/arquivo`, undefined, tk)).status, 404, 'sem contrato assinado anexado');
+    assert.equal((await req('POST', '/motorista/contratos/999999/aceite', {}, tk)).status, 404);
+    const ac = await req('POST', `/motorista/contratos/${meus[0].id}/aceite`, {}, tk);
+    assert.equal(ac.status, 200); assert.ok(ac.dados.aceite_em);
+    assert.equal((await req('POST', `/motorista/contratos/${meus[0].id}/aceite`, {}, tk)).dados.aceite_em, ac.dados.aceite_em, 'aceitar de novo não muda a data');
+    assert.equal((await req('GET', '/motorista/eu', undefined, tk)).dados.contratos_pendentes, 0);
+    const empD = db.prepare('SELECT empresa_id FROM contratos WHERE id = ?').get(meus[0].id).empresa_id;
+    const gravado = db.prepare('SELECT aceite_ip, aceite_dispositivo FROM contratos WHERE id = ?').get(meus[0].id);
+    assert.ok(gravado.aceite_ip, 'guarda o endereço do aceite');
+    assert.equal(ctLib.resumo(db, empD).aguardando_aceite, 0);
+    ctLib.atualizar(db, empD, meus[0].id, { observacao: 'Combinado: lavagem semanal por conta do motorista.' }, null);
+    assert.ok(ctLib.buscar(db, empD, meus[0].id).aceite_em, 'mudar só a observação mantém o aceite');
+    ctLib.atualizar(db, empD, meus[0].id, { valor_centavos: 70000 }, null);
+    assert.equal(ctLib.buscar(db, empD, meus[0].id).aceite_em, null, 'mudou o aluguel: precisa aceitar de novo');
+    assert.equal(ctLib.resumo(db, empD).aguardando_aceite, 1);
+    await req('POST', `/motorista/contratos/${meus[0].id}/aceite`, {}, tk);
+    ctLib.definirRenovacao(db, empD, meus[0].id, true);
+    assert.equal(ctLib.buscar(db, empD, meus[0].id).aceite_em, null, 'mudou a renovação: precisa aceitar de novo');
     // Checklist: o km do painel atualiza o hodômetro do veículo sem rastreador (só para a frente)
     const diario = require('../server/lib/diario');
     const vd = db.prepare('SELECT v.* FROM veiculos v JOIN empresas e ON e.id = v.empresa_id WHERE e.demo = 1').get();

@@ -1117,7 +1117,8 @@ function migrar(db) {
   const colunas = (t) => new Set(db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name));
   const NOVAS = {
     veiculos: { chassi: 'TEXT', bloqueio_desativado: 'INTEGER NOT NULL DEFAULT 0', multas_auto: 'INTEGER NOT NULL DEFAULT 0', renavam: 'TEXT', multas_consulta_em: 'TEXT', teste_bloqueio_ok: 'INTEGER', teste_bloqueio_em: 'TEXT', consumo_km_l: 'REAL', sumico_alertado: 'INTEGER NOT NULL DEFAULT 0', estacionado_auto: 'INTEGER NOT NULL DEFAULT 0', codigo_qr: 'TEXT' },
-    contratos: { renovar_auto: 'INTEGER NOT NULL DEFAULT 0', cobranca_inicio: 'TEXT' },
+    // aceite_*: quando o motorista leu e aceitou o contrato no app (e de que endereço e aparelho).
+    contratos: { renovar_auto: 'INTEGER NOT NULL DEFAULT 0', cobranca_inicio: 'TEXT', aceite_em: 'TEXT', aceite_ip: 'TEXT', aceite_dispositivo: 'TEXT' },
     empresas: { contrato_seq: 'INTEGER NOT NULL DEFAULT 0', preco_combustivel_centavos: 'INTEGER NOT NULL DEFAULT 0', ocioso_l_h: 'REAL NOT NULL DEFAULT 0.8', app_ranking: 'INTEGER NOT NULL DEFAULT 0',
       plano_nome: 'TEXT', plano_valor_centavos: 'INTEGER', atend_whatsapp: 'TEXT', atend_telefone: 'TEXT', atend_horario: 'TEXT',
       multas_auto_dias: 'INTEGER NOT NULL DEFAULT 0', multas_auto_tipo: "TEXT NOT NULL DEFAULT 'completa'",

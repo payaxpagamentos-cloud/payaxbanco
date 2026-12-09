@@ -352,6 +352,51 @@ async function telaMultas() {
     }) : el('section', { class: 'cartao' }, el('p', { class: 'mudo', style: 'margin:0' }, 'Nenhuma multa em seu nome. Continue assim! 👏')));
 }
 
+// ---------- Contrato: as condições, o arquivo assinado e o aceite do motorista ----------
+const SIT_CONTRATO = { agendado: ['começa em breve', 'info'], vigente: ['em vigor', 'ok'], vencendo: ['vence em breve', 'aviso'], vencido: ['vencido', 'erro'] };
+const CICLO_CONTRATO = { semanal: 'por semana', quinzenal: 'por quinzena', mensal: 'por mês' };
+async function abrirContrato(id) {
+  const janela = window.open('', '_blank');
+  try {
+    const resp = await fetch(`${BASE}/api/motorista/contratos/${id}/arquivo`, { headers: { Authorization: `Bearer ${sessao.token}` } });
+    if (!resp.ok) throw new Error('Arquivo não encontrado.');
+    const url = URL.createObjectURL(await resp.blob());
+    if (janela) janela.location = url; else location.href = url;
+  } catch (err) { janela?.close(); alert(err.message); }
+}
+async function telaContrato() {
+  const corpo = el('div', { class: 'coluna', style: 'gap:12px' }, el('p', { class: 'mudo' }, 'Carregando…'));
+  tela('Contrato', corpo);
+  let r;
+  try { r = await chamar('GET', '/contratos'); } catch (err) { return aviso(corpo, err.message); }
+  const linha = (rotulo, valor) => (valor ? el('div', { class: 'linha entre contrato-linha' }, el('span', { class: 'mudo' }, rotulo), el('strong', {}, valor)) : null);
+  limpar(corpo, r.contratos.length ? r.contratos.map((c) => {
+    const [rot, tom] = SIT_CONTRATO[c.situacao] ?? [c.situacao, ''];
+    const erro = el('div');
+    const concordo = el('input', { type: 'checkbox' });
+    const aceitar = el('button', { type: 'button', class: 'btn primario largo', disabled: true }, 'Aceitar contrato');
+    concordo.addEventListener('change', () => { aceitar.disabled = !concordo.checked; });
+    aceitar.addEventListener('click', () => enviarForm(aceitar, erro, async () => { await chamar('POST', `/contratos/${c.id}/aceite`); telaContrato(); }));
+    return el('section', { class: 'cartao' },
+      el('div', { class: 'linha entre', style: 'gap:8px;align-items:flex-start' },
+        el('div', {}, el('strong', {}, `Contrato nº ${c.numero}`), el('div', { class: 'pequeno mudo' }, [placa(c.placa), c.veiculo].filter(Boolean).join(' · '))),
+        el('span', { class: `etiqueta ${tom}` }, rot)),
+      el('div', { class: 'contrato-dados' },
+        linha('Retirada do veículo', diaBr(c.inicio)),
+        linha('Término', `${diaBr(c.fim)}${c.prazo ? ` (${c.prazo})` : ''}`),
+        linha('Aluguel', c.valor_centavos ? `${reais(c.valor_centavos)} ${CICLO_CONTRATO[c.periodicidade] ?? ''}` : null),
+        linha('Caução', c.caucao_centavos ? reais(c.caucao_centavos) : null),
+        linha('Renovação automática', c.renovar_auto ? 'Sim' : 'Não'),
+        linha('Km na retirada', c.km_retirada !== null && c.km_retirada !== undefined ? `${Number(c.km_retirada).toLocaleString('pt-BR')} km` : null)),
+      c.observacao ? el('p', { class: 'pequeno', style: 'margin:8px 0 0;white-space:pre-line' }, c.observacao) : null,
+      c.arquivo ? el('button', { type: 'button', class: 'btn largo', style: 'margin-top:12px', onclick: () => abrirContrato(c.id) }, icone('relatorios'), 'Ver o contrato completo') : null,
+      c.aceite_em
+        ? el('div', { class: 'aceite-feito' }, icone('check'), el('span', {}, `Você aceitou este contrato em ${diaBr(c.aceite_em.slice(0, 10))} às ${new Date(c.aceite_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.`))
+        : el('div', { class: 'aceite' },
+          el('label', { class: 'aceite-marcar' }, concordo, el('span', {}, 'Li e concordo com as condições deste contrato.')), erro, aceitar));
+  }) : el('section', { class: 'cartao' }, el('p', { class: 'mudo', style: 'margin:0' }, 'Nenhum contrato em seu nome no momento.')));
+}
+
 // ---------- Financeiro: as faturas do aluguel e o caução dos contratos do motorista ----------
 const SIT_FATURA = { paga: ['paga', 'ok'], vencida: ['vencida', 'erro'], hoje: ['vence hoje', 'aviso'], aberta: ['a pagar', ''] };
 const diaBr = (d) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '');
@@ -605,7 +650,8 @@ async function inicio() {
         atalho('manutencao', 'Avaria', 'avisar o gestor', telaAvaria),
         atalho('estrela', 'Minha nota', 'e as dicas', () => telaNota()),
         atalho('multa', 'Minhas multas', 'que você recebeu', telaMultas),
-        dados.gestao_frota ? atalho('carteira', 'Financeiro', 'aluguel e caução', telaFinanceiro) : null),
+        dados.gestao_frota ? atalho('carteira', 'Financeiro', 'aluguel e caução', telaFinanceiro) : null,
+        dados.contratos ? atalho('relatorios', 'Contrato', dados.contratos_pendentes ? 'aceite pendente' : 'condições e aceite', telaContrato) : null),
       cartaoAvisos(),
       dados.pedidos.length ? el('section', { class: 'cartao' }, el('h2', {}, 'Meus pedidos de liberação'), el('ul', { class: 'pedidos' }, dados.pedidos.slice(0, 6).map((p) => el('li', {},
         el('div', {}, el('strong', {}, placa(p.placa)), el('div', { class: 'pequeno mudo' }, dataHora(p.criado_em))),

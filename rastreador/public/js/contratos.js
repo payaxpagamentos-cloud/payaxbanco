@@ -68,6 +68,9 @@ async function formContrato(ctx, cat, c, aoSalvar) {
           : 'O valor fica registrado no contrato.'),
         c && c.valor_centavos && !c.cobranca_inicio && ctx.modulos?.gestao_frota ? el('p', { class: 'pequeno', style: 'margin:6px 0 0' }, 'Este contrato ainda não gera faturas: informe o primeiro vencimento para começar a cobrança automática.') : null),
       marcar('Renovar automaticamente: ao chegar ao término, o sistema cria sozinho um novo contrato com o mesmo prazo', { name: 'renovar_auto', checked: Boolean(c?.renovar_auto) }),
+      el('p', { class: 'pequeno mudo', style: 'margin:0' }, c?.aceite_em
+        ? `O motorista aceitou este contrato no app em ${data(c.aceite_em.slice(0, 10))}. Se mudar veículo, datas, aluguel, ciclo, caução ou renovação, ele precisa aceitar de novo.`
+        : 'O motorista vê as condições no app (botão Contrato) e aceita por lá; o aceite aparece aqui na lista.'),
       el('fieldset', { class: 'grupo-arquivos' }, el('legend', {}, 'Caução'),
         el('div', { class: 'duas' }, campo('Valor do caução (R$, opcional)', { name: 'caucao', inputmode: 'decimal', value: reaisCampo(c?.caucao_herdado ? null : c?.caucao_centavos), placeholder: '0,00' }),
           campo('Data do caução', { name: 'caucao_data', type: 'date', value: c?.caucao_data ?? '' })),
@@ -127,7 +130,8 @@ export function cartoesContratos(r) {
     indicador('Contratos vigentes', inteiro(r.vigentes), `${inteiro(r.veiculos_livres)} veículo(s) sem contrato`, r.vigentes ? 'ok' : '', 'relatorios'),
     indicador('Vencem em breve', inteiro(r.vencendo), `nos próximos ${r.aviso_dias} dias`, r.vencendo ? 'aviso' : 'ok', 'alertas'),
     indicador('Vencidos', inteiro(r.vencidos), r.vencidos ? 'precisam ser renovados ou encerrados' : 'nenhum a renovar', r.vencidos ? 'erro' : 'ok', 'multa'),
-  ];
+    r.aguardando_aceite ? indicador('Aguardando aceite', inteiro(r.aguardando_aceite), 'o motorista ainda não aceitou no app', 'aviso', 'motoristas') : null,
+  ].filter(Boolean);
 }
 
 async function telaContratos(ctx) {
@@ -154,11 +158,12 @@ async function telaContratos(ctx) {
           td(el('strong', { class: 'num' }, c.numero_texto)),
           td([etiqueta(d.situacoes[c.situacao], TOM[c.situacao]), el('div', { class: 'pequeno mudo' }, quando(c))]),
           td([el('strong', {}, placa(c.placa)), c.veiculo ? el('div', { class: 'pequeno mudo' }, c.veiculo) : null]),
-          td(c.motorista),
+          td([c.motorista, c.situacao === 'encerrado' || c.renovado ? null : el('div', { class: 'pequeno' }, c.aceite_em
+            ? etiqueta(`aceito no app em ${data(c.aceite_em.slice(0, 10))}`, 'ok') : etiqueta('aguardando aceite', 'aviso'))]),
           td([data(c.inicio), c.km_retirada !== null ? el('div', { class: 'pequeno mudo' }, `${inteiro(c.km_retirada)} km`) : null]),
           td([c.nome_prazo, c.situacao !== 'encerrado' && !c.renovado ? el('div', { class: 'pequeno' }, pode(ctx)
             ? el('button', { type: 'button', class: `btn pequeno${c.renovar_auto ? ' primario' : ''}`, title: c.renovar_auto ? 'Clique para desligar a renovação automática' : 'Clique para o contrato se renovar sozinho no término',
-              onclick: async () => { await api.post(`${base(ctx)}/contratos/${c.id}/renovacao-automatica`, { ligar: !c.renovar_auto }); toast(c.renovar_auto ? 'Renovação automática desligada.' : 'Renovação automática ligada.'); carregar(); } },
+              onclick: async () => { await api.post(`${base(ctx)}/contratos/${c.id}/renovacao-automatica`, { ligar: !c.renovar_auto }); toast(`${c.renovar_auto ? 'Renovação automática desligada.' : 'Renovação automática ligada.'}${c.aceite_em ? ' O motorista precisa aceitar o contrato de novo no app.' : ''}`); carregar(); } },
             c.renovar_auto ? 'Renova sozinho: sim' : 'Renova sozinho: não')
             : etiqueta(c.renovar_auto ? 'renova sozinho' : 'não renova sozinho', c.renovar_auto ? 'ok' : '')) : null]), td([data(c.fim), c.km_devolucao !== null ? el('div', { class: 'pequeno mudo' }, `${inteiro(c.km_devolucao)} km`) : null]),
           td(c.valor_centavos ? [dinheiro(c.valor_centavos), el('div', { class: 'pequeno mudo' }, d.periodos[c.periodicidade])] : '—', 'dir num'),
