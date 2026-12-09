@@ -92,7 +92,11 @@ module.exports = (db, autenticado, comPerfil) => {
         fonte: canal.fonte === 'embed'
           ? { tipo: 'embed', url: canal.url_embed, nossos_servidores: false, emissora: true }
           : canal.fonte === 'rtmp' || (canal.relay && config.relay.ligado)
-            ? { tipo: 'hls', url: `${baseApi()}/play/canal/${canal.id}/lista.m3u8?t=${encodeURIComponent(token)}`, nossos_servidores: true }
+            // `atraso_s`: a que distância do ar o player deve ficar neste canal (TV aberta com
+            // atraso escolhido no painel). Só vai quando a conversão que está no ar guarda vídeo
+            // suficiente para isso — ver `atrasoNoAr`.
+            ? { tipo: 'hls', url: `${baseApi()}/play/canal/${canal.id}/lista.m3u8?t=${encodeURIComponent(token)}`, nossos_servidores: true,
+              ...(canal.fonte === 'rtmp' && aovivo.atrasoNoAr(canal.id) ? { atraso_s: aovivo.atrasoNoAr(canal.id) } : {}) }
             : { tipo: 'hls', url: canal.url_hls, nossos_servidores: false },
         info: {
           titulo: canal.nome,

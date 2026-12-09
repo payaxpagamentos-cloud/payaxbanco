@@ -476,6 +476,17 @@ async function telaConfig(c) {
       'É quanto a plataforma segura o sinal antes de usar, para repor pacote perdido no caminho. Menos atraso faz o canal desligado abrir mais cedo '
       + '(até 1,5 segundo a menos). Só diminua se a origem do fornecedor estiver na mesma rede deste servidor: com rede ruim entre os dois, a imagem pica. '
       + 'Se a origem exigir mais, vale o dela e esta opção não tem efeito. A mudança vale para os canais que ligarem depois de salvar.'),
+    escolha('Atraso dos canais de TV aberta', 'atraso_tv_aberta_s', [
+      ['', 'Igual aos outros canais (20 segundos)'],
+      ['30', '30 segundos'],
+      ['45', '45 segundos'],
+      ['60', '60 segundos'],
+    ], config.atraso_tv_aberta_s ?? ''),
+    el('p', { class: 'mini apagado', style: 'margin:-6px 0 0' },
+      'É a que distância do ar o canal toca. Com mais atraso, o aparelho guarda mais vídeo adiantado e atravessa uma oscilação sem travar; '
+      + 'em troca, o gol aparece esse tanto depois da TV de antena. Vale para os canais de categoria TV aberta, em quem assiste pelo navegador (computador e celular Android). '
+      + 'No iPhone e nos aplicativos de Android e de TV quem escolhe a distância é o próprio aparelho. Canal que acabou de ligar começa mais perto do ar e chega ao atraso em alguns minutos. '
+      + 'Ao salvar uma mudança aqui, os canais de TV aberta que estão no ar reiniciam e ficam alguns segundos fora.'),
     el('h2', { style: 'margin-top:18px' }, 'Aviso na home'),
     area('Mensagem para os assinantes (em branco não mostra nada)', { name: 'aviso_home', rows: 2, maxlength: 300 }),
     el('div', { class: 'linha fim' }, el('button', { class: 'btn primario' }, 'Salvar configurações')));
@@ -497,6 +508,7 @@ async function telaConfig(c) {
         canais_quentes: d.canais_quentes ?? '',
         canais_24h: d.canais_24h === '1',
         srt_atraso_ms: d.srt_atraso_ms ?? '',
+        atraso_tv_aberta_s: d.atraso_tv_aberta_s ?? '',
       });
       toast('Configurações salvas.');
     });

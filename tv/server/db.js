@@ -503,6 +503,10 @@ const CONFIG_PADRAO = {
   // fornecedor. Menor que isso faz o canal frio abrir mais cedo e deixa menos margem para a
   // rede entre a origem e este servidor.
   srt_atraso_ms: '',
+  // Atraso dos canais de TV aberta em relação ao ar, em segundos: '' deixa como os demais canais
+  // (20 s); 30, 45 ou 60 fazem o player ficar esse tanto atrás, com esse tanto de vídeo guardado
+  // para atravessar oscilação sem travar. Só vale para canal que a plataforma converte (RTMP/SRT).
+  atraso_tv_aberta_s: '',
   // '1' quando a operação dispensou o aviso que recomenda a senha de atualização. O aviso sai
   // da tela; a proteção continua desligada até a senha ser cadastrada no servidor.
   aviso_senha_oculto: '',
@@ -702,6 +706,7 @@ function lerConfig(db) {
     canais_quentes: c.canais_quentes ?? '',
     canais_24h: c.canais_24h ?? '',
     srt_atraso_ms: c.srt_atraso_ms ?? '',
+    atraso_tv_aberta_s: c.atraso_tv_aberta_s ?? '',
     aviso_senha_oculto: c.aviso_senha_oculto ?? '',
   };
 }

@@ -56,6 +56,9 @@ export async function alternarTelaCheia(caixa, video) {
   return undefined;
 }
 
+// TVs cujo navegador se apresenta como Chrome, mas onde o <video> é o decodificador do aparelho.
+const TV_COM_PLAYER_PROPRIO = /Tizen|Web0S|webOS|NetCast|SmartTV|SMART-TV|HbbTV|BRAVIA|VIDAA|CrKey|Philips.*TV/i;
+
 let Hls = null;
 const carregarHls = async () => {
   if (Hls !== null) return Hls;
@@ -181,6 +184,11 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
     urlDaSonda: dados.token ? `${BASE}/api/play/sonda?t=${encodeURIComponent(dados.token)}` : null,
   });
   let hls = null;
+  // Atraso deste canal em relação ao ar, em segundos (TV aberta com a opção ligada no painel);
+  // 0 nos demais. Só o hls.js obedece: no player nativo do iPhone e das TVs quem escolhe a
+  // distância é o próprio aparelho.
+  const atraso = aoVivo ? Math.max(0, Number(dados.fonte?.atraso_s) || 0) : 0;
+  let pararRitmo = () => {};
   let fechado = false;
   let pararPing = null;
   let esconder = null;
@@ -293,6 +301,13 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
 
   // ---------- Fonte do vídeo ----------
   const semSuporteNativo = () => !video.canPlayType('application/vnd.apple.mpegurl');
+  // O Chrome (e o Edge, e o navegador do Android) passou a tocar HLS por conta própria, e aí
+  // `semSuporteNativo` deixou de valer para ele: o canal ia pelo player do navegador, que fica
+  // colado no ao vivo — medido aqui, 4,6 s de reserva, contra os 18 s do hls.js — e não obedece
+  // a distância, o cuidado com a reserva nem a recuperação que este arquivo configura. Nesses
+  // navegadores o hls.js continua sendo o motor, como era antes de eles mudarem. O player do
+  // próprio aparelho fica para quem ele é o melhor caminho: iPhone, Safari e Smart TV.
+  const chromeDeNavegador = () => /Chrom(e|ium)\//.test(navigator.userAgent) && !TV_COM_PLAYER_PROPRIO.test(navigator.userAgent);
 
   /**
    * O navegador diz que toca HLS sozinho — mas disse a verdade?
@@ -337,6 +352,7 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
     //
     // Canal de TV não é videochamada: ninguém percebe vinte segundos de atraso, e todo mundo
     // percebe a imagem congelando.
+    const distancia = atraso || 20;
     hls = new H({
       lowLatencyMode: aoVivo,
       enableWorker: true,
@@ -349,7 +365,10 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
       // que a folga é menor. Em segundos, a distância é a mesma seja qual for o pedaço.
       // O teto fica abaixo da janela da lista (8 pedaços de 4 s = 32 s): passar dela seria
       // pedir pedaço que o servidor já apagou.
-      ...(aoVivo ? { liveSyncDuration: 20, liveMaxLatencyDuration: 30 } : {}),
+      //
+      // Canal com atraso escolhido no painel (TV aberta): a distância é a que o servidor mandou,
+      // e a lista desse canal guarda o atraso mais 14 s — o teto fica 4 s antes do fim dela.
+      ...(aoVivo ? { liveSyncDuration: distancia, liveMaxLatencyDuration: distancia + 10 } : {}),
     });
     hls.on(H.Events.ERROR, (_e, info) => {
       if (!info.fatal) return;
@@ -364,6 +383,17 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
       mostrarErro('Não conseguimos manter a transmissão. Tente abrir de novo.');
     });
     hls.on(H.Events.MANIFEST_PARSED, () => { tentarTocar(); });
+    // Canal ao vivo tocado pelo hls.js: se começou com pouca reserva (canal que estava frio), ela
+    // é reconstruída aos poucos (ver ritmo.js). No player nativo do iPhone e das TVs quem cuida
+    // do ritmo é o próprio aparelho, e ali não se mexe.
+    //
+    // Isto liga AQUI, quando o hls.js assume o vídeo. Ficava numa linha que rodava antes de a
+    // fonte ser ligada, quando ainda não havia hls.js: o cuidado nunca entrava em ação.
+    //
+    // Canal com atraso: a reserva boa é a do atraso (menos o pedaço que o servidor ainda está
+    // gravando), então o canal que começou perto da ponta vai recuando até lá.
+    pararRitmo();
+    pararRitmo = aoVivo ? cuidarDaReserva(video, atraso ? { baixaS: atraso - 14, boaS: atraso - 8 } : undefined) : () => {};
     diagnostico.ligarHls(hls, H);
     hls.loadSource(absoluto(dados.fonte.url));
     hls.attachMedia(video);
@@ -375,7 +405,7 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
       video.src = absoluto(dados.fonte.url);
       return;
     }
-    if (dados.fonte.tipo === 'hls' && semSuporteNativo()) {
+    if (dados.fonte.tipo === 'hls' && (semSuporteNativo() || chromeDeNavegador())) {
       const H = await carregarHls();
       if (H?.isSupported()) { usarHls(H); return; }
     }
@@ -423,6 +453,8 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
   /** Refaz a fonte do zero, guardando onde estava. É o último recurso, e o único do iPhone. */
   async function religarFonte() {
     const posicao = video.currentTime;
+    pararRitmo();
+    pararRitmo = () => {};
     try { hls?.destroy(); } catch { /* segue */ }
     hls = null;
     try { video.removeAttribute('src'); video.load?.(); } catch { /* segue */ }
@@ -435,10 +467,6 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
     tentarTocar();
   }
 
-  // Canal ao vivo tocado pelo hls.js: se começou com pouca reserva (canal que estava frio), ela
-  // é reconstruída aos poucos (ver ritmo.js). No player nativo do iPhone e das TVs quem cuida
-  // do ritmo é o próprio aparelho, e ali não se mexe.
-  const pararRitmo = aoVivo && hls ? cuidarDaReserva(video) : () => {};
 
   // Travamento: o aparelho avisa o servidor quando o vídeo volta (ou quando a pessoa fecha ainda
   // travado), com quanto tempo ficou parado e a velocidade que mediu. O servidor cruza com o que
@@ -472,6 +500,11 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
       return api.post('/play/travamento', { sessao_id: dados.sessao_id, segundos, mbps, rede, fechou, atraso_s: atraso, ...(prova ? { prova } : {}) });
     }).catch(() => { /* aviso é bônus */ });
   };
+  // Para onde o ao vivo volta depois de parar (e no botão "Voltar ao vivo"): a um segundo da
+  // ponta. Em canal com atraso, para a distância combinada — voltar para a ponta jogaria fora a
+  // reserva justamente depois de um travamento. Se o player já está mais perto do que isso,
+  // anda um segundo para a frente, que é o que tira o vídeo de cima de um trecho ruim.
+  const pontoAoVivo = (fim) => (atraso && hls ? Math.max(video.currentTime + 1, fim - atraso) : Math.max(0, fim - 1));
   const vigia = vigiarReproducao(video, {
     aoVivo,
     paradoMs: PARADO_MS,
@@ -481,7 +514,7 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
       () => {
         const s = video.seekable;
         const fim = s?.length ? s.end(s.length - 1) : null;
-        try { video.currentTime = aoVivo && fim !== null ? Math.max(0, fim - 1) : video.currentTime + 0.5; } catch { /* ainda não dá */ }
+        try { video.currentTime = aoVivo && fim !== null ? pontoAoVivo(fim) : video.currentTime + 0.5; } catch { /* ainda não dá */ }
         tentarTocar();
       },
       // 2 e 3. A recuperação do próprio hls.js, quando é ele quem está tocando.
@@ -513,7 +546,7 @@ export async function tocar({ tipo, canal_id: canalId, titulo_id: tituloId, epis
   const pular = (s) => { if (!aoVivo && Number.isFinite(video.duration)) video.currentTime = Math.min(video.duration - 0.5, Math.max(0, video.currentTime + s)); };
   const voltarAoVivo = () => {
     const fim = video.seekable.length ? video.seekable.end(video.seekable.length - 1) : null;
-    if (fim) video.currentTime = fim - 1;
+    if (fim) video.currentTime = pontoAoVivo(fim);
     tentarTocar();
   };
   const elVideo = () => (video.elemento ?? video);

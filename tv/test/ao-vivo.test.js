@@ -1099,3 +1099,89 @@ test('Monitoramento: a perda do sinal fica registrada por canal, o episódio ger
   assert.equal(typeof painel.sinal.episodio.fim, 'string');
   assert.equal(painel.sinal.episodios_24h, 1);
 });
+
+test('atraso da TV aberta: só os canais de TV aberta guardam mais vídeo e mandam o atraso ao player; mudar no painel reinicia só eles', async (t) => {
+  const s = await iniciar();
+  t.after(async () => { await aovivo.desligarTudo(); await s.fechar(); });
+  const admin = await s.adminLogin();
+  const cliente = await s.assinante('atraso@exemplo.com.br', { plano: 2 });
+
+  const criar = async (numero, nome, categoria) => (await s.post('/admin/canais', {
+    numero, nome, categoria, fonte: 'rtmp', url_hls: `rtmp://origem.interna/live/${numero}`,
+  }, admin)).dados.canal;
+  const aberta = await criar(61, 'PLAY Aberta', 'aberta');
+  const esportes = await criar(62, 'PLAY Jogo', 'esportes');
+
+  /** Abre o canal como assinante, devolve a fonte que o player recebe e fecha a tela. */
+  const fonteDe = async (canal) => {
+    const r = await s.post('/play/abrir', { tipo: 'canal', canal_id: canal.id, dispositivo: 'Computador' }, cliente.token, cliente.comPerfil);
+    assert.equal(r.status, 201, JSON.stringify(r.dados));
+    await s.post('/play/fechar', { sessao_id: r.dados.sessao_id }, cliente.token);
+    return r.dados.fonte;
+  };
+  const ate = async (fn, limiteMs = 5000) => {
+    const fim = Date.now() + limiteMs;
+    while (Date.now() < fim) { if (fn()) return true; await new Promise((r) => setTimeout(r, 25)); }
+    return false;
+  };
+
+  // A conta da lista: o atraso mais 14 s de folga, em pedaços de 2 s. Sem atraso, a de sempre.
+  assert.equal(aovivo.segmentosDaLista(0), config.aoVivo.segmentosNaLista);
+  assert.equal(aovivo.segmentosDaLista(30), 22);
+  assert.equal(aovivo.segmentosDaLista(45), 30);
+  assert.equal(aovivo.segmentosDaLista(60), 37);
+
+  // Sem a opção ligada, nada muda para ninguém: nenhum canal manda atraso ao player.
+  assert.equal((await fonteDe(aberta)).atraso_s, undefined);
+  assert.equal((await fonteDe(esportes)).atraso_s, undefined);
+  assert.equal(aovivo.atrasoNoAr(aberta.id), 0);
+  const esportesDesde = aovivo.situacao(esportes.id).desde;
+  const abertaDesde = aovivo.situacao(aberta.id).desde;
+  assert.ok(esportesDesde && abertaDesde, 'os dois canais estão convertendo');
+
+  // Só os valores oferecidos no painel.
+  assert.equal((await s.put('/admin/config', { atraso_tv_aberta_s: '20' }, admin)).status, 422);
+  assert.equal((await s.put('/admin/config', { atraso_tv_aberta_s: 'muito' }, admin)).status, 422);
+  assert.equal(aovivo.atrasoNoAr(aberta.id), 0, 'valor recusado não mexe em nada');
+
+  // Ligou 30 s: o canal de TV aberta que estava no ar sobe de novo, com a lista do atraso.
+  await new Promise((r) => setTimeout(r, 15));   // o relógio anda: a conversão nova tem outro "desde"
+  const salvou = await s.put('/admin/config', { atraso_tv_aberta_s: '30' }, admin);
+  assert.equal(salvou.status, 200);
+  assert.equal(salvou.dados.config.atraso_tv_aberta_s, '30');
+  assert.ok(await ate(() => aovivo.atrasoNoAr(aberta.id) === 30 && aovivo.temSinal(aberta.id)), 'a TV aberta voltou ao ar com o atraso');
+  assert.notEqual(aovivo.situacao(aberta.id).desde, abertaDesde, 'a conversão da TV aberta é outra');
+  assert.equal(aovivo.situacao(esportes.id).desde, esportesDesde, 'o canal de esportes não foi tocado');
+  assert.equal(aovivo.atrasoNoAr(esportes.id), 0);
+
+  // O player da TV aberta recebe o atraso; o do outro canal, não.
+  const fonteAberta = await fonteDe(aberta);
+  assert.equal(fonteAberta.atraso_s, 30);
+  assert.equal(fonteAberta.tipo, 'hls');
+  assert.equal((await fonteDe(esportes)).atraso_s, undefined);
+
+  // Salvar de novo o mesmo valor (ou outra configuração qualquer) não reinicia canal nenhum.
+  const desdeCom30 = aovivo.situacao(aberta.id).desde;
+  assert.equal((await s.put('/admin/config', { atraso_tv_aberta_s: '30', aviso_home: 'oi' }, admin)).status, 200);
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal(aovivo.situacao(aberta.id).desde, desdeCom30, 'sem mudança no atraso, o canal segue no ar');
+
+  // Canal de TV aberta que liga depois já sobe com o atraso.
+  const outra = await criar(63, 'PLAY Aberta 2', 'aberta');
+  assert.equal((await fonteDe(outra)).atraso_s, 30);
+
+  // Trocar para 60 s reinicia de novo; voltar ao padrão desfaz tudo.
+  assert.equal((await s.put('/admin/config', { atraso_tv_aberta_s: '60' }, admin)).status, 200);
+  assert.ok(await ate(() => aovivo.atrasoNoAr(aberta.id) === 60 && aovivo.atrasoNoAr(outra.id) === 60 && aovivo.temSinal(aberta.id) && aovivo.temSinal(outra.id)));
+  assert.equal((await fonteDe(aberta)).atraso_s, 60);
+  assert.equal((await s.put('/admin/config', { atraso_tv_aberta_s: '' }, admin)).status, 200);
+  assert.ok(await ate(() => aovivo.situacao(aberta.id).convertendo && aovivo.atrasoNoAr(aberta.id) === 0 && aovivo.temSinal(aberta.id)), 'voltou ao ar sem atraso');
+  assert.equal((await fonteDe(aberta)).atraso_s, undefined);
+  assert.equal(aovivo.situacao(esportes.id).desde, esportesDesde, 'o canal de esportes atravessou tudo sem reiniciar');
+
+  // Desligar tudo no meio de um reinício não deixa conversão órfã para trás.
+  assert.equal((await s.put('/admin/config', { atraso_tv_aberta_s: '45' }, admin)).status, 200);
+  await aovivo.desligarTudo();
+  await new Promise((r) => setTimeout(r, 700));
+  assert.equal(aovivo.idsConvertendo().length, 0, 'ninguém religou depois do desligamento geral');
+});

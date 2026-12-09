@@ -473,11 +473,19 @@ module.exports = (db) => {
       const a = String(d.srt_atraso_ms ?? '').trim();
       valores.srt_atraso_ms = a === '' ? '' : String(v.opcao(Number(a), 'o atraso do SRT', [500, 1000]));
     }
+    if (d.atraso_tv_aberta_s !== undefined) {
+      const a = String(d.atraso_tv_aberta_s ?? '').trim();
+      valores.atraso_tv_aberta_s = a === '' ? '' : String(v.opcao(Number(a), 'o atraso da TV aberta', aovivo.ATRASOS_DA_TV_ABERTA));
+    }
     // Mudou a quantidade de canais sempre ligados: a proteção do sinal (que pode estar segurando
     // essa quantidade por causa de perda no sinal do fornecedor) recomeça do zero com a escolha nova.
     const mudouQuentes = valores.canais_quentes !== undefined && valores.canais_quentes !== String(lerConfig(db).canais_quentes ?? '');
+    const mudouAtraso = valores.atraso_tv_aberta_s !== undefined && valores.atraso_tv_aberta_s !== String(lerConfig(db).atraso_tv_aberta_s ?? '');
     gravarConfig(db, valores);
     if (mudouQuentes) aovivo.esquecerSinal();
+    // O tamanho da lista de um canal é decidido quando a conversão liga: os canais de TV aberta
+    // que estão no ar sobem de novo com a lista do atraso novo (alguns segundos fora do ar).
+    if (mudouAtraso) aovivo.aplicarAtraso(db);
     // A escolha dos canais ligados vale já, sem esperar a rodada de 30 s.
     if (valores.canais_quentes !== undefined || valores.canais_24h !== undefined) aovivo.sincronizar(db);
     registrar(db, req, 'config_alterada', Object.keys(valores));

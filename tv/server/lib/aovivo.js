@@ -413,6 +413,9 @@ function ligar(canal, db) {
   estado.numero = canal.numero;
   estado.nome = canal.nome;
   estado.melhoria = String(canal.melhoria ?? 'nenhuma');
+  // O atraso com que ESTA conversão subiu (0 = nenhum): é ele que decide o tamanho da lista, e
+  // é o que o player recebe — nunca um atraso maior do que o vídeo que a lista guarda.
+  estado.atraso = atrasoDoCanal(canal, db);
   vivos.set(canal.id, estado);
 
   // Pasta limpa antes de começar. O processo anterior deste canal pode estar morrendo ainda, e
@@ -451,7 +454,7 @@ function ligar(canal, db) {
     '-hls_time', String(config.aoVivo.segundosPorSegmento),
     // Os primeiros pedaços saem menores, até a primeira lista encher; depois valem os de regime.
     ...(iniciais > 0 && iniciais < config.aoVivo.segundosPorSegmento ? ['-hls_init_time', String(iniciais)] : []),
-    '-hls_list_size', String(config.aoVivo.segmentosNaLista),
+    '-hls_list_size', String(segmentosDaLista(estado.atraso)),
     // delete_segments apaga o que saiu da lista; omit_endlist mantém a lista como "ao vivo".
     '-hls_flags', 'delete_segments+omit_endlist+temp_file',
     // Por padrão o ffmpeg guarda UM pedaço além da lista. Medido: 6 na lista, 7 em disco. O
@@ -542,6 +545,79 @@ function ligar(canal, db) {
   });
 
   return estado;
+}
+
+/**
+ * Atraso da TV aberta, escolhido no painel (Configurações → Canais ao vivo).
+ *
+ * É o que os serviços das emissoras fazem no ao vivo pela internet: o aparelho toca alguns
+ * segundos atrás do ar e guarda esse tanto de vídeo adiantado. Uma oscilação da conexão, ou um
+ * trecho do sinal que chegou ruim, gasta a reserva em vez de parar a imagem.
+ *
+ * Todo canal já toca 20 s atrás (ver `liveSyncDuration` no player). Esta opção aumenta a
+ * distância só nos canais de categoria TV aberta, e para isso a lista deles precisa guardar
+ * mais vídeo: o atraso mais uma folga, senão o player ficaria na beira do que o servidor apaga.
+ */
+const ATRASOS_DA_TV_ABERTA = [30, 45, 60];
+// Muda a cada `desligarTudo`: quem ficou de religar um canal depois disso desiste.
+let geracaoDosVivos = 0;
+const FOLGA_DO_ATRASO_S = 14;
+
+function atrasoDoCanal(canal, db) {
+  if (!db || !canal) return 0;
+  try {
+    const escolhido = Number(lerConfig(db).atraso_tv_aberta_s) || 0;
+    if (!ATRASOS_DA_TV_ABERTA.includes(escolhido)) return 0;
+    // Quem liga o canal nem sempre traz a categoria junto (a rodada dos sempre ligados não traz).
+    const categoria = canal.categoria ?? db.prepare('SELECT categoria FROM canais WHERE id = ?').get(canal.id)?.categoria;
+    return categoria === 'aberta' ? escolhido : 0;
+  } catch { return 0; }   // banco fechando: sobe como um canal comum
+}
+
+/** Quantos pedaços a lista de um canal guarda: os de sempre, ou o atraso mais a folga. */
+const segmentosDaLista = (atraso) => (atraso > 0
+  ? Math.max(config.aoVivo.segmentosNaLista, Math.ceil((atraso + FOLGA_DO_ATRASO_S) / config.aoVivo.segundosPorSegmento))
+  : config.aoVivo.segmentosNaLista);
+
+/** O atraso que a conversão no ar deste canal sustenta (0 = toca como os demais). */
+const atrasoNoAr = (id) => vivos.get(id)?.atraso ?? 0;
+
+/**
+ * A operação mudou o atraso no painel: os canais de TV aberta que estão convertendo sobem de
+ * novo, porque o tamanho da lista é decidido quando a conversão liga. Cada um fica alguns
+ * segundos fora do ar — o player de quem está assistindo reconecta sozinho.
+ *
+ * O canal novo só liga depois que o processo antigo morreu de verdade: ligar junto deixaria os
+ * dois escrevendo na mesma pasta por um instante, e a lista nova nasceria com pedaço velho.
+ * Devolve quantos canais reiniciou.
+ */
+function aplicarAtraso(db) {
+  if (!vivos.size) return 0;
+  let canais;
+  try {
+    canais = db.prepare("SELECT id, numero, nome, url_hls, sinal_video, sinal_audio, melhoria, categoria FROM canais WHERE fonte = 'rtmp' AND ativo = 1 AND categoria = 'aberta' AND url_hls IS NOT NULL AND url_hls <> ''").all();
+  } catch { return 0; }
+  let reiniciados = 0;
+  for (const canal of canais) {
+    const antigo = vivos.get(canal.id);
+    if (!antigo || (antigo.atraso ?? 0) === atrasoDoCanal(canal, db)) continue;
+    const { ultimoUso, pedidoEm, processo } = antigo;
+    const geracao = geracaoDosVivos;
+    const subir = () => {
+      // No intervalo o canal pode ter sido ligado por outro caminho (um assinante abrindo, a
+      // rodada dos sempre ligados): `ligar` não duplica. Ou o servidor pode estar encerrando.
+      if (geracao !== geracaoDosVivos) return;
+      const novo = ligar(canal, db);
+      // Quem estava assistindo continua contando: o canal não vira "sem uso" por ter reiniciado.
+      novo.ultimoUso = Math.max(novo.ultimoUso ?? 0, ultimoUso ?? 0);
+      if (pedidoEm) novo.pedidoEm = pedidoEm;
+    };
+    desligar(canal.id);
+    if (processo && processo.exitCode === null && processo.signalCode === null) processo.once('exit', subir);
+    else subir();
+    reiniciados += 1;
+  }
+  return reiniciados;
 }
 
 /**
@@ -649,6 +725,7 @@ function desligar(id) {
 function desligarTudo({ esperarMs = 5000 } = {}) {
   const processos = [...vivos.values()].map((e) => e.processo).filter(Boolean);
   for (const id of [...vivos.keys()]) desligar(id);
+  geracaoDosVivos += 1;
   // Desligou tudo: o que se sabia sobre partidas e canais quentes não vale para a próxima subida.
   partidas.clear();
   semAnaliseRapida.clear();
@@ -1259,6 +1336,8 @@ module.exports = {
   garantir, marcarUso, passouDeRelance, limparOciosos, registrarAtividade,
   // O sinal que chega do fornecedor: defeitos por canal e a proteção dos sempre ligados.
   defeitosDoSinal, saudeDoSinal, esquecerSinal, sinalDosQuentes,
+  // O atraso da TV aberta escolhido no painel.
+  ATRASOS_DA_TV_ABERTA, atrasoDoCanal, segmentosDaLista, atrasoNoAr, aplicarAtraso,
   // Para os testes: um aviso de perda como o ffmpeg escreveria, na conversão de um canal.
   _teste: { defeito: (id, linha, agoraMs) => { const e = vivos.get(id); if (e) anotarDefeito(e, linha, agoraMs); return Boolean(e); } },
   // Os canais com conversão de pé agora (o Monitoramento olha a lista de cada um).

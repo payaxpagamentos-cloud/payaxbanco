@@ -171,6 +171,27 @@ segurando a quantidade de canais; depois, fica uma linha com o que houve nas úl
 
 ---
 
+### Atraso dos canais de TV aberta
+
+Todo canal toca 20 s atrás do ar: é o vídeo que o aparelho guarda adiantado para atravessar uma
+oscilação sem parar a imagem. Em **Configurações → Canais ao vivo → Atraso dos canais de TV
+aberta** dá para aumentar essa distância para 30, 45 ou 60 s só nos canais de categoria *TV
+aberta* — é o que os serviços das emissoras fazem no ao vivo pela internet.
+
+- A lista desses canais passa a guardar o atraso mais 14 s (com 30 s, 22 pedaços em vez de 12).
+  São uns 15 MB a mais de disco por canal.
+- Vale para quem assiste pelo navegador (computador e celular Android), onde quem toca é o
+  hls.js. No iPhone e nos aplicativos de Android e de TV, quem escolhe a distância é o player
+  do próprio aparelho, e ali nada muda.
+- Ao salvar uma mudança, os canais de TV aberta que estão no ar reiniciam (o tamanho da lista é
+  decidido quando a conversão liga). Quem estava assistindo volta sozinho em alguns segundos.
+- Canal que acabou de ligar não tem 30 s gravados: começa perto do ar e toca a 95% da
+  velocidade até juntar a reserva (uns 3 s por minuto). O mesmo cuidado vale para qualquer canal
+  frio, até a reserva de 9 s.
+- Depois de um travamento, o player desses canais volta para a distância combinada, e não para
+  a ponta do ao vivo, onde não haveria reserva nenhuma.
+- O preço é o gol aparecer esse tanto depois da TV de antena.
+
 ## Conversão sob demanda (é o que faz 116 canais caberem)
 
 O servidor **não** converte os 116 canais o tempo todo. Converte **só os que alguém está
