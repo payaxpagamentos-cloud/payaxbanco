@@ -105,6 +105,17 @@ hora, porque a folga já existe.
 
 ### Canais que nunca esfriam
 
+**A TV aberta fica sempre ligada.** Todo canal de categoria *TV aberta* converte 24 horas: sobe
+quando o servidor liga (antes de qualquer assinante abrir o app), não desliga no descanso da
+madrugada e vem na frente da fila dos sempre ligados. São os canais que todo mundo abre primeiro,
+e neles a espera de um canal frio parece defeito. Eles contam na quantidade escolhida em
+**Configurações → Canais sempre ligados**: com "10 no total" e 7 canais de TV aberta, entram
+mais os 3 mais assistidos. `TV_AO_VIVO_ABERTA_SEMPRE=0` desliga a regra. Canal de TV aberta com
+tratamento de imagem fica de fora (recodificar custa um núcleo inteiro).
+
+Enquanto um canal desligado sobe, o assinante vê só a rodinha de carregamento e um X para sair —
+nenhum texto explicando o funcionamento da plataforma.
+
 Sob demanda economiza memória, mas cobra o preço justamente nos canais mais vistos: quem abre a
 Globo espera o canal subir toda vez que ele esfriou. `TV_AO_VIVO_QUENTES` resolve isso — os
 números listados ficam convertendo sempre e abrem **na hora**:

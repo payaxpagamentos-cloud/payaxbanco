@@ -140,6 +140,8 @@ const partidas = new Map();
 const semAnaliseRapida = new Set();
 // Canais mantidos quentes pela audiência (ver `maisVistos`), refeito a cada sincronização.
 let quentesPorAudiencia = new Set();
+// Os canais de TV aberta que ficam sempre ligados, na última rodada (ver `canaisQuentes`).
+let abertosSempre = new Set();
 // Quem estava na lista dos sempre ligados na rodada anterior, e quem saiu dela e ainda está de
 // pé esperando para desligar (ver a rodada em `sincronizar`).
 let quentesNaRodadaAnterior = new Set();
@@ -730,6 +732,7 @@ function desligarTudo({ esperarMs = 5000 } = {}) {
   partidas.clear();
   semAnaliseRapida.clear();
   quentesPorAudiencia = new Set();
+  abertosSempre = new Set();
   quentesNaRodadaAnterior = new Set();
   esfriando.clear();
   aquecendoPorConta.clear();
@@ -753,7 +756,7 @@ function sincronizar(db) {
   try {
     // Os codecs vêm junto: é `modoDeConversao` quem decide, por canal, se copia o áudio ou
     // troca por AAC. Sem eles aqui, canal com áudio em AC-3 subiria copiado e sairia mudo.
-    canais = db.prepare("SELECT id, numero, nome, url_hls, sinal_video, sinal_audio, melhoria FROM canais WHERE fonte = 'rtmp' AND ativo = 1 AND url_hls IS NOT NULL AND url_hls <> '' ORDER BY ordem, numero").all();
+    canais = db.prepare("SELECT id, numero, nome, url_hls, sinal_video, sinal_audio, melhoria, categoria FROM canais WHERE fonte = 'rtmp' AND ativo = 1 AND url_hls IS NOT NULL AND url_hls <> '' ORDER BY ordem, numero").all();
   } catch { return { ligados: 0, limitados: 0 }; }
   const podem = new Set(canais.map((c) => c.id));
   // Canal desligado, apagado ou que deixou de ser RTMP para de converter na hora.
@@ -799,7 +802,9 @@ function sincronizar(db) {
       // Sinal com defeito nesta rodada: não é hora de ligar mais nenhum.
       if (guarda.doente && ligadosAgora >= pisoDaGuarda()) { limite = seguro ?? 'sinal chegando com perda: esperando ele firmar para ligar mais canais'; break; }
       // Aos poucos: a memória e o processador medidos na próxima rodada já contam os desta.
-      if (subiram >= porRodada) { limite = 'subindo aos poucos: mais canais na próxima rodada (30 s)'; break; }
+      // A TV aberta não entra nessa fila: são poucos canais, e são eles que o assinante abre
+      // primeiro quando o servidor acabou de ligar.
+      if (subiram >= porRodada && !abertosSempre.has(c.id)) { limite = 'subindo aos poucos: mais canais na próxima rodada (30 s)'; break; }
       const cabe = cabeMaisUm();
       if (!cabe.cabe) { limite = cabe.motivo; break; }
       ligar(c, db);
@@ -1071,7 +1076,9 @@ function canaisQuentes(canais, db = null) {
   if (db) { try { sempreNoAr = lerConfig(db).canais_24h === '1'; } catch { /* banco fechando: vale a última leitura */ } }
   const numeros = new Set(config.aoVivo.quentes);
   const alvo = alvoDeQuentes(db);
-  const porAudiencia = maisVistos(db, alvo.todos ? 500 : alvo.quantos, { semMinimo: alvo.todos });
+  // A lista inteira dos mais vistos: quantos entram é decidido adiante, porque os canais de TV
+  // aberta contam na quantidade pedida e já estão dentro por conta própria.
+  const porAudiencia = maisVistos(db, 500, { semMinimo: alvo.todos });
   const ordem = new Map(porAudiencia.map((id, i) => [id, i]));
   // Canal com tratamento de imagem nunca fica sempre ligado, nem marcado à mão: recodificar
   // custa de 0,7 a 1,6 núcleo POR CANAL, e manter isso de pé sem ninguém assistindo tira o
@@ -1081,20 +1088,28 @@ function canaisQuentes(canais, db = null) {
   // .env (a TV aberta, no servidor do cliente). Eram justamente eles os 7 canais que seguravam
   // o processador em 35% de madrugada.
   const emDescanso = descansando();
-  const manuais = emDescanso ? [] : canais.filter((c) => numeros.has(c.numero) && !tratado(c));
-  const resto = emDescanso ? [] : canais.filter((c) => !numeros.has(c.numero) && !tratado(c));
-  resumoDosQuentes = { ...resumoDosQuentes, tratados: canais.filter(tratado).length, descanso: emDescanso,
+  // A TV aberta fica fora do descanso e na frente da fila (ver `abertaSempreLigada` em
+  // config.js): entre eles, os mais assistidos primeiro e depois a ordem da grade.
+  // Vale também para o canal de TV aberta que a operação marcou à mão no .env: ele é TV aberta
+  // antes de ser "marcado", senão descansaria de madrugada como os outros marcados.
+  const ehAberto = (c) => config.aoVivo.abertaSempreLigada && c.categoria === 'aberta' && !tratado(c);
+  const abertos = canais.filter(ehAberto)
+    .map((c, i) => ({ c, vez: ordem.has(c.id) ? ordem.get(c.id) : 1000 + i })).sort((a, b) => a.vez - b.vez).map((x) => x.c);
+  abertosSempre = new Set(abertos.map((c) => c.id));
+  const manuais = emDescanso ? [] : canais.filter((c) => numeros.has(c.numero) && !tratado(c) && !ehAberto(c));
+  const resto = emDescanso ? [] : canais.filter((c) => !numeros.has(c.numero) && !tratado(c) && !ehAberto(c));
+  resumoDosQuentes = { ...resumoDosQuentes, tratados: canais.filter(tratado).length, descanso: emDescanso, abertos: abertos.length,
     sem_uso_min: ultimaAtividade ? Math.floor((Date.now() - ultimaAtividade) / 60_000) : null, descanso_min: minutosDeDescanso(), sempre_no_ar: sempreNoAr };
   // "Todos": os mais vistos primeiro e depois os demais, na ordem da grade. É a ordem em que
   // sobem — se a máquina não comportar todos, ficam de fora os que menos gente abre.
   const automaticos = alvo.todos
     ? [...resto.filter((c) => ordem.has(c.id)).sort((a, b) => ordem.get(a.id) - ordem.get(b.id)), ...resto.filter((c) => !ordem.has(c.id))]
-    : resto.filter((c) => ordem.has(c.id)).sort((a, b) => ordem.get(a.id) - ordem.get(b.id));
+    : resto.filter((c) => ordem.has(c.id)).sort((a, b) => ordem.get(a.id) - ordem.get(b.id)).slice(0, Math.max(0, alvo.quantos - abertos.length));
   resumoDosQuentes = { ...resumoDosQuentes, todos: alvo.todos, canais: canais.length };
   // O teto vale para eles também: canal quente não pode comer a memória toda e deixar o
   // assinante que abriu um canal qualquer sem lugar. (Com "todos", o teto já sobe para caber
   // todos, e quem segura é a medição de memória e processador, na hora de ligar.)
-  const escolhidos = [...manuais, ...automaticos].slice(0, alvo.todos ? canais.length : Math.max(0, config.aoVivo.maxCanais - 5));
+  const escolhidos = [...manuais, ...abertos, ...automaticos].slice(0, alvo.todos ? canais.length : Math.max(0, config.aoVivo.maxCanais - 5));
   quentesPorAudiencia = new Set(escolhidos.filter((c) => !numeros.has(c.numero)).map((c) => c.id));
   return escolhidos;
 }

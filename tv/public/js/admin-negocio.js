@@ -448,15 +448,16 @@ async function telaConfig(c) {
       el('span', { class: 'pequeno mudo' }, config.epg_importado_em ? `última importação: ${dataHora(config.epg_importado_em)}` : 'nunca importada')),
     el('h2', { style: 'margin-top:18px' }, 'Canais ao vivo'),
     escolha('Canais sempre ligados', 'canais_quentes', [
-      ['', `Padrão do servidor (${servidor.canais_quentes_padrao === 'todos' ? 'todos' : `os ${servidor.canais_quentes_padrao} mais assistidos`})`],
-      ['0', 'Nenhum — todos abrem sob demanda'],
-      ['10', 'Os 10 mais assistidos'],
-      ['20', 'Os 20 mais assistidos'],
-      ['40', 'Os 40 mais assistidos'],
+      ['', `Padrão do servidor (${servidor.canais_quentes_padrao === 'todos' ? 'todos' : `TV aberta e os mais assistidos, ${servidor.canais_quentes_padrao} no total`})`],
+      ['0', 'Só a TV aberta — os demais abrem sob demanda'],
+      ['10', 'TV aberta e os mais assistidos, 10 no total'],
+      ['20', 'TV aberta e os mais assistidos, 20 no total'],
+      ['40', 'TV aberta e os mais assistidos, 40 no total'],
       ['todos', 'Todos os canais'],
     ], config.canais_quentes ?? ''),
     el('p', { class: 'mini apagado', style: 'margin:-6px 0 0' },
-      'Canal ligado abre na hora; canal desligado leva alguns segundos para entrar no ar. Cada canal ligado usa cerca de 60 MB de memória, '
+      'Os canais de TV aberta ficam sempre ligados, 24 horas, e são os primeiros a subir quando o servidor liga. '
+      + 'Canal ligado abre na hora; canal desligado leva alguns segundos para entrar no ar. Cada canal ligado usa cerca de 60 MB de memória, '
       + '1,4% de um núcleo e a banda do próprio sinal entrando o dia inteiro, além de uma conexão permanente no fornecedor. '
       + `Este servidor tem agora ${Number(servidor.recursos.memoriaLivreMB).toLocaleString('pt-BR')} MB livres e ${Number(Number(servidor.recursos.nucleos).toFixed(1)).toLocaleString('pt-BR')} núcleo(s) para o app. `
       + 'Com "Todos", os canais sobem aos poucos, dos mais assistidos para os menos, e a plataforma para de ligar quando a memória ou o processador chegam ao limite — '
@@ -466,7 +467,7 @@ async function telaConfig(c) {
       ['1', 'Manter os canais ligados 24 horas'],
     ], config.canais_24h ?? ''),
     el('p', { class: 'mini apagado', style: 'margin:-6px 0 0' },
-      'Desligados por falta de uso, os canais voltam sozinhos quando alguém abre o app. Em 24 horas, o sinal de cada canal ligado entra o dia inteiro, mesmo de madrugada: é mais banda e uma conexão permanente por canal no fornecedor.'),
+      'Vale para os canais que não são de TV aberta. Desligados por falta de uso, eles voltam sozinhos quando alguém abre o app. Em 24 horas, o sinal de cada canal ligado entra o dia inteiro, mesmo de madrugada: é mais banda e uma conexão permanente por canal no fornecedor.'),
     escolha('Atraso do sinal SRT', 'srt_atraso_ms', [
       ['', 'Como veio do fornecedor (normalmente 2 segundos)'],
       ['1000', 'No máximo 1 segundo'],

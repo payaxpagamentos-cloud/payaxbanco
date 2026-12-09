@@ -300,7 +300,7 @@ async function telaMonitoramento(c) {
           indicador('Atraso de resposta', s.atrasoMs === null ? '—' : `${s.atrasoMs} ms`, `alerta em ${m.limites.atrasoMs} ms`),
           indicador('Saída de internet', s.saidaMbps === null ? '—' : `${s.saidaMbps} Mbps`, 'para os assinantes'),
           indicador('Disco livre', s.discoLivreGB === null ? '—' : `${s.discoLivreGB} GB`, null),
-          indicador('Canais convertendo', s.conversoes, m.canais_ligados?.descanso ? 'em descanso: sobem quando alguém abrir o app'
+          indicador('Canais convertendo', s.conversoes, m.canais_ligados?.descanso ? (s.conversoes > 0 ? 'TV aberta ligada; os demais sobem quando alguém abrir o app' : 'em descanso: sobem quando alguém abrir o app')
             : s.conversoes > 0 && Number.isFinite(s.entradaMbps) ? `entrada de ${String(s.entradaMbps).replace('.', ',')} Mbps de sinal` : null)));
 
     // O sinal que chega do fornecedor. Só aparece quando há o que dizer: perda em vários canais
@@ -724,7 +724,7 @@ async function telaCanais(c) {
     ' Muda em Configurações → Canais ao vivo.',
     // Descanso: sem uso, os sempre ligados desligam e o processador fica livre.
     quentes.descanso ? el('div', { class: 'pequeno', style: 'margin-top:6px' },
-      `Em descanso: ninguém usa a plataforma há ${quentes.sem_uso_min === null ? 'algum tempo (desde que o servidor ligou)' : `${quentes.sem_uso_min} min`}, então os canais sempre ligados estão desligados para poupar o processador. `
+      `Em descanso: ninguém usa a plataforma há ${quentes.sem_uso_min === null ? 'algum tempo (desde que o servidor ligou)' : `${quentes.sem_uso_min} min`}, então ${quentes.abertos > 0 ? 'só a TV aberta fica ligada; os demais canais sempre ligados estão desligados' : 'os canais sempre ligados estão desligados'} para poupar o processador. `
       + 'Voltam sozinhos quando alguém abrir o app.') : null,
     // O processador que as conversões estão usando AGORA, medido. É o número que explica tanto
     // "por que parou de ligar" quanto "por que os canais estão picotando".

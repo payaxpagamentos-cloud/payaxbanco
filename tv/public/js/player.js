@@ -99,16 +99,16 @@ async function abrirNoServidor(corpo, { rotulo = null } = {}) {
 
   const mostrarEspera = () => {
     if (espera || desistiu) return;
-    // Só "Entrando no ar". A frase que havia aqui ("este canal estava desligado, leva alguns
-    // segundos") explicava o funcionamento interno da plataforma a quem só quer ver televisão —
-    // e "desligado" soa como defeito. Quem assiste não precisa saber que a conversão é sob
-    // demanda; precisa saber que o canal está vindo.
+    // Só a rodinha, como em qualquer vídeo carregando. Havia aqui a frase "Entrando no ar…" (e,
+    // antes dela, "este canal estava desligado, leva alguns segundos"): as duas contam o
+    // funcionamento interno da plataforma a quem só quer ver televisão, e soam como defeito.
+    // Quem assiste não precisa saber que a conversão é sob demanda.
     espera = el('div', { class: 'aquecendo' },
       el('div', { class: 'rodinha' }),
       // Trocando de canal sem sair do player: a espera diz PARA ONDE está indo.
       rotulo ? el('div', { class: 'canal-espera' }, rotulo) : null,
-      el('div', { class: 'titulo-espera' }, 'Entrando no ar…'),
-      el('button', { class: 'btn vazio', style: 'margin-top:20px', onclick: () => { desistiu = true; } }, 'Cancelar'));
+      // Sair da espera: um X no canto, onde fica o de fechar o player — sem botão no meio da tela.
+      el('button', { class: 'fechar-espera', 'aria-label': 'Cancelar', onclick: () => { desistiu = true; } }, icone('fechar', 22)));
     document.body.append(espera);
   };
   const avisarSeDemorar = setTimeout(mostrarEspera, ANTES_DE_AVISAR_MS);

@@ -466,12 +466,13 @@ table.tabela{ width: 100%; border-collapse: collapse; font-size: 14px; }
   align-items: center; justify-content: center; gap: 2px; background: rgba(0,0,0,.88);
   padding: max(24px, env(safe-area-inset-top, 0px)) 24px max(24px, env(safe-area-inset-bottom, 0px));
   -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
-/* Cancelar é saída de emergência, não a ação principal: sem isto o botão virava um retângulo
-   vazio do tamanho de um cartão, competindo com o aviso que importa. */
-.aquecendo .btn{ padding: 9px 22px; min-height: 0; width: auto; }
-.aquecendo .titulo-espera{ margin-top: 18px; font-size: 17px; font-weight: 600; text-align: center; }
+/* Sair da espera é saída de emergência, não a ação principal: um X no canto, no lugar em que
+   fica o de fechar o player. No meio da tela fica só a rodinha, como em qualquer vídeo carregando. */
+.aquecendo .fechar-espera{ position: absolute; top: max(14px, env(safe-area-inset-top, 0px)); right: 14px;
+  width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%;
+  background: rgba(255,255,255,.08); color: #fff; cursor: pointer; }
+.aquecendo .fechar-espera:focus-visible{ outline: 2px solid #fff; outline-offset: 2px; }
 .aquecendo .canal-espera{ margin-top: 18px; font-size: 22px; font-weight: 800; text-align: center; }
-.aquecendo .canal-espera + .titulo-espera{ margin-top: 4px; color: #C8C8C8; }
 /* Troca de canal sem sair do player: fundo preto por baixo da espera e o canal que vem por cima,
    no canto, como numa TV. Não pega toque: o botão Cancelar da espera continua alcançável. */
 .troca-fundo{ position: fixed; inset: 0; z-index: 2390; background: #000; }

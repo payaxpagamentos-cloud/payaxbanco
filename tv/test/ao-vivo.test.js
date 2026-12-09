@@ -12,6 +12,10 @@ const path = require('node:path');
 
 process.env.TV_FFMPEG = path.join(__dirname, 'ffmpeg-falso.js');
 process.env.TV_AO_VIVO_PASTA = fs.mkdtempSync(path.join(os.tmpdir(), 'play-tech-vip-ao-vivo-'));
+// Canal cadastrado sem categoria nasce como "TV aberta", e a TV aberta fica sempre ligada. Os
+// testes abaixo conferem cada mecanismo sozinho (sob demanda, mais assistidos, descanso…), então
+// a regra da TV aberta fica desligada aqui e tem o teste dela, no fim, que a liga.
+process.env.TV_AO_VIVO_ABERTA_SEMPRE = '0';
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -1184,4 +1188,91 @@ test('atraso da TV aberta: só os canais de TV aberta guardam mais vídeo e mand
   await aovivo.desligarTudo();
   await new Promise((r) => setTimeout(r, 700));
   assert.equal(aovivo.idsConvertendo().length, 0, 'ninguém religou depois do desligamento geral');
+});
+
+test('TV aberta sempre ligada: sobe com o servidor, não descansa, vem na frente da fila e conta na quantidade pedida', async (t) => {
+  const antes = { aberta: config.aoVivo.abertaSempreLigada, auto: config.aoVivo.quentesAutomaticos, manuais: config.aoVivo.quentes, descanso: config.aoVivo.descansoMin, rodada: config.aoVivo.quentesPorRodada };
+  t.after(() => { Object.assign(config.aoVivo, { abertaSempreLigada: antes.aberta, quentesAutomaticos: antes.auto, quentes: antes.manuais, descansoMin: antes.descanso, quentesPorRodada: antes.rodada }); });
+  const s = await iniciar();
+  t.after(async () => { await aovivo.desligarTudo(); await s.fechar(); });
+  const admin = await s.adminLogin();
+  const cliente = await s.assinante('aberta@exemplo.com.br', { plano: 2 });
+  // O padrão vem ligado; este arquivo é que desliga para os outros testes.
+  assert.equal(antes.aberta, false);
+  Object.assign(config.aoVivo, { abertaSempreLigada: true, quentesAutomaticos: 5, quentes: [], descansoMin: 20, quentesPorRodada: 2 });
+
+  const criar = async (numero, nome, categoria, extra = {}) => (await s.post('/admin/canais', {
+    numero, nome, categoria, fonte: 'rtmp', url_hls: `rtmp://origem.interna/live/c${numero}`, ...extra,
+  }, admin)).dados.canal;
+  const abertas = [];
+  for (const [n, nome] of [[4, 'SBT Teste'], [5, 'Globo Teste'], [7, 'Record Teste'], [13, 'Band Teste']]) abertas.push(await criar(n, nome, 'aberta'));
+  const jogos = [];
+  for (let i = 0; i < 4; i += 1) jogos.push(await criar(210 + i, `Jogo ${i + 1}`, 'esportes'));
+  const ins = s.db.prepare("INSERT INTO sessoes_player (usuario_id,perfil_id,tipo,canal_id,iniciada_em,ultimo_ping,encerrada_em) VALUES (?,?,'canal',?,?,?,?)");
+  const agoraIso = new Date().toISOString();
+  const abrir = (canal, vezes) => { for (let i = 0; i < vezes; i += 1) ins.run(cliente.usuario.id, cliente.perfilId, canal.id, agoraIso, agoraIso, agoraIso); };
+  // Audiência: os jogos são mais vistos que a TV aberta — e mesmo assim ela vem na frente.
+  abrir(jogos[2], 60); abrir(jogos[0], 30); abrir(jogos[1], 20); abrir(jogos[3], 10);
+  abrir(abertas[1], 15);   // a Globo é a mais vista das abertas
+  aovivo.maisVistos(s.db, 10, { refazer: true });
+  const canais = () => s.db.prepare("SELECT id, numero, nome, url_hls, sinal_video, sinal_audio, melhoria, categoria FROM canais WHERE fonte = 'rtmp' AND ativo = 1 ORDER BY ordem, numero").all();
+  const nomes = () => aovivo.canaisQuentes(canais(), s.db).map((c) => c.nome);
+
+  // Servidor que acabou de ligar, ninguém abriu o app (descanso): só a TV aberta está na lista.
+  const agora = Date.now;
+  t.after(() => { Date.now = agora; });
+  Date.now = () => agora() + 5 * 3_600_000;
+  assert.deepEqual(nomes(), ['Globo Teste', 'SBT Teste', 'Record Teste', 'Band Teste'], 'a mais vista primeiro, depois a ordem da grade');
+  let r = aovivo.resumoDosQuentes();
+  assert.equal(r.descanso, true);
+  assert.equal(r.abertos, 4);
+
+  // A rodada liga as quatro de uma vez, mesmo com a fila de dois por rodada — e nenhum jogo.
+  aovivo.sincronizar(s.db);
+  for (const c of abertas) assert.equal(aovivo.situacao(c.id).convertendo, true, `${c.nome} deveria estar ligada`);
+  for (const c of jogos) assert.equal(aovivo.situacao(c.id).convertendo, false, `${c.nome} não deveria estar ligado`);
+  assert.equal(aovivo.situacao(abertas[0].id).quente, true, 'não desliga por ociosidade');
+  assert.equal(aovivo.limparOciosos(), 0);
+
+  // Alguém abriu o app: entram os mais vistos até completar os 5 pedidos (4 abertas + 1 jogo).
+  aovivo.registrarAtividade(null);
+  assert.deepEqual(nomes(), ['Globo Teste', 'SBT Teste', 'Record Teste', 'Band Teste', 'Jogo 3']);
+  // Pedindo 10: as abertas e os quatro jogos, por audiência.
+  config.aoVivo.quentesAutomaticos = 10;
+  assert.deepEqual(nomes(), ['Globo Teste', 'SBT Teste', 'Record Teste', 'Band Teste', 'Jogo 3', 'Jogo 1', 'Jogo 2', 'Jogo 4']);
+  // Pedindo menos do que há de abertas (ou nenhum): ficam só elas, todas.
+  config.aoVivo.quentesAutomaticos = 2;
+  assert.deepEqual(nomes(), ['Globo Teste', 'SBT Teste', 'Record Teste', 'Band Teste']);
+  config.aoVivo.quentesAutomaticos = 0;
+  assert.deepEqual(nomes(), ['Globo Teste', 'SBT Teste', 'Record Teste', 'Band Teste']);
+  // "Todos": abertas na frente, depois os demais por audiência.
+  config.aoVivo.quentesAutomaticos = 'todos';
+  assert.deepEqual(nomes().slice(0, 5), ['Globo Teste', 'SBT Teste', 'Record Teste', 'Band Teste', 'Jogo 3']);
+  assert.equal(nomes().length, 8);
+
+  // Canal de TV aberta com tratamento de imagem não fica sempre ligado (custa um núcleo inteiro),
+  // e canal desligado pela operação também não.
+  config.aoVivo.quentesAutomaticos = 0;
+  s.db.prepare("UPDATE canais SET melhoria = 'nitidez' WHERE id = ?").run(abertas[3].id);
+  s.db.prepare('UPDATE canais SET ativo = 0 WHERE id = ?').run(abertas[2].id);
+  assert.deepEqual(nomes(), ['Globo Teste', 'SBT Teste']);
+  aovivo.sincronizar(s.db);
+  assert.equal(aovivo.situacao(abertas[2].id).convertendo, false, 'canal desligado no painel sai do ar');
+
+  // TV aberta marcada à mão no .env (é como está no servidor do cliente) também não descansa;
+  // o marcado à mão que não é TV aberta, sim.
+  config.aoVivo.quentes = [5, 210];
+  Date.now = () => agora() + 7 * 3_600_000;
+  assert.deepEqual(nomes(), ['Globo Teste', 'SBT Teste'], 'em descanso: as abertas ficam, o jogo marcado à mão sai');
+  aovivo.registrarAtividade(null);
+  assert.deepEqual(nomes(), ['Jogo 1', 'Globo Teste', 'SBT Teste'], 'com gente usando: o marcado à mão volta, na frente');
+  aovivo.sincronizar(s.db);
+  assert.equal(aovivo.situacao(abertas[1].id).quente, true);
+  config.aoVivo.quentes = [];
+
+  // Com a regra desligada no servidor, a TV aberta volta a ser um canal como os outros.
+  config.aoVivo.abertaSempreLigada = false;
+  Date.now = () => agora() + 9 * 3_600_000;
+  assert.deepEqual(nomes(), []);
+  assert.equal(aovivo.resumoDosQuentes().abertos, 0);
 });

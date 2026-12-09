@@ -71,7 +71,8 @@ cada(config.grade.atualizarHoras * 60 * 60_000, 'atualização da grade', cuidar
 setTimeout(() => {
   try { rodarCobranca(db); } catch (err) { console.error(`[${config.marca}] Falha na cobrança:`, err.message); }
   verificarSinais(db).catch(() => {});
-  // Canais em RTMP/SRT. Sob demanda, nenhum sobe agora: cada um entra no ar quando alguém abrir.
+  // Canais em RTMP/SRT. Sob demanda, sobem agora só os de TV aberta (ficam sempre ligados);
+  // os demais entram no ar quando alguém abrir o app ou o canal.
   try {
     const { ligados, limitados, sob_demanda: sobDemanda } = aovivo.sincronizar(db);
     if (sobDemanda) console.log(`[${config.marca}] Ao vivo: conversão sob demanda (canal entra no ar ao ser assistido, sai após ${config.aoVivo.ociosoSegundos}s ocioso).`);

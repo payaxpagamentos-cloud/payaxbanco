@@ -170,6 +170,11 @@ module.exports = {
     // não dá para fazer isso com todos; com os sete da TV aberta, são 400 MB bem gastos.
     quentes: String(process.env.TV_AO_VIVO_QUENTES || '')
       .split(',').map((n) => Number(String(n).trim())).filter((n) => Number.isInteger(n) && n > 0),
+    // Os canais de categoria TV aberta ficam SEMPRE ligados: sobem quando o servidor liga, não
+    // descansam de madrugada e não esperam ninguém abrir. São os canais que todo assinante abre
+    // primeiro, e a tela de espera de um canal frio, neles, parece defeito. TV_AO_VIVO_ABERTA_SEMPRE=0
+    // devolve a TV aberta à regra dos demais (os mais assistidos, com descanso).
+    abertaSempreLigada: process.env.TV_AO_VIVO_ABERTA_SEMPRE !== '0',
     // Sem nada chegar da origem por este tempo, o ffmpeg desiste e a gente reconecta.
     timeoutMs: Number(process.env.TV_AO_VIVO_TIMEOUT_MS) || 15_000,
     // Teto de canais convertendo AO MESMO TEMPO. Cada um é um processo e um fluxo de rede;
