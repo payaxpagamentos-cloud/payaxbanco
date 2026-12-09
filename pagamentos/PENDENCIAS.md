@@ -44,9 +44,10 @@ Roteiro do teste: `ROTEIRO-TESTE-IXC.md`.
   o CSR foi gerado no servidor (a chave fica em /root/ssl-ov) e o registro CNAME de validação do domínio
   foi criado no Registro.br. Em 07/12/2026 a certificadora concluiu a validação da empresa e emitiu o
   certificado (chegou por e-mail, em .zip), e o banco confirmou o recebimento: vai configurar na janela
-  de quarta-feira, 09/12/2026, depois das 20h. Falta, ANTES dessa janela: pôr o .zip em /root/ssl-ov e
-  rodar `implantacao/certificado.sh` (instala, desliga o Let's Encrypt só nesse endereço e confere).
-  O registro CNAME de validação já pode ser apagado. O certificado não renova sozinho: o
+  de quarta-feira, 09/12/2026, depois das 20h. Em 09/12/2026 o certificado foi instalado no servidor
+  com `implantacao/certificado.sh` (pacote 20261209-1510): o endereço já entrega o certificado próprio,
+  com a cadeia completa, e o Let's Encrypt ficou desligado só nesse endereço. Vale até 23/06/2027.
+  Falta o banco confirmar o cadastro do webhook. O registro CNAME de validação já pode ser apagado. O certificado não renova sozinho: o
   `verificar.sh` avisa 45 dias antes do vencimento (reemitir, instalar de novo e avisar o banco).
 
 ## Do relatório "Terceiro habilitador no convênio" (para o próximo pacote)
