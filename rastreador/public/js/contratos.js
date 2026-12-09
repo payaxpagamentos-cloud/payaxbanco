@@ -14,6 +14,7 @@ import { arquivosDoFormulario, abrirAnexo } from './anexos.js';
 
 const base = (ctx) => `/empresas/${ctx.empresaId}`;
 const pode = (ctx) => !ctx.somenteLeitura;
+const CICLOS = { semanal: 'Semanal', quinzenal: 'Quinzenal', mensal: 'Mensal' };
 const TOM = { agendado: 'info', vigente: 'ok', vencendo: 'aviso', vencido: 'erro', encerrado: '' };
 const quando = (c) => (c.renovar_auto && ['vigente', 'vencendo'].includes(c.situacao) && !c.renovado ? `renova sozinho em ${data(c.fim)}` : c.renovado && c.situacao !== 'encerrado' ? `já renovado; este termina em ${data(c.fim)}` : c.situacao === 'encerrado' ? (c.motivo_fim === 'renovado' ? 'renovado' : `devolvido em ${data(c.encerrado_em)}`)
   : c.situacao === 'agendado' ? `começa em ${data(c.inicio)}`
@@ -58,8 +59,8 @@ async function formContrato(ctx, cat, c, aoSalvar) {
       el('div', { class: 'tres' }, cInicio, selPrazo, cFim),
       el('div', { class: 'tres' }, campo('Nº do contrato', { value: c ? c.numero_texto : 'gerado ao salvar', disabled: true }),
         campo('Km na retirada (opcional)', { name: 'km_retirada', type: 'number', min: 0, value: c?.km_retirada ?? '' }),
-        el('div', { class: 'duas' }, campo('Valor (R$, opcional)', { name: 'valor', inputmode: 'decimal', value: reaisCampo(c?.valor_centavos), placeholder: '0,00' }),
-          escolha('Cobrança', 'periodicidade', cat.periodos, c?.periodicidade ?? 'semanal'))),
+        el('div', { class: 'duas' }, campo('Valor do aluguel (R$)', { name: 'valor', inputmode: 'decimal', value: reaisCampo(c?.valor_centavos), placeholder: '0,00' }),
+          escolha('Ciclo do aluguel', 'periodicidade', CICLOS, c?.periodicidade ?? 'semanal'))),
       marcar('Renovar automaticamente: ao chegar ao término, o sistema cria sozinho um novo contrato com o mesmo prazo', { name: 'renovar_auto', checked: Boolean(c?.renovar_auto) }),
       el('fieldset', { class: 'grupo-arquivos' }, el('legend', {}, 'Caução'),
         el('div', { class: 'duas' }, campo('Valor do caução (R$, opcional)', { name: 'caucao', inputmode: 'decimal', value: reaisCampo(c?.caucao_herdado ? null : c?.caucao_centavos), placeholder: '0,00' }),
@@ -88,8 +89,8 @@ async function formRenovar(ctx, cat, c, aoSalvar) {
   const r = await formModal(`Renovar contrato nº ${c.numero_texto} · ${placa(c.placa)}`, () => [
     el('p', { class: 'mudo', style: 'margin:0' }, `${c.motorista} continua com o veículo. O contrato atual termina em ${data(c.fim)} e o novo, com número novo, começa em ${data(inicio)}.`),
     el('div', { class: 'duas' }, selPrazo, cFim),
-    el('div', { class: 'duas' }, campo('Valor (R$, opcional)', { name: 'valor', inputmode: 'decimal', value: reaisCampo(c.valor_centavos), placeholder: '0,00' }),
-      escolha('Cobrança', 'periodicidade', cat.periodos, c.periodicidade ?? 'semanal')),
+    el('div', { class: 'duas' }, campo('Valor do aluguel (R$)', { name: 'valor', inputmode: 'decimal', value: reaisCampo(c.valor_centavos), placeholder: '0,00' }),
+      escolha('Ciclo do aluguel', 'periodicidade', CICLOS, c.periodicidade ?? 'semanal')),
     marcar('Renovar automaticamente nos próximos vencimentos', { name: 'renovar_auto', checked: Boolean(c.renovar_auto) }),
   ], ({ valor, ...d }) => api.post(`${base(ctx)}/contratos/${c.id}/renovar`, { ...d, valor_centavos: centavos(valor) ?? null }), { rotulo: 'Renovar' });
   if (r) { toast('Contrato renovado.'); aoSalvar?.(); }
@@ -137,13 +138,13 @@ async function telaContratos(ctx) {
     limpar(corpo,
       el('div', { class: 'grade' }, ...cartoesContratos(r),
         indicador('Agendados', inteiro(r.agendados), 'ainda não começaram', '', 'historico'),
-        r.valor_mensal_centavos ? indicador('Receita dos contratos', dinheiro(r.valor_mensal_centavos), 'por mês, nos contratos em andamento', '', 'carteira') : null),
+        r.valor_mensal_centavos ? indicador('Aluguel dos contratos', dinheiro(r.valor_mensal_centavos), 'previsto por mês, nos contratos em andamento', '', 'carteira') : null),
       cartao(null,
         el('div', { class: 'linha', style: 'gap:8px;flex-wrap:wrap;margin-bottom:12px' },
           sel('situacao', { abertos: 'Em andamento e agendados', '': 'Todos', ...d.situacoes }, 'situacao'),
           sel('veiculo_id', { '': 'Todos os veículos', ...unicos('veiculo_id', (c) => placa(c.placa)) }, 'veiculo_id'),
           sel('motorista_id', { '': 'Todos os motoristas', ...unicos('motorista_id', (c) => c.motorista) }, 'motorista_id')),
-        tabela(['Nº', 'Situação', 'Veículo', 'Motorista', 'Retirada', 'Prazo', 'Término', '>Valor', '>Caução', '^Ações'], d.contratos.map((c) => el('tr', { class: c.situacao === 'encerrado' ? 'inativo' : '' },
+        tabela(['Nº', 'Situação', 'Veículo', 'Motorista', 'Retirada', 'Prazo', 'Término', '>Aluguel', '>Caução', '^Ações'], d.contratos.map((c) => el('tr', { class: c.situacao === 'encerrado' ? 'inativo' : '' },
           td(el('strong', { class: 'num' }, c.numero_texto)),
           td([etiqueta(d.situacoes[c.situacao], TOM[c.situacao]), el('div', { class: 'pequeno mudo' }, quando(c))]),
           td([el('strong', {}, placa(c.placa)), c.veiculo ? el('div', { class: 'pequeno mudo' }, c.veiculo) : null]),
