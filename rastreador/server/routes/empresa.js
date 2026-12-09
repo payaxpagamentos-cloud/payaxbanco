@@ -137,6 +137,7 @@ module.exports = (db, extras = {}) => {
   }
   // ---------- Contratos: motorista × veículo, com a data de retirada e o prazo ----------
   r.get('/contratos', (req, res) => {
+    contratos.renovarAutomaticos(db, eid(req));
     const todosC = contratos.listar(db, eid(req));
     const f = req.query;
     const lista = todosC.filter((c) => (!f.situacao || c.situacao === f.situacao || (f.situacao === 'abertos' && c.situacao !== 'encerrado'))
@@ -157,6 +158,11 @@ module.exports = (db, extras = {}) => {
   r.post('/contratos/:id/encerrar', gestor, (req, res) => {
     contratos.encerrar(db, eid(req), req.params.id, req.body ?? {});
     registrar(db, req, 'contrato_encerrado', { contrato: Number(req.params.id) });
+    res.status(204).end();
+  });
+  r.post('/contratos/:id/renovacao-automatica', gestor, (req, res) => {
+    contratos.definirRenovacao(db, eid(req), req.params.id, req.body?.ligar);
+    registrar(db, req, 'contrato_renovacao_automatica', { contrato: Number(req.params.id), ligar: Boolean(req.body?.ligar) });
     res.status(204).end();
   });
   r.post('/contratos/:id/renovar', gestor, (req, res) => {

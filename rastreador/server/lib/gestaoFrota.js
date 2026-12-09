@@ -683,6 +683,7 @@ function custos(db, empresaId, de, ate) {
 
 /** O que pede atenção agora, do mais grave para o mais leve, e os números do mês. */
 function painel(db, empresaId) {
+  require('./contratos').renovarAutomaticos(db, empresaId);
   const dia = hoje();
   const comps = listarComponentes(db, empresaId);
   const pneus = listarPneus(db, empresaId, { status: 'montado' });

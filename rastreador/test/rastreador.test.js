@@ -1278,6 +1278,30 @@ test('Rastreador', async (t) => {
         assert.equal((await api.del(`${base()}/contratos/${c3.dados.id}`, undefined, cliente)).status, 204);
         const c4 = await api.post(`${base()}/contratos`, { veiculo_id: veiculo, motorista_id: m2, inicio: amanha, prazo_meses: 3 }, cliente);
         assert.equal((await api.get(`${base()}/contratos/${c4.dados.id}`, cliente)).dados.numero, v1.numero + 3);
+        // Renovação automática: no fim, o sistema cria o próximo sozinho, com o mesmo prazo e número novo, até alcançar hoje
+        {
+          const segundo = api.db.prepare('SELECT id, motorista_id FROM veiculos WHERE empresa_id = ? AND id <> ? LIMIT 1').get(empresa, veiculo);
+          const outro = segundo.id;
+          const ca = await api.post(`${base()}/contratos`, { veiculo_id: outro, motorista_id: m1, inicio: menos(100), prazo_meses: 1, renovar_auto: true, caucao_centavos: 50000 }, cliente);
+          assert.equal(ca.status, 201);
+          const doCarro = async () => (await api.get(`${base()}/contratos?veiculo_id=${outro}`, cliente)).dados.contratos;
+          const serie = await doCarro();
+          assert.ok(serie.length >= 4, 'um contrato por mês até hoje');
+          const emCurso = serie.filter((c) => c.situacao !== 'encerrado');
+          assert.equal(emCurso.length, 1);
+          assert.equal(emCurso[0].situacao, 'vigente', 'com renovação automática não entra em "vence em breve"');
+          assert.equal(emCurso[0].renovar_auto, 1);
+          assert.equal(new Set(serie.map((c) => c.numero)).size, serie.length, 'números sem repetir');
+          assert.equal(api.db.prepare("SELECT COUNT(*) AS n FROM fin_lancamentos WHERE origem = 'caucao' AND origem_id IN (SELECT id FROM contratos WHERE veiculo_id = ?)").get(outro).n, 1, 'o caução não se repete nas renovações');
+          // Desligar: passa a avisar e não renova mais sozinho
+          assert.equal((await api.post(`${base()}/contratos/${emCurso[0].id}/renovacao-automatica`, { ligar: false }, cliente)).status, 204);
+          api.db.prepare('UPDATE contratos SET fim = ? WHERE id = ?').run(menos(1), emCurso[0].id);
+          const depois = await doCarro();
+          assert.equal(depois.length, serie.length);
+          assert.equal(depois.find((c) => c.id === emCurso[0].id).situacao, 'vencido');
+          for (const c of depois) assert.equal((await api.del(`${base()}/contratos/${c.id}`, undefined, cliente)).status, 204);
+          api.db.prepare('UPDATE veiculos SET motorista_id = ? WHERE id = ?').run(segundo.motorista_id, outro);
+        }
         // Contrato em curso renovado e devolvido antes do fim: a renovação que nem começou é cancelada junto
         api.db.prepare('UPDATE contratos SET inicio = ? WHERE id = ?').run(menos(10), c4.dados.id);
         const r4 = await api.post(`${base()}/contratos/${c4.dados.id}/renovar`, { prazo_meses: 3 }, cliente);

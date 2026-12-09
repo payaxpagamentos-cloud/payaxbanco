@@ -40,7 +40,8 @@ function situacao(c, dia = hoje()) {
   if (c.inicio > dia) return 'agendado';
   if (renovadoEmCurso) return 'vigente';
   if (c.fim < dia) return 'vencido';
-  return diasEntre(dia, c.fim) <= AVISO_DIAS ? 'vencendo' : 'vigente';
+  // Com renovação automática não há o que avisar: no fim ele se renova sozinho.
+  return !c.renovar_auto && diasEntre(dia, c.fim) <= AVISO_DIAS ? 'vencendo' : 'vigente';
 }
 const completo = (c, dia = hoje()) => ({ ...c, renovado: c.motivo_fim === 'renovado', numero_texto: String(c.numero).padStart(4, '0'), situacao: situacao(c, dia), dias: diasEntre(dia, c.fim), nome_prazo: c.prazo_meses ? PRAZOS[c.prazo_meses] ?? `${c.prazo_meses} meses` : 'Prazo próprio' });
 
@@ -85,7 +86,7 @@ function dados(db, empresaId, d, atual) {
   const km = (k, nome) => (de(k) === '' || de(k) === null || de(k) === undefined ? null : v.inteiro(de(k), nome, { min: 0, max: 9_999_999 }));
   const valor = de('valor_centavos') === '' || de('valor_centavos') === null || de('valor_centavos') === undefined ? null : v.inteiro(de('valor_centavos'), 'o valor', { min: 0, max: 100_000_000 });
   const caucao = de('caucao_centavos') === '' || de('caucao_centavos') === null || de('caucao_centavos') === undefined ? null : v.inteiro(de('caucao_centavos'), 'o valor do caução', { min: 0, max: 100_000_000 });
-  return { caucao_centavos: caucao || null, caucao_data: caucao ? (de('caucao_data') ? v.data(String(de('caucao_data')).slice(0, 10), 'a data do caução') : inicio) : null,
+  return { renovar_auto: v.booleano(de('renovar_auto') ?? false) ? 1 : 0, caucao_centavos: caucao || null, caucao_data: caucao ? (de('caucao_data') ? v.data(String(de('caucao_data')).slice(0, 10), 'a data do caução') : inicio) : null,
     veiculo_id: veiculoId, motorista_id: motoristaId, inicio, prazo_meses: prazo, fim, km_retirada: km('km_retirada', 'o km na retirada'),
     valor_centavos: valor, periodicidade: valor ? v.opcao(de('periodicidade') || 'mensal', 'a periodicidade', Object.keys(PERIODOS)) : null,
     observacao: v.opcional(de('observacao'), 'a observação', 500) };
@@ -148,8 +149,8 @@ function criar(db, empresaId, d, usuarioId) {
   const x = dados(db, empresaId, d);
   return transacao(db, () => {
     conferirPeriodo(db, empresaId, x);
-    const id = Number(db.prepare(`INSERT INTO contratos (empresa_id, veiculo_id, motorista_id, numero, inicio, prazo_meses, fim, km_retirada, valor_centavos, periodicidade, caucao_centavos, caucao_data, observacao, criado_por, criado_em)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(empresaId, x.veiculo_id, x.motorista_id, proximoNumero(db, empresaId), x.inicio, x.prazo_meses, x.fim, x.km_retirada, x.valor_centavos, x.periodicidade, x.caucao_centavos, x.caucao_data, x.observacao, usuarioId ?? null, agora()).lastInsertRowid);
+    const id = Number(db.prepare(`INSERT INTO contratos (empresa_id, veiculo_id, motorista_id, numero, inicio, prazo_meses, fim, km_retirada, valor_centavos, periodicidade, caucao_centavos, caucao_data, renovar_auto, observacao, criado_por, criado_em)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(empresaId, x.veiculo_id, x.motorista_id, proximoNumero(db, empresaId), x.inicio, x.prazo_meses, x.fim, x.km_retirada, x.valor_centavos, x.periodicidade, x.caucao_centavos, x.caucao_data, x.renovar_auto, x.observacao, usuarioId ?? null, agora()).lastInsertRowid);
     refletirNoVeiculo(db, x);
     sincronizarCaucao(db, empresaId, id, usuarioId);
     return id;
@@ -161,8 +162,8 @@ function atualizar(db, empresaId, id, d, usuarioId) {
   const x = dados(db, empresaId, d, atual);
   transacao(db, () => {
     conferirPeriodo(db, empresaId, x, atual.id);
-    db.prepare('UPDATE contratos SET veiculo_id = ?, motorista_id = ?, inicio = ?, prazo_meses = ?, fim = ?, km_retirada = ?, valor_centavos = ?, periodicidade = ?, caucao_centavos = ?, caucao_data = ?, observacao = ? WHERE id = ?')
-      .run(x.veiculo_id, x.motorista_id, x.inicio, x.prazo_meses, x.fim, x.km_retirada, x.valor_centavos, x.periodicidade, x.caucao_centavos, x.caucao_data, x.observacao, atual.id);
+    db.prepare('UPDATE contratos SET veiculo_id = ?, motorista_id = ?, inicio = ?, prazo_meses = ?, fim = ?, km_retirada = ?, valor_centavos = ?, periodicidade = ?, caucao_centavos = ?, caucao_data = ?, renovar_auto = ?, observacao = ? WHERE id = ?')
+      .run(x.veiculo_id, x.motorista_id, x.inicio, x.prazo_meses, x.fim, x.km_retirada, x.valor_centavos, x.periodicidade, x.caucao_centavos, x.caucao_data, x.renovar_auto, x.observacao, atual.id);
     refletirNoVeiculo(db, x);
     sincronizarCaucao(db, empresaId, atual.id, usuarioId);
   });
@@ -192,14 +193,38 @@ function renovar(db, empresaId, id, d = {}, usuarioId) {
   const inicio = somarDias(c.fim, 1);
   return transacao(db, () => {
     db.prepare("UPDATE contratos SET encerrado_em = fim, motivo_fim = 'renovado' WHERE id = ?").run(c.id);
-    const x = dados(db, empresaId, { veiculo_id: c.veiculo_id, motorista_id: c.motorista_id, inicio, prazo_meses: d.prazo_meses ?? c.prazo_meses ?? '', fim: d.fim,
+    const x = dados(db, empresaId, { veiculo_id: c.veiculo_id, motorista_id: c.motorista_id, inicio, prazo_meses: d.prazo_meses ?? c.prazo_meses ?? '',
+      // prazo próprio (por data) sem data nova: o mesmo número de dias do contrato anterior
+      fim: d.fim ?? somarDias(inicio, diasEntre(c.inicio, c.fim)), renovar_auto: d.renovar_auto ?? c.renovar_auto,
       valor_centavos: d.valor_centavos !== undefined ? d.valor_centavos : c.valor_centavos, periodicidade: d.periodicidade ?? c.periodicidade, observacao: d.observacao ?? null });
     conferirPeriodo(db, empresaId, x);
-    const novo = Number(db.prepare(`INSERT INTO contratos (empresa_id, veiculo_id, motorista_id, numero, inicio, prazo_meses, fim, valor_centavos, periodicidade, observacao, renovacao_de, criado_por, criado_em)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(empresaId, x.veiculo_id, x.motorista_id, proximoNumero(db, empresaId), x.inicio, x.prazo_meses, x.fim, x.valor_centavos, x.periodicidade, x.observacao, c.id, usuarioId ?? null, agora()).lastInsertRowid);
+    const novo = Number(db.prepare(`INSERT INTO contratos (empresa_id, veiculo_id, motorista_id, numero, inicio, prazo_meses, fim, valor_centavos, periodicidade, renovar_auto, observacao, renovacao_de, criado_por, criado_em)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(empresaId, x.veiculo_id, x.motorista_id, proximoNumero(db, empresaId), x.inicio, x.prazo_meses, x.fim, x.valor_centavos, x.periodicidade, x.renovar_auto, x.observacao, c.id, usuarioId ?? null, agora()).lastInsertRowid);
     refletirNoVeiculo(db, x);
     return novo;
   });
+}
+/** Liga ou desliga a renovação automática de um contrato em aberto. */
+function definirRenovacao(db, empresaId, id, ligar) {
+  const c = buscar(db, empresaId, id);
+  if (c.encerrado_em) throw new ErroNegocio('Este contrato já foi encerrado ou renovado.', 409);
+  db.prepare('UPDATE contratos SET renovar_auto = ? WHERE id = ?').run(v.booleano(ligar) ? 1 : 0, c.id);
+}
+/**
+ * Renovação automática: contrato marcado para renovar sozinho que chegou ao fim ganha outro, com o mesmo prazo e número novo,
+ * a partir do dia seguinte (repete até o contrato em curso alcançar hoje). Roda na rotina do servidor e ao abrir os contratos.
+ */
+function renovarAutomaticos(db, empresaId = null) {
+  const dia = hoje();
+  let feitos = 0;
+  for (let volta = 0; volta < 60; volta++) {
+    const vencidos = db.prepare(`SELECT id, empresa_id FROM contratos WHERE renovar_auto = 1 AND encerrado_em IS NULL AND fim < ?${empresaId ? ' AND empresa_id = ?' : ''}`).all(...(empresaId ? [dia, empresaId] : [dia]));
+    if (!vencidos.length) break;
+    for (const c of vencidos) {
+      try { renovar(db, c.empresa_id, c.id, {}, null); feitos++; } catch { db.prepare('UPDATE contratos SET renovar_auto = 0 WHERE id = ?').run(c.id); } // não deu (ex.: outro contrato no período): fica para o gestor
+    }
+  }
+  return feitos;
 }
 function excluir(db, empresaId, id) {
   const c = buscar(db, empresaId, id);
@@ -223,4 +248,4 @@ function motoristaNoDia(db, veiculoId, dia) {
     WHERE c.veiculo_id = ? AND c.inicio <= ? AND (c.encerrado_em IS NULL OR c.encerrado_em >= ?) ORDER BY c.inicio DESC LIMIT 1`).get(veiculoId, dia, dia) ?? null;
 }
 
-module.exports = { PRAZOS, PERIODOS, SITUACOES, AVISO_DIAS, somarMeses, situacao, listar, buscar, resumo, criar, atualizar, encerrar, renovar, excluir, excluirDe, motoristaNoDia };
+module.exports = { PRAZOS, PERIODOS, SITUACOES, AVISO_DIAS, somarMeses, situacao, listar, buscar, resumo, criar, atualizar, encerrar, renovar, definirRenovacao, renovarAutomaticos, excluir, excluirDe, motoristaNoDia };

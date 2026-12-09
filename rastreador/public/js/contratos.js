@@ -8,14 +8,14 @@
  * O alto da tela mostra quantos estão vigentes, quantos vencem em breve e quantos venceram e precisam ser renovados.
  */
 import { api, qs } from './api.js';
-import { el, limpar, dinheiro, inteiro, data, placa, toast, formModal, confirmar, campo, area, escolha, etiqueta, hojeLocal, reaisCampo, centavos } from './ui.js';
+import { el, limpar, dinheiro, inteiro, data, placa, toast, formModal, confirmar, campo, area, escolha, marcar, etiqueta, hojeLocal, reaisCampo, centavos } from './ui.js';
 import { cartao, indicador, tabela, td, botaoIcone, acoesTopo } from './comum.js';
 import { arquivosDoFormulario, abrirAnexo } from './anexos.js';
 
 const base = (ctx) => `/empresas/${ctx.empresaId}`;
 const pode = (ctx) => !ctx.somenteLeitura;
 const TOM = { agendado: 'info', vigente: 'ok', vencendo: 'aviso', vencido: 'erro', encerrado: '' };
-const quando = (c) => (c.renovado && c.situacao !== 'encerrado' ? `já renovado; este termina em ${data(c.fim)}` : c.situacao === 'encerrado' ? (c.motivo_fim === 'renovado' ? 'renovado' : `devolvido em ${data(c.encerrado_em)}`)
+const quando = (c) => (c.renovar_auto && ['vigente', 'vencendo'].includes(c.situacao) && !c.renovado ? `renova sozinho em ${data(c.fim)}` : c.renovado && c.situacao !== 'encerrado' ? `já renovado; este termina em ${data(c.fim)}` : c.situacao === 'encerrado' ? (c.motivo_fim === 'renovado' ? 'renovado' : `devolvido em ${data(c.encerrado_em)}`)
   : c.situacao === 'agendado' ? `começa em ${data(c.inicio)}`
     : c.dias < 0 ? `venceu há ${-c.dias} dia(s)` : c.dias === 0 ? 'vence hoje' : `vence em ${c.dias} dia(s)`);
 /** Fim do contrato a partir da retirada e do prazo em meses (o servidor refaz a conta ao salvar). */
@@ -60,6 +60,7 @@ async function formContrato(ctx, cat, c, aoSalvar) {
         campo('Km na retirada (opcional)', { name: 'km_retirada', type: 'number', min: 0, value: c?.km_retirada ?? '' }),
         el('div', { class: 'duas' }, campo('Valor (R$, opcional)', { name: 'valor', inputmode: 'decimal', value: reaisCampo(c?.valor_centavos), placeholder: '0,00' }),
           escolha('Cobrança', 'periodicidade', cat.periodos, c?.periodicidade ?? 'semanal'))),
+      marcar('Renovar automaticamente: ao chegar ao término, o sistema cria sozinho um novo contrato com o mesmo prazo', { name: 'renovar_auto', checked: Boolean(c?.renovar_auto) }),
       el('fieldset', { class: 'grupo-arquivos' }, el('legend', {}, 'Caução'),
         el('div', { class: 'duas' }, campo('Valor do caução (R$, opcional)', { name: 'caucao', inputmode: 'decimal', value: reaisCampo(c?.caucao_centavos), placeholder: '0,00' }),
           campo('Data do caução', { name: 'caucao_data', type: 'date', value: c?.caucao_data ?? '' })),
@@ -89,6 +90,7 @@ async function formRenovar(ctx, cat, c, aoSalvar) {
     el('div', { class: 'duas' }, selPrazo, cFim),
     el('div', { class: 'duas' }, campo('Valor (R$, opcional)', { name: 'valor', inputmode: 'decimal', value: reaisCampo(c.valor_centavos), placeholder: '0,00' }),
       escolha('Cobrança', 'periodicidade', cat.periodos, c.periodicidade ?? 'semanal')),
+    marcar('Renovar automaticamente nos próximos vencimentos', { name: 'renovar_auto', checked: Boolean(c.renovar_auto) }),
   ], ({ valor, ...d }) => api.post(`${base(ctx)}/contratos/${c.id}/renovar`, { ...d, valor_centavos: centavos(valor) ?? null }), { rotulo: 'Renovar' });
   if (r) { toast('Contrato renovado.'); aoSalvar?.(); }
 }
@@ -137,7 +139,11 @@ async function telaContratos(ctx) {
           td([el('strong', {}, placa(c.placa)), c.veiculo ? el('div', { class: 'pequeno mudo' }, c.veiculo) : null]),
           td(c.motorista),
           td([data(c.inicio), c.km_retirada !== null ? el('div', { class: 'pequeno mudo' }, `${inteiro(c.km_retirada)} km`) : null]),
-          td(c.nome_prazo), td([data(c.fim), c.km_devolucao !== null ? el('div', { class: 'pequeno mudo' }, `${inteiro(c.km_devolucao)} km`) : null]),
+          td([c.nome_prazo, c.situacao !== 'encerrado' && !c.renovado ? el('div', { class: 'pequeno' }, pode(ctx)
+            ? el('button', { type: 'button', class: `btn pequeno${c.renovar_auto ? ' primario' : ''}`, title: c.renovar_auto ? 'Clique para desligar a renovação automática' : 'Clique para o contrato se renovar sozinho no término',
+              onclick: async () => { await api.post(`${base(ctx)}/contratos/${c.id}/renovacao-automatica`, { ligar: !c.renovar_auto }); toast(c.renovar_auto ? 'Renovação automática desligada.' : 'Renovação automática ligada.'); carregar(); } },
+            c.renovar_auto ? 'Renova sozinho: sim' : 'Renova sozinho: não')
+            : etiqueta(c.renovar_auto ? 'renova sozinho' : 'não renova sozinho', c.renovar_auto ? 'ok' : '')) : null]), td([data(c.fim), c.km_devolucao !== null ? el('div', { class: 'pequeno mudo' }, `${inteiro(c.km_devolucao)} km`) : null]),
           td(c.valor_centavos ? [dinheiro(c.valor_centavos), el('div', { class: 'pequeno mudo' }, d.periodos[c.periodicidade])] : '—', 'dir num'),
           td(c.caucao_centavos ? [dinheiro(c.caucao_centavos), el('div', { class: 'pequeno' }, c.caucao_financeiro === 'pago' ? etiqueta('recebido', 'ok') : c.caucao_financeiro === 'aberto' ? etiqueta('a receber', 'aviso') : null)] : '—', 'dir num'),
           el('td', { class: 'acoes' },
