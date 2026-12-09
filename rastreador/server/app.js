@@ -5,6 +5,7 @@
  criação de obra derivada sem autorização expressa do titular (Leis 9.609/98 e 9.610/98 — Brasil).
 */
 
+const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
 const config = require('./config');
@@ -88,7 +89,7 @@ function criarApp(db, extras = {}) {
   // Sem corpo (ou com um valor solto), as rotas leem req.body.x sem erro.
   r.use((req, _res, next) => { if (req.body === undefined || req.body === null || typeof req.body !== 'object') req.body = {}; next(); });
   // Respostas da API (token, dados pessoais, posições) nunca ficam guardadas em cache de navegador ou de proxy.
-  r.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+  r.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); res.set('X-Versao', config.versao); next(); });
   r.use('/api', criarApi(db, extras));
   // Leaflet (mapa) servido do próprio pacote, sem CDN.
   r.use('/vendor/leaflet', express.static(path.dirname(require.resolve('leaflet/dist/leaflet.js')), { maxAge: '7d' }));
@@ -99,6 +100,12 @@ function criarApp(db, extras = {}) {
   // "/compartilhar" sem a barra final leva a "/compartilhar/" (a página usa caminhos relativos à pasta).
   r.get(/^\/compartilhar$/, (req, res) => res.redirect(`${req.baseUrl}/compartilhar/`));
   r.get(/^\/motorista$/, (req, res) => res.redirect(`${req.baseUrl}/motorista/`));
+  // A página do app do motorista sai com a versão nos endereços dos arquivos: celular (ainda mais com o app na tela inicial) guarda
+  // a tela antiga, e assim depois de uma atualização ele busca a nova. O app compara a versão dele com a do servidor e recarrega.
+  const paginaMotorista = fs.readFileSync(path.join(__dirname, '..', 'public', 'motorista', 'index.html'), 'utf8')
+    .replace('href="motorista.css"', `href="motorista.css?v=${config.versao}"`).replace('src="app.js"', `src="app.js?v=${config.versao}"`)
+    .replace('<title>', `<meta name="versao" content="${config.versao}">\n  <title>`);
+  r.get(/^\/motorista\/(index\.html)?$/, (_req, res) => res.set('Cache-Control', 'no-store').type('html').send(paginaMotorista));
   r.get(/^\/cliente$/, (req, res) => res.redirect(`${req.baseUrl}/cliente/`));
   // no-cache: o navegador sempre confere se há versão nova das telas (evita ficar com a versão antiga depois de atualizar).
   r.use(express.static(path.join(__dirname, '..', 'public'), { setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));

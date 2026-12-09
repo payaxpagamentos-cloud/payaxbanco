@@ -43,6 +43,12 @@ async function chamar(metodo, caminho, corpo) {
   } catch {
     throw new Error('Sem internet agora. Tente de novo.');
   }
+  // Servidor atualizado e esta tela ainda é a antiga: recarrega (uma vez por versão) para pegar a nova.
+  const noServidor = resp.headers.get('X-Versao');
+  if (VERSAO && noServidor && noServidor !== VERSAO && metodo === 'GET') {
+    let ja = null; try { ja = sessionStorage.getItem('recarregou'); } catch { /* sem armazenamento */ }
+    if (ja !== noServidor) { try { sessionStorage.setItem('recarregou', noServidor); } catch { /* idem */ } location.reload(); return new Promise(() => {}); }
+  }
   if (resp.status === 401 && caminho !== '/login') { sair(); throw new Error('Sua sessão terminou. Entre de novo.'); }
   const r = resp.status === 204 ? null : await resp.json().catch(() => null);
   if (!resp.ok) throw new Error(r?.erro || (resp.status === 413 ? 'Fotos grandes demais. Envie menos fotos.' : `Erro ${resp.status}`));
@@ -50,6 +56,12 @@ async function chamar(metodo, caminho, corpo) {
 }
 
 const horaDe = (iso) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const VERSAO = document.querySelector('meta[name=versao]')?.content ?? '';
+// O app fica aberto em segundo plano no celular: ao voltar para ele, confere se o servidor foi atualizado e recarrega.
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !VERSAO) return;
+  try { const v = (await fetch(`${BASE}/api/publico`)).headers.get('X-Versao'); if (v && v !== VERSAO) location.reload(); } catch { /* sem internet: fica como está */ }
+});
 const dataHora = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const reais = (c) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
