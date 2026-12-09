@@ -55,21 +55,21 @@ module.exports = (db, extras = {}) => {
     const recepcao = db.prepare('SELECT data, SUM(mensagens) AS n FROM recepcao_diaria WHERE data >= ? GROUP BY data').all(somarDias(dHoje, -13));
     const porDia = new Map(recepcao.map((x) => [x.data, x.n]));
     res.json({
-      empresas: Object.fromEntries(db.prepare("SELECT status, COUNT(*) AS n FROM empresas WHERE status <> 'excluida' GROUP BY status").all().map((x) => [x.status, x.n])),
+      empresas: Object.fromEntries(db.prepare("SELECT status, COUNT(*) AS n FROM empresas WHERE status <> 'excluida' AND demo = 0 GROUP BY status").all().map((x) => [x.status, x.n])),
       veiculos: db.prepare(`SELECT COUNT(*) AS total, COUNT(CASE WHEN v.comunicacao_em >= ? THEN 1 END) AS online
-        FROM veiculos v JOIN empresas e ON e.id = v.empresa_id WHERE v.ativo = 1 AND e.status <> 'excluida'`).get(corte),
+        FROM veiculos v JOIN empresas e ON e.id = v.empresa_id WHERE v.ativo = 1 AND e.status <> 'excluida' AND e.demo = 0`).get(corte),
       rastreadores: db.prepare(`SELECT COUNT(*) AS total, COUNT(CASE WHEN r.empresa_id IS NULL THEN 1 END) AS estoque,
         COUNT(CASE WHEN v.id IS NOT NULL THEN 1 END) AS instalados FROM rastreadores r LEFT JOIN veiculos v ON v.rastreador_id = r.id`).get(),
       desconhecidos: db.prepare('SELECT COUNT(*) AS n FROM desconhecidos').get().n,
       conexoes_gt06: extras.gt06 ? extras.gt06.conectados() : null,
       mensagens_hoje: porDia.get(dHoje) ?? 0,
       mensagens_por_dia: Array.from({ length: 14 }, (_, i) => somarDias(dHoje, i - 13)).map((d) => ({ data: d, mensagens: porDia.get(d) ?? 0 })),
-      alertas_pendentes: db.prepare("SELECT COUNT(*) AS n FROM alertas a JOIN empresas e ON e.id = a.empresa_id WHERE a.tratado_em IS NULL AND e.status <> 'excluida'").get().n,
+      alertas_pendentes: db.prepare("SELECT COUNT(*) AS n FROM alertas a JOIN empresas e ON e.id = a.empresa_id WHERE a.tratado_em IS NULL AND e.status <> 'excluida' AND e.demo = 0").get().n,
       faturamento_mensal_centavos: db.prepare(`SELECT COALESCE(SUM(e.mensalidade_centavos * (SELECT COUNT(*) FROM veiculos v WHERE v.empresa_id = e.id AND v.ativo = 1)),0) AS c
-        FROM empresas e WHERE e.status = 'ativa'`).get().c,
+        FROM empresas e WHERE e.status = 'ativa' AND e.demo = 0`).get().c,
       top_empresas: db.prepare(`SELECT e.id, e.nome, e.limite_veiculos, COUNT(v.id) AS veiculos, COUNT(CASE WHEN v.comunicacao_em >= ? THEN 1 END) AS online,
           (SELECT COUNT(*) FROM alertas a WHERE a.empresa_id = e.id AND a.tratado_em IS NULL) AS alertas_pendentes
-        FROM empresas e LEFT JOIN veiculos v ON v.empresa_id = e.id AND v.ativo = 1 WHERE e.status <> 'excluida'
+        FROM empresas e LEFT JOIN veiculos v ON v.empresa_id = e.id AND v.ativo = 1 WHERE e.status <> 'excluida' AND e.demo = 0
         GROUP BY e.id ORDER BY veiculos DESC, e.nome LIMIT 10`).all(corte),
       // Modo Roubo em andamento em todas as empresas (a central acompanha).
       roubos: db.prepare(`SELECT o.id, o.status, o.criada_em, o.empresa_id, e.nome AS empresa, v.id AS veiculo_id, v.placa, v.descricao, v.velocidade_kmh, v.posicao_em
@@ -84,7 +84,7 @@ module.exports = (db, extras = {}) => {
   r.get('/empresas', (req, res) => {
     const q = req.query;
     const cfg = lerConfig(db);
-    const onde = ["e.status <> 'excluida'"];
+    const onde = ["e.status <> 'excluida'", 'e.demo = 0'];
     const p = [];
     if (q.busca) { onde.push('(e.nome LIKE ? OR e.documento LIKE ?)'); p.push(`%${String(q.busca).trim()}%`, `%${v.digitos(q.busca) || String(q.busca).trim()}%`); }
     if (q.tipo) { onde.push('e.tipo = ?'); p.push(v.opcao(q.tipo, 'o tipo', TIPOS)); }
@@ -105,7 +105,7 @@ module.exports = (db, extras = {}) => {
    */
   r.get('/financeiro', soMaster, (req, res) => {
     const q = req.query;
-    const onde = ["e.status <> 'excluida'"];
+    const onde = ["e.status <> 'excluida'", 'e.demo = 0'];
     const p = [];
     if (q.busca) { onde.push('(e.nome LIKE ? OR e.documento LIKE ?)'); p.push(`%${String(q.busca).trim()}%`, `%${v.digitos(q.busca) || String(q.busca).trim()}%`); }
     if (q.status) { onde.push('e.status = ?'); p.push(v.opcao(q.status, 'o status', ['ativa', 'bloqueada'])); }
@@ -414,12 +414,12 @@ module.exports = (db, extras = {}) => {
     const umDia = new Date(Date.now() - 24 * 3600_000).toISOString();
     const ultima = db.prepare('SELECT MAX(ultima_comunicacao) AS t FROM rastreadores').get().t;
     const mudos = db.prepare(`SELECT COUNT(*) AS n FROM veiculos v JOIN empresas e ON e.id = v.empresa_id
-      WHERE v.ativo = 1 AND e.status = 'ativa' AND v.rastreador_id IS NOT NULL AND (v.comunicacao_em IS NULL OR v.comunicacao_em < ?)`).get(umDia).n;
+      WHERE v.ativo = 1 AND e.status = 'ativa' AND e.demo = 0 AND v.rastreador_id IS NOT NULL AND (v.comunicacao_em IS NULL OR v.comunicacao_em < ?)`).get(umDia).n;
     const semRastreador = db.prepare(`SELECT COUNT(*) AS n FROM veiculos v JOIN empresas e ON e.id = v.empresa_id
-      WHERE v.ativo = 1 AND e.status = 'ativa' AND v.rastreador_id IS NULL`).get().n;
+      WHERE v.ativo = 1 AND e.status = 'ativa' AND e.demo = 0 AND v.rastreador_id IS NULL`).get().n;
     const parados = db.prepare("SELECT COUNT(*) AS n FROM comandos WHERE status IN ('pendente','enviado') AND criado_em < ?").get(new Date(Date.now() - 3600_000).toISOString()).n;
     const desconhecidos = db.prepare('SELECT COUNT(*) AS n FROM desconhecidos WHERE ultimo_contato >= ?').get(umDia).n;
-    const lotadas = db.prepare(`SELECT COUNT(*) AS n FROM empresas e WHERE e.status = 'ativa'
+    const lotadas = db.prepare(`SELECT COUNT(*) AS n FROM empresas e WHERE e.status = 'ativa' AND e.demo = 0
       AND (SELECT COUNT(*) FROM veiculos v WHERE v.empresa_id = e.id AND v.ativo = 1) >= e.limite_veiculos`).get().n;
     const verificacoes = [
       ['Banco de dados', 'ok', `respondendo${tamanho ? ` · ${(tamanho / 1048576).toFixed(1)} MB` : ''}`],
@@ -574,7 +574,7 @@ module.exports = (db, extras = {}) => {
   r.get('/multas', (req, res) => {
     const lista = multas.listar(db, { empresaId: req.query.empresa_id ? Number(req.query.empresa_id) : undefined, situacao: req.query.situacao || undefined, limite: 1000, ...multas.periodo(req.query.ano, req.query.mes) });
     res.json({ resumo: multas.resumo(lista), multas: lista, consulta_automatica: require('../lib/multasConsulta').configurado(), automatica: require('../lib/multasConsulta').situacao(db), situacoes: multas.SITUACOES,
-      gravidades: multas.GRAVIDADES, empresas: db.prepare("SELECT id, nome FROM empresas WHERE status <> 'excluida' ORDER BY nome").all() });
+      gravidades: multas.GRAVIDADES, empresas: db.prepare("SELECT id, nome FROM empresas WHERE status <> 'excluida' AND demo = 0 ORDER BY nome").all() });
   });
   const consultaMultas = require('../lib/multasConsulta');
   // ---------- Créditos da central de multas (produto): preços, saldo de cada empresa, recargas PIX ----------
@@ -582,7 +582,7 @@ module.exports = (db, extras = {}) => {
   r.get('/multas/creditos', (req, res) => {
     const cfg = lerConfig(db);
     res.json({ config: { pix_chave: cfg.pix_chave, pix_nome: cfg.pix_nome, pix_cidade: cfg.pix_cidade, precos: Object.fromEntries(creditos.TIPOS.map((t) => [t, cfg[`multas_preco_${t}`]])) },
-      empresas: db.prepare("SELECT id, nome, multas_credito_centavos AS saldo_centavos, multas_preco_completa, multas_preco_renainf, multas_preco_resumida FROM empresas WHERE status <> 'excluida' ORDER BY nome").all()
+      empresas: db.prepare("SELECT id, nome, multas_credito_centavos AS saldo_centavos, multas_preco_completa, multas_preco_renainf, multas_preco_resumida FROM empresas WHERE status <> 'excluida' AND demo = 0 ORDER BY nome").all()
         .map((e) => ({ ...e, precos: creditos.precos(db, e.id) })),
       recargas: creditos.cobrancas(db, { limite: 50 }) });
   });

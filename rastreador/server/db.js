@@ -1081,7 +1081,32 @@ function abrir(arquivo = config.dbFile) {
       ['Seguro de Vida', 'Amparo à família do motorista em caso de morte ou invalidez.', 'estrela'],
     ].forEach(([nome, desc, ic], i) => insSeg.run(nome, desc, ic, i, agora()));
   }
+  garantirDemo(db);
   return db;
+}
+
+/**
+ * Empresa de demonstração, oculta: um único motorista com veículo, contrato e aluguel semanal, para o dono entrar no app do
+ * motorista (CPF 111.111.111-11, senha 123456) e ver como fica. Fica isolada das empresas reais — não aparece nos painéis do
+ * master nem entra nos números — e é criada uma vez só (se já existe, não mexe, para não duplicar as faturas).
+ */
+function garantirDemo(db) {
+  if (process.env.NODE_ENV === 'test') return;
+  if (db.prepare('SELECT 1 FROM empresas WHERE demo = 1 LIMIT 1').get()) return;
+  const { hoje, somarDias } = require('./lib/datas');
+  const contratos = require('./lib/contratos');
+  transacao(db, () => {
+    const empresaId = Number(db.prepare(`INSERT INTO empresas (nome, tipo, status, gestao_frota, rastreamento, demo, limite_veiculos, mensalidade_centavos, criada_em)
+      VALUES ('Demonstração — app do motorista', 'locadora', 'ativa', 1, 0, 1, 5, 0, ?)`).run(agora()).lastInsertRowid);
+    const veiculoId = Number(db.prepare(`INSERT INTO veiculos (empresa_id, placa, descricao, marca, modelo, cor, ano, tipo, criado_em)
+      VALUES (?, 'DEMO2E26', 'Carro de demonstração', 'Fiat', 'Mobi', 'Branco', 2024, 'carro', ?)`).run(empresaId, agora()).lastInsertRowid);
+    const motoristaId = Number(db.prepare(`INSERT INTO motoristas (empresa_id, nome, cpf, telefone, senha_hash, ativo, criado_em)
+      VALUES (?, 'Motorista Demonstração', '11111111111', '11999990000', ?, 1, ?)`).run(empresaId, hashSenha('123456'), agora()).lastInsertRowid);
+    // Retirada há cinco semanas: já nascem algumas faturas de aluguel (semanais) e o caução, para o app aparecer preenchido.
+    const inicio = somarDias(hoje(), -35);
+    contratos.criar(db, empresaId, { veiculo_id: veiculoId, motorista_id: motoristaId, inicio, prazo_meses: 6,
+      valor_centavos: 65000, periodicidade: 'semanal', caucao_centavos: 150000, caucao_data: inicio }, null);
+  });
 }
 
 /**
@@ -1099,7 +1124,9 @@ function migrar(db) {
       gestao_frota: 'INTEGER NOT NULL DEFAULT 0', gestao_frota_preco_centavos: 'INTEGER',
       // O que a empresa contratou: rastreamento (mapa, alertas, comandos), Gestão de Frota, ou os dois. Ao menos um fica ligado.
       rastreamento: 'INTEGER NOT NULL DEFAULT 1',
-      multas_credito_centavos: 'INTEGER NOT NULL DEFAULT 0', multas_preco_completa: 'INTEGER', multas_preco_renainf: 'INTEGER', multas_preco_resumida: 'INTEGER' },
+      multas_credito_centavos: 'INTEGER NOT NULL DEFAULT 0', multas_preco_completa: 'INTEGER', multas_preco_renainf: 'INTEGER', multas_preco_resumida: 'INTEGER',
+      // Empresa de demonstração (só para o dono pré-visualizar o app do motorista): fica oculta dos painéis e dos números do master.
+      demo: 'INTEGER NOT NULL DEFAULT 0' },
     cercas: { horario_inicio: 'TEXT', horario_fim: 'TEXT', acao_saida: "TEXT NOT NULL DEFAULT 'avisar'" },
     // email e caução (valor e data em que o motorista deixou a garantia) no cadastro do motorista.
     motoristas: { senha_hash: 'TEXT', app_ultimo_acesso: 'TEXT', email: 'TEXT', caucao_centavos: 'INTEGER', caucao_data: 'TEXT' },

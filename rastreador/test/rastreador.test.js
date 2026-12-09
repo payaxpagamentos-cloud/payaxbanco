@@ -1893,3 +1893,40 @@ test('Rastreador', async (t) => {
     assert.equal((await api.integracao(chave).get('/veiculos')).status, 401);
   });
 });
+
+// Empresa de demonstração oculta: o dono entra no app do motorista e vê tudo preenchido, mas ela não aparece para o master.
+test('demonstração: motorista demo oculto, só para pré-visualizar o app', async () => {
+  const { abrir } = require('../server/db');
+  const { criarApp } = require('../server/app');
+  const anterior = process.env.NODE_ENV;
+  delete process.env.NODE_ENV; // fora do modo de teste a empresa demo é semeada
+  let db;
+  try { db = abrir(':memory:'); } finally { process.env.NODE_ENV = anterior; }
+  const servidor = criarApp(db, {}).listen(0);
+  await new Promise((r) => servidor.once('listening', r));
+  const base = `http://127.0.0.1:${servidor.address().port}${require('../server/config').basePath}/api`;
+  const req = async (m, c, corpo, tk) => {
+    const resp = await fetch(base + c, { method: m, headers: { 'Content-Type': 'application/json', ...(tk ? { Authorization: `Bearer ${tk}` } : {}) }, body: corpo === undefined ? undefined : JSON.stringify(corpo) });
+    const t = await resp.text(); let d = t; try { d = JSON.parse(t); } catch { /* vazio */ } return { status: resp.status, dados: d };
+  };
+  try {
+    // O motorista demo entra com CPF 111.111.111-11 e senha 123456
+    const lg = await req('POST', '/motorista/login', { cpf: '111.111.111-11', senha: '123456' });
+    assert.equal(lg.status, 200);
+    const eu = (await req('GET', '/motorista/eu', undefined, lg.dados.token)).dados;
+    assert.equal(eu.gestao_frota, true);
+    // No financeiro do app há a fatura da semana e o caução; nunca a lista inteira
+    const fin = (await req('GET', '/motorista/financeiro', undefined, lg.dados.token)).dados;
+    assert.ok(fin.faturas.some((f) => f.tipo === 'aluguel') && fin.faturas.some((f) => f.tipo === 'caucao'));
+    assert.equal(fin.faturas.filter((f) => f.tipo === 'aluguel').length, 1, 'só a fatura da semana');
+    assert.ok(fin.resumo.atrasadas >= 1 && fin.contratos.length === 1);
+    // O master não enxerga a empresa demo em lugar nenhum
+    const master = (await req('POST', '/auth/login', { email: 'master@rastreador.com.br', senha: 'master123' })).dados.token;
+    assert.ok(master, 'master criado');
+    const empresas = (await req('GET', '/master/empresas', undefined, master)).dados;
+    assert.ok(Array.isArray(empresas) && !empresas.some((e) => e.demo || /Demonstra/i.test(e.nome)), 'demo fora da lista de empresas');
+    const dash = (await req('GET', '/master/dashboard', undefined, master)).dados;
+    assert.equal(Object.values(dash.empresas).reduce((s, n) => s + n, 0), 0, 'demo não conta no total de empresas');
+    assert.ok(!dash.top_empresas.some((e) => /Demonstra/i.test(e.nome)));
+  } finally { await new Promise((r) => servidor.close(r)); }
+});
