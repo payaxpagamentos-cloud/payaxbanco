@@ -1220,6 +1220,32 @@ test('Rastreador', async (t) => {
         // Contrato antigo de 3 meses que já venceu e não foi devolvido
         const c1 = await api.post(`${base()}/contratos`, { veiculo_id: veiculo, motorista_id: m1, inicio: menos(120), prazo_meses: 3, valor_centavos: 60000, periodicidade: 'semanal' }, cliente);
         assert.equal(c1.status, 201);
+        // Aluguel: uma fatura por ciclo (toda semana, desde a retirada) no contas a receber, mais a próxima a vencer; nunca em dobro
+        const alugueis = (id) => api.db.prepare(`SELECT l.id, l.descricao, l.valor_centavos, l.vencimento, l.status, cb.periodo_ate FROM fin_lancamentos l JOIN contrato_cobrancas cb ON cb.id = l.origem_id
+          WHERE l.origem = 'aluguel' AND cb.contrato_id = ? ORDER BY l.vencimento`).all(id);
+        const { somarDias: maisDias } = require('../server/lib/datas');
+        let al = alugueis(c1.dados.id);
+        assert.equal(al.length, 19, '18 semanas vencidas (0 a 119 dias) e a próxima');
+        assert.equal(al[0].vencimento, menos(120)); assert.equal(al.at(-1).vencimento, maisDias(dia, 6));
+        assert.ok(al.every((x, i) => x.valor_centavos === 60000 && (i === 0 || x.vencimento === maisDias(al[i - 1].vencimento, 7))));
+        assert.match(al[0].descricao, /^Aluguel referente ao contrato nº 0001 · /);
+        assert.equal(ct.gerarCobrancas(api.db, empresa), 0, 'rodar de novo não cria nada');
+        // Fatura excluída pelo gestor não volta
+        assert.equal((await api.del(`${G}/financeiro/lancamentos/${al[1].id}`, undefined, cliente)).status < 300, true);
+        assert.equal(ct.gerarCobrancas(api.db, empresa), 0); assert.equal(alugueis(c1.dados.id).length, 18);
+        // O motorista vê as faturas dele no app; outro motorista não
+        const finM = ct.financeiroDoMotorista(api.db, { id: m1, empresa_id: empresa });
+        assert.equal(finM.faturas.length, 18); assert.equal(finM.resumo.abertas, 18); assert.equal(finM.resumo.aberto_centavos, 18 * 60000);
+        assert.equal(finM.resumo.vencido_centavos, 17 * 60000); assert.equal(finM.faturas.filter((f) => f.situacao === 'aberta').length, 1);
+        assert.equal(ct.financeiroDoMotorista(api.db, { id: m2, empresa_id: empresa }).faturas.length, 0);
+        // Mudou o valor: as faturas em aberto passam a valer o novo valor; a recebida fica como estava
+        const cx0 = (await api.get(`${G}/financeiro/catalogos`, cliente)).dados.contas[0].id;
+        assert.ok((await api.post(`${G}/financeiro/lancamentos/${al[0].id}/baixar`, { conta_id: cx0 }, cliente)).status < 300);
+        assert.equal((await api.put(`${base()}/contratos/${c1.dados.id}`, { valor_centavos: 70000 }, cliente)).status, 204);
+        al = alugueis(c1.dados.id);
+        assert.equal(al.length, 18, 'refeitas pela regra nova; a que o gestor excluiu continua fora');
+        assert.deepEqual(al.map((x) => x.valor_centavos), [60000, ...Array(17).fill(70000)]); assert.equal(al[0].status, 'pago');
+        assert.equal(ct.financeiroDoMotorista(api.db, { id: m1, empresa_id: empresa }).faturas.filter((f) => f.situacao === 'paga').length, 1);
         let lista = (await api.get(`${base()}/contratos`, cliente)).dados;
         const v1 = lista.contratos.find((c) => c.id === c1.dados.id);
         assert.equal(v1.fim, ct.somarMeses(menos(120), 3));
@@ -1254,9 +1280,15 @@ test('Rastreador', async (t) => {
         assert.equal(rn.status, 201);
         lista = (await api.get(`${base()}/contratos`, cliente)).dados;
         const novo = lista.contratos.find((c) => c.id === rn.dados.id);
+        // Renovou: o aluguel do contrato antigo para no término dele e o novo segue no mesmo ritmo, sem buraco nem dobra
+        const fimV = lista.contratos.find((c) => c.id === c1.dados.id).fim;
+        const alV = alugueis(c1.dados.id); const alN = alugueis(novo.id);
+        assert.ok(alV.every((x) => x.vencimento <= fimV) && alN.every((x) => x.vencimento > fimV));
+        assert.equal(alV.length + alN.length, 18); assert.equal(alN[0].vencimento, maisDias(alV.at(-1).vencimento, 7));
+        assert.match(alN[0].descricao, /^Aluguel referente ao contrato nº 0002 · /);
         assert.equal(lista.contratos.find((c) => c.id === c1.dados.id).situacao, 'encerrado');
         assert.equal(novo.inicio, require('../server/lib/datas').somarDias(v1.fim, 1));
-        assert.equal(novo.valor_centavos, 60000);
+        assert.equal(novo.valor_centavos, 70000);
         assert.equal(novo.numero, v1.numero + 1, 'a renovação ganha número novo');
         assert.ok(['vigente', 'vencendo'].includes(novo.situacao));
         assert.equal(lista.resumo.vigentes, 1);
@@ -1276,7 +1308,7 @@ test('Rastreador', async (t) => {
         const catCau = api.db.prepare("SELECT id FROM fin_categorias WHERE nome = 'Caução de motoristas' AND empresa_id = ?").get(empresa).id;
         const soCau = (await api.get(`${F2}/lancamentos?tipo=receber&status=todos&categoria_id=${catCau}`, cliente)).dados.itens;
         assert.ok(soCau.length >= 1 && soCau.every((x) => x.categoria === 'Caução de motoristas'), 'filtro por categoria');
-        assert.equal((await api.get(`${F2}/lancamentos?tipo=receber&status=todos&busca=contrato%20n%C2%BA%200001`, cliente)).dados.itens.length, 1, 'busca pelo número do contrato');
+        assert.equal((await api.get(`${F2}/lancamentos?tipo=receber&status=todos&busca=Cau%C3%A7%C3%A3o%20referente%20ao%20contrato%20n%C2%BA%200001`, cliente)).dados.itens.length, 1, 'busca pelo número do contrato');
         const hojeF = require('../server/lib/datas').hoje();
         const dreCau = (await api.get(`${F2}/resultado?de=${hojeF.slice(0, 8)}01&ate=${hojeF}`, cliente)).dados;
         assert.ok(!dreCau.receitas.some((x) => x.categoria === 'Caução de motoristas'), 'caução não é receita');
@@ -1294,6 +1326,7 @@ test('Rastreador', async (t) => {
         assert.deepEqual({ ...(await saldoCau()) }, { saldo_centavos: 120000, a_receber_centavos: 0, a_devolver_centavos: 120000, contratos: 0 }, 'falta devolver 1.200; os 300 retidos já saíram do saldo');
         assert.equal((await api.post(`${F2}/lancamentos/${dev.id}/baixar`, { conta_id: caixaId }, cliente)).status < 300, true);
         assert.equal((await saldoCau()).saldo_centavos, 0);
+        assert.ok(alugueis(novo.id).every((x) => x.vencimento <= dia), 'devolveu o veículo: a fatura do ciclo que nem começou sai');
         assert.equal((await api.put(`${base()}/contratos/${novo.id}`, { prazo_meses: 12 }, cliente)).status, 409, 'encerrado não muda');
         assert.equal((await api.get(`${base()}/veiculos`, cliente)).dados.find((x) => x.id === veiculo).motorista ?? null, null);
         const amanha = require('../server/lib/datas').somarDias(dia, 1);

@@ -322,6 +322,40 @@ async function telaMultas() {
     }) : el('section', { class: 'cartao' }, el('p', { class: 'mudo', style: 'margin:0' }, 'Nenhuma multa em seu nome. Continue assim! 👏')));
 }
 
+// ---------- Financeiro: as faturas do aluguel e o caução dos contratos do motorista ----------
+const SIT_FATURA = { paga: ['paga', 'ok'], vencida: ['vencida', 'erro'], hoje: ['vence hoje', 'aviso'], aberta: ['a pagar', ''] };
+const diaBr = (d) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '');
+const CICLO_APP = { semanal: 'por semana', quinzenal: 'por quinzena', mensal: 'por mês' };
+async function telaFinanceiro() {
+  const corpo = el('div', { class: 'coluna', style: 'gap:12px' }, el('p', { class: 'mudo' }, 'Carregando…'));
+  tela('Financeiro', corpo);
+  let r;
+  try { r = await chamar('GET', '/financeiro'); } catch (err) { return aviso(corpo, err.message); }
+  const abertas = r.faturas.filter((f) => f.situacao !== 'paga'); const pagas = r.faturas.filter((f) => f.situacao === 'paga');
+  const fatura = (f) => {
+    const [rot, tom] = SIT_FATURA[f.situacao] ?? [f.situacao, ''];
+    return el('article', { class: 'cartao' },
+      el('div', { class: 'linha entre', style: 'gap:8px;align-items:flex-start' },
+        el('div', {}, el('strong', {}, f.tipo === 'caucao' ? 'Caução' : 'Aluguel'), el('div', { class: 'pequeno mudo' }, `Contrato nº ${f.contrato} · ${placa(f.placa)}`)),
+        el('span', { class: `etiqueta ${tom}` }, rot)),
+      f.periodo_de ? el('p', { class: 'pequeno mudo', style: 'margin:8px 0 0' }, `Período de ${diaBr(f.periodo_de)} a ${diaBr(f.periodo_ate)}`) : null,
+      el('div', { class: 'linha entre', style: 'margin-top:8px' },
+        el('span', { class: 'pequeno' }, f.situacao === 'paga' ? `Paga em ${diaBr(f.pago_em)}` : `Vence em ${diaBr(f.vencimento)}`),
+        el('strong', {}, reais(f.valor_centavos))));
+  };
+  limpar(corpo,
+    el('section', { class: 'cartao' }, el('div', { class: 'linha entre' },
+      el('div', {}, el('strong', {}, reais(r.resumo.aberto_centavos)), el('div', { class: 'pequeno mudo' }, `a pagar · ${r.resumo.abertas} fatura(s)`)),
+      el('div', { class: 'dir' }, el('strong', {}, reais(r.resumo.vencido_centavos)), el('div', { class: 'pequeno mudo' }, 'já vencido'))),
+      abertas.length ? el('p', { class: 'pequeno mudo', style: 'margin:10px 0 0' }, 'Depois de pagar, envie o comprovante para o financeiro da empresa. A fatura aparece como paga aqui assim que a baixa for feita.') : null),
+    r.contratos.map((c) => el('section', { class: 'cartao' }, el('div', { class: 'linha entre' },
+      el('div', {}, el('strong', {}, `Contrato nº ${c.numero}`), el('div', { class: 'pequeno mudo' }, `${placa(c.placa)} · ${diaBr(c.inicio)} a ${diaBr(c.fim)}`)),
+      c.valor_centavos ? el('div', { class: 'dir' }, el('strong', {}, reais(c.valor_centavos)), el('div', { class: 'pequeno mudo' }, CICLO_APP[c.periodicidade] ?? '')) : null))),
+    abertas.length ? [el('h2', { class: 'pequeno mudo', style: 'margin:6px 0 0' }, 'A pagar'), abertas.sort((a, b) => a.vencimento.localeCompare(b.vencimento)).map(fatura)] : null,
+    pagas.length ? [el('h2', { class: 'pequeno mudo', style: 'margin:6px 0 0' }, 'Pagas'), pagas.map(fatura)] : null,
+    r.faturas.length ? null : el('section', { class: 'cartao' }, el('p', { class: 'mudo', style: 'margin:0' }, 'Nenhuma fatura em seu nome por enquanto.')));
+}
+
 // ---------- Pneus (Gestão de Frota): o motorista mede o sulco de cada pneu do veículo ----------
 const PNEU_APP = { ok: ['bom', 'ok'], atencao: ['atenção', 'aviso'], trocar: ['trocar', 'erro'], sem_medicao: ['sem medição', ''] };
 async function telaPneus(veiculos) {
@@ -547,6 +581,7 @@ async function inicio() {
         atalho('manutencao', 'Avaria', 'avisar o gestor', telaAvaria),
         atalho('estrela', 'Minha nota', 'e as dicas', () => telaNota()),
         atalho('multa', 'Minhas multas', 'que você recebeu', telaMultas),
+        dados.gestao_frota ? atalho('carteira', 'Financeiro', 'aluguel e caução', telaFinanceiro) : null,
         dados.gestao_frota && dados.veiculos.length ? atalho('veiculos', 'Pneus', 'medir o sulco', () => telaPneus(dados.veiculos)) : null),
       cartaoAvisos(),
       dados.pedidos.length ? el('section', { class: 'cartao' }, el('h2', {}, 'Meus pedidos de liberação'), el('ul', { class: 'pedidos' }, dados.pedidos.slice(0, 6).map((p) => el('li', {},

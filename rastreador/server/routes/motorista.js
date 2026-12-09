@@ -81,6 +81,8 @@ module.exports = (db) => {
     res.json({ situacoes: multas.SITUACOES, multas: multas.listar(db, { empresaId: req.motorista.empresa_id, motoristaId: req.motorista.id })
       .map((m) => ({ ...multasPublico(m), arquivos: db.prepare('SELECT id, tipo FROM multa_arquivos WHERE multa_id = ? ORDER BY id').all(m.id) })) });
   });
+  // Financeiro do motorista: as faturas do aluguel e o caução dos contratos dele.
+  r.get('/financeiro', autenticado, (req, res) => res.json(require('../lib/contratos').financeiroDoMotorista(db, req.motorista)));
   r.get('/multas/arquivos/:id', autenticado, (req, res) => {
     const a = require('../lib/multas').arquivo(db, req.motorista.empresa_id, req.params.id);
     const dele = a && db.prepare('SELECT 1 FROM multas WHERE id = ? AND motorista_id = ?').get(a.multa_id, req.motorista.id);

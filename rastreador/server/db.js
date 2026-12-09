@@ -773,6 +773,7 @@ CREATE TABLE IF NOT EXISTS contratos (
   caucao_centavos INTEGER,
   caucao_data TEXT,
   renovar_auto INTEGER NOT NULL DEFAULT 0,
+  cobranca_inicio TEXT,
   observacao TEXT,
   encerrado_em TEXT,
   motivo_fim TEXT,
@@ -783,6 +784,17 @@ CREATE TABLE IF NOT EXISTS contratos (
 CREATE INDEX IF NOT EXISTS ix_contratos_veiculo ON contratos(veiculo_id, inicio);
 CREATE INDEX IF NOT EXISTS ix_contratos_empresa ON contratos(empresa_id, fim);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_contratos_numero ON contratos(empresa_id, numero);
+-- Cobranças do aluguel já geradas (uma por ciclo): cada uma vira uma conta a receber no Financeiro, uma vez só.
+CREATE TABLE IF NOT EXISTS contrato_cobrancas (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  empresa_id INTEGER NOT NULL REFERENCES empresas(id),
+  contrato_id INTEGER NOT NULL,
+  vencimento TEXT NOT NULL,
+  periodo_de TEXT NOT NULL,
+  periodo_ate TEXT NOT NULL,
+  criado_em TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_contrato_cobrancas ON contrato_cobrancas(contrato_id, vencimento);
 
 -- Avisos no celular do motorista (notificações do navegador) e as chaves do servidor que as assinam.
 CREATE TABLE IF NOT EXISTS push_inscricoes (
@@ -1080,7 +1092,7 @@ function migrar(db) {
   const colunas = (t) => new Set(db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name));
   const NOVAS = {
     veiculos: { chassi: 'TEXT', bloqueio_desativado: 'INTEGER NOT NULL DEFAULT 0', multas_auto: 'INTEGER NOT NULL DEFAULT 0', renavam: 'TEXT', multas_consulta_em: 'TEXT', teste_bloqueio_ok: 'INTEGER', teste_bloqueio_em: 'TEXT', consumo_km_l: 'REAL', sumico_alertado: 'INTEGER NOT NULL DEFAULT 0', estacionado_auto: 'INTEGER NOT NULL DEFAULT 0', codigo_qr: 'TEXT' },
-    contratos: { renovar_auto: 'INTEGER NOT NULL DEFAULT 0' },
+    contratos: { renovar_auto: 'INTEGER NOT NULL DEFAULT 0', cobranca_inicio: 'TEXT' },
     empresas: { contrato_seq: 'INTEGER NOT NULL DEFAULT 0', preco_combustivel_centavos: 'INTEGER NOT NULL DEFAULT 0', ocioso_l_h: 'REAL NOT NULL DEFAULT 0.8', app_ranking: 'INTEGER NOT NULL DEFAULT 0',
       plano_nome: 'TEXT', plano_valor_centavos: 'INTEGER', atend_whatsapp: 'TEXT', atend_telefone: 'TEXT', atend_horario: 'TEXT',
       multas_auto_dias: 'INTEGER NOT NULL DEFAULT 0', multas_auto_tipo: "TEXT NOT NULL DEFAULT 'completa'",

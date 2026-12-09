@@ -160,7 +160,7 @@ function telaContas(tipo) {
         limpar(lista, tabela(['Vencimento', 'Descrição', L.pessoa.split(' / ')[0], 'Categoria', '>Valor', 'Situação', '^Ações'], r.itens.map((l) => el('tr', {},
           td([data(l.vencimento), l.status === 'pago' ? el('div', { class: 'pequeno mudo' }, `${L.feito} em ${data(l.pago_em)}`) : null], 'sem-quebra'),
           td([l.descricao, el('div', { class: 'pequeno mudo' }, [l.parcelas > 1 ? `${l.parcela}/${l.parcelas}` : null, l.placa ? placa(l.placa) : null, l.documento ? `nº ${l.documento}` : null,
-            ['caucao', 'caucao_devolucao'].includes(l.origem) ? 'veio do contrato' : l.origem !== 'manual' ? 'veio da frota' : null].filter(Boolean).join(' · '))]),
+            ['caucao', 'caucao_devolucao', 'aluguel'].includes(l.origem) ? 'veio do contrato' : l.origem !== 'manual' ? 'veio da frota' : null].filter(Boolean).join(' · '))]),
           td(l.pessoa ?? l.fornecedor ?? '—'), td(l.categoria ?? '—'),
           td([dinheiro(l.status === 'pago' ? l.valor_pago_centavos : l.valor_centavos), l.status === 'pago' && l.valor_pago_centavos !== l.valor_centavos ? el('div', { class: 'pequeno mudo' }, `de ${dinheiro(l.valor_centavos)}`) : null,
             l.status === 'pago' && l.conta ? el('div', { class: 'pequeno mudo' }, l.conta) : null], 'dir num'),

@@ -21,6 +21,7 @@ const v = require('./validacao');
 
 const PRAZOS = { 1: '1 mês', 3: '3 meses', 6: '6 meses', 12: '1 ano', 24: '2 anos' };
 const PERIODOS = { semanal: 'por semana', quinzenal: 'por quinzena', mensal: 'por mês' };
+const br = (d) => d.split('-').reverse().join('/');
 const SITUACOES = { agendado: 'Agendado', vigente: 'Vigente', vencendo: 'Vence em breve', vencido: 'Vencido', encerrado: 'Encerrado' };
 const AVISO_DIAS = 30;
 
@@ -94,7 +95,10 @@ function dados(db, empresaId, d, atual) {
   const km = (k, nome) => (de(k) === '' || de(k) === null || de(k) === undefined ? null : v.inteiro(de(k), nome, { min: 0, max: 9_999_999 }));
   const valor = de('valor_centavos') === '' || de('valor_centavos') === null || de('valor_centavos') === undefined ? null : v.inteiro(de('valor_centavos'), 'o valor', { min: 0, max: 100_000_000 });
   const caucao = de('caucao_centavos') === '' || de('caucao_centavos') === null || de('caucao_centavos') === undefined ? null : v.inteiro(de('caucao_centavos'), 'o valor do caução', { min: 0, max: 100_000_000 });
-  return { renovar_auto: v.booleano(de('renovar_auto') ?? false) ? 1 : 0, caucao_centavos: caucao || null, caucao_data: caucao ? (de('caucao_data') ? v.data(String(de('caucao_data')).slice(0, 10), 'a data do caução') : inicio) : null,
+  // Contrato novo sem primeiro vencimento: a primeira fatura vence na retirada. Num contrato que já existia, vazio = sem cobrança automática
+  // (não nasce fatura retroativa de surpresa em contrato feito antes desta função).
+  const cobrancaInicio = valor ? (de('cobranca_inicio') ? v.data(String(de('cobranca_inicio')).slice(0, 10), 'o primeiro vencimento do aluguel') : atual ? null : inicio) : null;
+  return { cobranca_inicio: cobrancaInicio, renovar_auto: v.booleano(de('renovar_auto') ?? false) ? 1 : 0, caucao_centavos: caucao || null, caucao_data: caucao ? (de('caucao_data') ? v.data(String(de('caucao_data')).slice(0, 10), 'a data do caução') : inicio) : null,
     veiculo_id: veiculoId, motorista_id: motoristaId, inicio, prazo_meses: prazo, fim, km_retirada: km('km_retirada', 'o km na retirada'),
     valor_centavos: valor, periodicidade: valor ? v.opcao(de('periodicidade') || 'mensal', 'a periodicidade', Object.keys(PERIODOS)) : null,
     observacao: v.opcional(de('observacao'), 'a observação', 500) };
@@ -195,10 +199,11 @@ function criar(db, empresaId, d, usuarioId) {
   const x = dados(db, empresaId, d);
   return transacao(db, () => {
     conferirPeriodo(db, empresaId, x);
-    const id = Number(db.prepare(`INSERT INTO contratos (empresa_id, veiculo_id, motorista_id, numero, inicio, prazo_meses, fim, km_retirada, valor_centavos, periodicidade, caucao_centavos, caucao_data, renovar_auto, observacao, criado_por, criado_em)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(empresaId, x.veiculo_id, x.motorista_id, proximoNumero(db, empresaId), x.inicio, x.prazo_meses, x.fim, x.km_retirada, x.valor_centavos, x.periodicidade, x.caucao_centavos, x.caucao_data, x.renovar_auto, x.observacao, usuarioId ?? null, agora()).lastInsertRowid);
+    const id = Number(db.prepare(`INSERT INTO contratos (empresa_id, veiculo_id, motorista_id, numero, inicio, prazo_meses, fim, km_retirada, valor_centavos, periodicidade, caucao_centavos, caucao_data, renovar_auto, cobranca_inicio, observacao, criado_por, criado_em)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(empresaId, x.veiculo_id, x.motorista_id, proximoNumero(db, empresaId), x.inicio, x.prazo_meses, x.fim, x.km_retirada, x.valor_centavos, x.periodicidade, x.caucao_centavos, x.caucao_data, x.renovar_auto, x.cobranca_inicio, x.observacao, usuarioId ?? null, agora()).lastInsertRowid);
     refletirNoVeiculo(db, x);
     sincronizarCaucao(db, empresaId, id, usuarioId);
+    gerarCobrancas(db, empresaId);
     return id;
   });
 }
@@ -208,10 +213,17 @@ function atualizar(db, empresaId, id, d, usuarioId) {
   const x = dados(db, empresaId, d, atual);
   transacao(db, () => {
     conferirPeriodo(db, empresaId, x, atual.id);
-    db.prepare('UPDATE contratos SET veiculo_id = ?, motorista_id = ?, inicio = ?, prazo_meses = ?, fim = ?, km_retirada = ?, valor_centavos = ?, periodicidade = ?, caucao_centavos = ?, caucao_data = ?, renovar_auto = ?, observacao = ? WHERE id = ?')
-      .run(x.veiculo_id, x.motorista_id, x.inicio, x.prazo_meses, x.fim, x.km_retirada, x.valor_centavos, x.periodicidade, x.caucao_centavos, x.caucao_data, x.renovar_auto, x.observacao, atual.id);
+    db.prepare('UPDATE contratos SET veiculo_id = ?, motorista_id = ?, inicio = ?, prazo_meses = ?, fim = ?, km_retirada = ?, valor_centavos = ?, periodicidade = ?, caucao_centavos = ?, caucao_data = ?, renovar_auto = ?, cobranca_inicio = ?, observacao = ? WHERE id = ?')
+      .run(x.veiculo_id, x.motorista_id, x.inicio, x.prazo_meses, x.fim, x.km_retirada, x.valor_centavos, x.periodicidade, x.caucao_centavos, x.caucao_data, x.renovar_auto, x.cobranca_inicio, x.observacao, atual.id);
     refletirNoVeiculo(db, x);
     sincronizarCaucao(db, empresaId, atual.id, usuarioId);
+    // Mudou o valor, o ciclo ou o primeiro vencimento: as cobranças ainda em aberto são refeitas com a regra nova (as já recebidas ficam).
+    if (x.valor_centavos !== atual.valor_centavos || x.periodicidade !== atual.periodicidade || x.cobranca_inicio !== atual.cobranca_inicio) {
+      const abertas = db.prepare(`SELECT l.id, l.origem_id FROM fin_lancamentos l WHERE l.empresa_id = ? AND l.origem = 'aluguel' AND l.status = 'aberto'
+        AND l.origem_id IN (SELECT id FROM contrato_cobrancas WHERE contrato_id = ?)`).all(empresaId, atual.id);
+      for (const a of abertas) { db.prepare('DELETE FROM fin_lancamentos WHERE id = ?').run(a.id); db.prepare('DELETE FROM contrato_cobrancas WHERE id = ?').run(a.origem_id); }
+    }
+    gerarCobrancas(db, empresaId);
   });
 }
 /** Devolução do veículo: encerra o contrato na data informada e tira o motorista do cadastro do veículo. */
@@ -230,6 +242,9 @@ function encerrar(db, empresaId, id, d = {}) {
     }
     db.prepare("UPDATE contratos SET encerrado_em = ?, motivo_fim = 'devolvido', km_devolucao = ? WHERE id = ?").run(dia, km, c.id);
     db.prepare('UPDATE veiculos SET motorista_id = NULL WHERE id = ? AND motorista_id = ?').run(c.veiculo_id, c.motorista_id);
+    // Aluguel: a cobrança em aberto de um ciclo que começa depois da devolução deixa de existir.
+    db.prepare(`DELETE FROM fin_lancamentos WHERE empresa_id = ? AND origem = 'aluguel' AND status = 'aberto'
+      AND origem_id IN (SELECT id FROM contrato_cobrancas WHERE contrato_id = ? AND periodo_de > ?)`).run(empresaId, c.id, dia);
     // Caução: se nem chegou a ser recebido, a conta a receber sai; se foi recebido, a devolução entra no contas a pagar
     // (o valor pode ser menor que o recebido, quando parte fica retida por multa ou dano).
     const cau = caucaoDaCadeia(db, empresaId, c);
@@ -258,14 +273,88 @@ function renovar(db, empresaId, id, d = {}, usuarioId) {
     const x = dados(db, empresaId, { veiculo_id: c.veiculo_id, motorista_id: c.motorista_id, inicio, prazo_meses: d.prazo_meses ?? c.prazo_meses ?? '',
       // prazo próprio (por data) sem data nova: o mesmo número de dias do contrato anterior
       fim: d.fim ?? somarDias(inicio, diasEntre(c.inicio, c.fim)), renovar_auto: d.renovar_auto ?? c.renovar_auto,
+      // o aluguel segue no mesmo ritmo: o primeiro vencimento do novo contrato é o ciclo seguinte ao fim do anterior
+      cobranca_inicio: proximoVencimento(c, c.fim),
       valor_centavos: d.valor_centavos !== undefined ? d.valor_centavos : c.valor_centavos, periodicidade: d.periodicidade ?? c.periodicidade, observacao: d.observacao ?? null });
     conferirPeriodo(db, empresaId, x);
-    const novo = Number(db.prepare(`INSERT INTO contratos (empresa_id, veiculo_id, motorista_id, numero, inicio, prazo_meses, fim, valor_centavos, periodicidade, renovar_auto, observacao, renovacao_de, criado_por, criado_em)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(empresaId, x.veiculo_id, x.motorista_id, proximoNumero(db, empresaId), x.inicio, x.prazo_meses, x.fim, x.valor_centavos, x.periodicidade, x.renovar_auto, x.observacao, c.id, usuarioId ?? null, agora()).lastInsertRowid);
+    const novo = Number(db.prepare(`INSERT INTO contratos (empresa_id, veiculo_id, motorista_id, numero, inicio, prazo_meses, fim, valor_centavos, periodicidade, renovar_auto, cobranca_inicio, observacao, renovacao_de, criado_por, criado_em)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(empresaId, x.veiculo_id, x.motorista_id, proximoNumero(db, empresaId), x.inicio, x.prazo_meses, x.fim, x.valor_centavos, x.periodicidade, x.renovar_auto, x.cobranca_inicio, x.observacao, c.id, usuarioId ?? null, agora()).lastInsertRowid);
     refletirNoVeiculo(db, x);
+    // Aluguel já lançado para depois do término do contrato antigo (ele estava vencido e o carro seguia com o motorista) passa para o
+    // contrato novo: o que está em aberto é refeito com o número e o valor novos; o que já foi recebido fica e não é cobrado de novo.
+    for (const cb of db.prepare(`SELECT cb.id, l.id AS lanc, l.status FROM contrato_cobrancas cb LEFT JOIN fin_lancamentos l ON l.origem = 'aluguel' AND l.origem_id = cb.id AND l.empresa_id = cb.empresa_id
+      WHERE cb.contrato_id = ? AND cb.vencimento > ?`).all(c.id, c.fim)) {
+      if (cb.status === 'aberto') { db.prepare('DELETE FROM fin_lancamentos WHERE id = ?').run(cb.lanc); db.prepare('DELETE FROM contrato_cobrancas WHERE id = ?').run(cb.id); }
+      else db.prepare('UPDATE contrato_cobrancas SET contrato_id = ? WHERE id = ?').run(novo, cb.id);
+    }
+    gerarCobrancas(db, empresaId);
     return novo;
   });
 }
+// ---------- Aluguel: uma cobrança por ciclo (semanal, quinzenal ou mensal) ----------
+/** O vencimento de número k (0 = o primeiro) do aluguel do contrato. */
+function vencimentoDoCiclo(c, k) {
+  if (c.periodicidade === 'mensal') return somarMeses(c.cobranca_inicio, k);
+  return somarDias(c.cobranca_inicio, k * (c.periodicidade === 'quinzenal' ? 14 : 7));
+}
+/** O primeiro vencimento do ritmo do contrato que cai depois do dia informado. */
+function proximoVencimento(c, dia) {
+  if (!c.valor_centavos || !c.cobranca_inicio) return undefined;
+  for (let k = 0; k < 1000; k++) { const d = vencimentoDoCiclo(c, k); if (d > dia) return d; }
+  return undefined;
+}
+/**
+ * Gera as cobranças do aluguel que faltam: todas as vencidas até hoje e a próxima (para o motorista já ver a fatura que vem).
+ * Cada ciclo vira uma conta a receber no Financeiro, uma vez só (se o gestor excluir a conta, ela não volta). Para quando o
+ * contrato é encerrado; na renovação, o contrato novo continua no mesmo ritmo. Só para empresa com a Gestão de Frota (Financeiro).
+ */
+function gerarCobrancas(db, empresaId = null) {
+  const dia = hoje();
+  const lista = db.prepare(`SELECT c.*, ve.placa, mo.nome FROM contratos c JOIN veiculos ve ON ve.id = c.veiculo_id JOIN motoristas mo ON mo.id = c.motorista_id
+    JOIN empresas e ON e.id = c.empresa_id WHERE e.gestao_frota = 1 AND e.status <> 'excluida' AND c.valor_centavos > 0 AND c.cobranca_inicio IS NOT NULL AND c.periodicidade IS NOT NULL
+      AND (c.encerrado_em IS NULL OR c.encerrado_em >= c.cobranca_inicio)${empresaId ? ' AND c.empresa_id = ?' : ''}`).all(...(empresaId ? [empresaId] : []));
+  let criadas = 0;
+  transacao(db, () => {
+    for (const c of lista) {
+      // um ciclo já cobrado (mesmo que o ritmo tenha mudado depois) não é cobrado de novo
+      const feitas = db.prepare('SELECT periodo_de, periodo_ate FROM contrato_cobrancas WHERE contrato_id = ?').all(c.id);
+      const ja = { has: (d) => feitas.some((x) => d >= x.periodo_de && d <= x.periodo_ate) };
+      let cat = null;
+      for (let k = 0; k < 1000; k++) {
+        const venc = vencimentoDoCiclo(c, k);
+        if (c.encerrado_em && venc > c.encerrado_em) break;
+        const ate = somarDias(vencimentoDoCiclo(c, k + 1), -1);
+        if (!ja.has(venc)) {
+          cat ??= categoriaDoFinanceiro(db, c.empresa_id, 'Locação de veículos', 'receita');
+          const cob = Number(db.prepare('INSERT INTO contrato_cobrancas (empresa_id, contrato_id, vencimento, periodo_de, periodo_ate, criado_em) VALUES (?, ?, ?, ?, ?, ?)').run(c.empresa_id, c.id, venc, venc, ate, agora()).lastInsertRowid);
+          db.prepare(`INSERT INTO fin_lancamentos (empresa_id, tipo, descricao, pessoa, veiculo_id, categoria_id, documento, valor_centavos, vencimento, observacao, origem, origem_id, criado_em)
+            VALUES (?, 'receber', ?, ?, ?, ?, ?, ?, ?, ?, 'aluguel', ?, ?)`).run(c.empresa_id, `Aluguel referente ao contrato nº ${numeroTexto(c.numero)} · ${br(venc)} a ${br(ate)} · ${c.placa} · ${c.nome}`.slice(0, 160),
+            c.nome, c.veiculo_id, cat, `Contrato ${numeroTexto(c.numero)}`, c.valor_centavos, venc, 'Lançado automaticamente pelo contrato do motorista.', cob, agora());
+          criadas++;
+        }
+        if (venc > dia) break; // já existe (ou acabou de nascer) a próxima a vencer
+      }
+    }
+  });
+  return criadas;
+}
+/** O financeiro do motorista no app: as faturas do aluguel e o caução dos contratos dele. */
+function financeiroDoMotorista(db, motorista) {
+  const dia = hoje();
+  const faturas = db.prepare(`SELECT l.id, l.origem, l.descricao, l.valor_centavos, l.valor_pago_centavos, l.vencimento, l.status, l.pago_em, c.numero, ve.placa, cb.periodo_de, cb.periodo_ate
+    FROM fin_lancamentos l LEFT JOIN contrato_cobrancas cb ON l.origem = 'aluguel' AND cb.id = l.origem_id
+    JOIN contratos c ON c.id = CASE WHEN l.origem = 'aluguel' THEN cb.contrato_id ELSE l.origem_id END
+    JOIN veiculos ve ON ve.id = c.veiculo_id
+    WHERE l.empresa_id = ? AND l.origem IN ('aluguel', 'caucao') AND l.status <> 'cancelado' AND c.motorista_id = ? ORDER BY (l.status = 'pago'), l.vencimento DESC LIMIT 200`).all(motorista.empresa_id, motorista.id)
+    .map((f) => ({ id: f.id, tipo: f.origem, contrato: numeroTexto(f.numero), placa: f.placa, valor_centavos: f.status === 'pago' ? f.valor_pago_centavos : f.valor_centavos, vencimento: f.vencimento,
+      periodo_de: f.periodo_de, periodo_ate: f.periodo_ate, pago_em: f.pago_em, situacao: f.status === 'pago' ? 'paga' : f.vencimento < dia ? 'vencida' : f.vencimento === dia ? 'hoje' : 'aberta' }));
+  const abertas = faturas.filter((f) => f.situacao !== 'paga');
+  const contratos = listar(db, motorista.empresa_id, { motoristaId: motorista.id }).filter((c) => c.situacao !== 'encerrado')
+    .map((c) => ({ numero: c.numero_texto, placa: c.placa, inicio: c.inicio, fim: c.fim, valor_centavos: c.valor_centavos, periodicidade: c.periodicidade, situacao: c.situacao }));
+  return { faturas, contratos, resumo: { aberto_centavos: abertas.reduce((s, f) => s + f.valor_centavos, 0), vencido_centavos: abertas.filter((f) => f.situacao === 'vencida').reduce((s, f) => s + f.valor_centavos, 0),
+    abertas: abertas.length } };
+}
+
 /** Liga ou desliga a renovação automática de um contrato em aberto. */
 function definirRenovacao(db, empresaId, id, ligar) {
   const c = buscar(db, empresaId, id);
@@ -286,6 +375,7 @@ function renovarAutomaticos(db, empresaId = null) {
       try { renovar(db, c.empresa_id, c.id, {}, null); feitos++; } catch { db.prepare('UPDATE contratos SET renovar_auto = 0 WHERE id = ?').run(c.id); } // não deu (ex.: outro contrato no período): fica para o gestor
     }
   }
+  gerarCobrancas(db, empresaId);
   return feitos;
 }
 function excluir(db, empresaId, id) {
@@ -293,6 +383,8 @@ function excluir(db, empresaId, id) {
   transacao(db, () => {
     db.prepare('UPDATE contratos SET renovacao_de = NULL WHERE renovacao_de = ?').run(c.id);
     sincronizarCaucao(db, empresaId, c.id, null, { remover: true });
+    db.prepare("DELETE FROM fin_lancamentos WHERE empresa_id = ? AND origem = 'aluguel' AND status = 'aberto' AND origem_id IN (SELECT id FROM contrato_cobrancas WHERE contrato_id = ?)").run(empresaId, c.id);
+    db.prepare('DELETE FROM contrato_cobrancas WHERE contrato_id = ? AND id NOT IN (SELECT origem_id FROM fin_lancamentos WHERE empresa_id = ? AND origem = \'aluguel\')').run(c.id, empresaId);
     db.prepare('DELETE FROM contratos WHERE id = ?').run(c.id);
   });
   require('./anexos').excluirDoDono(db, empresaId, 'contrato', c.id);
@@ -310,4 +402,4 @@ function motoristaNoDia(db, veiculoId, dia) {
     WHERE c.veiculo_id = ? AND c.inicio <= ? AND (c.encerrado_em IS NULL OR c.encerrado_em >= ?) ORDER BY c.inicio DESC LIMIT 1`).get(veiculoId, dia, dia) ?? null;
 }
 
-module.exports = { PRAZOS, PERIODOS, SITUACOES, AVISO_DIAS, somarMeses, situacao, listar, buscar, resumo, criar, atualizar, encerrar, saldoCaucao, renovar, definirRenovacao, renovarAutomaticos, excluir, excluirDe, motoristaNoDia };
+module.exports = { PRAZOS, PERIODOS, SITUACOES, AVISO_DIAS, somarMeses, situacao, listar, buscar, resumo, criar, atualizar, encerrar, saldoCaucao, gerarCobrancas, financeiroDoMotorista, renovar, definirRenovacao, renovarAutomaticos, excluir, excluirDe, motoristaNoDia };

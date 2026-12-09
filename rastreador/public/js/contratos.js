@@ -57,10 +57,16 @@ async function formContrato(ctx, cat, c, aoSalvar) {
     return [
       el('div', { class: 'duas' }, escolha('Veículo', 'veiculo_id', opV, c?.veiculo_id ?? Object.keys(opV)[0]), escolha('Motorista', 'motorista_id', opM, c?.motorista_id ?? Object.keys(opM)[0])),
       el('div', { class: 'tres' }, cInicio, selPrazo, cFim),
-      el('div', { class: 'tres' }, campo('Nº do contrato', { value: c ? c.numero_texto : 'gerado ao salvar', disabled: true }),
-        campo('Km na retirada (opcional)', { name: 'km_retirada', type: 'number', min: 0, value: c?.km_retirada ?? '' }),
-        el('div', { class: 'duas' }, campo('Valor do aluguel (R$)', { name: 'valor', inputmode: 'decimal', value: reaisCampo(c?.valor_centavos), placeholder: '0,00' }),
-          escolha('Ciclo do aluguel', 'periodicidade', CICLOS, c?.periodicidade ?? 'semanal'))),
+      el('div', { class: 'duas' }, campo('Nº do contrato', { value: c ? c.numero_texto : 'gerado ao salvar', disabled: true }),
+        campo('Km na retirada (opcional)', { name: 'km_retirada', type: 'number', min: 0, value: c?.km_retirada ?? '' })),
+      el('fieldset', { class: 'grupo-arquivos' }, el('legend', {}, 'Aluguel'),
+        el('div', { class: 'tres' }, campo('Valor do aluguel (R$)', { name: 'valor', inputmode: 'decimal', value: reaisCampo(c?.valor_centavos), placeholder: '0,00' }),
+          escolha('Ciclo do aluguel', 'periodicidade', CICLOS, c?.periodicidade ?? 'semanal'),
+          campo('Primeiro vencimento', { name: 'cobranca_inicio', type: 'date', value: c?.cobranca_inicio ?? '' })),
+        el('p', { class: 'pequeno mudo', style: 'margin:0' }, ctx.modulos?.gestao_frota
+          ? 'A cada ciclo o sistema lança sozinho a fatura do aluguel no Financeiro, em Contas a receber, e ela aparece para o motorista no aplicativo. Sem primeiro vencimento, a primeira fatura vence no dia da retirada. A baixa é feita no Financeiro quando o motorista pagar.'
+          : 'O valor fica registrado no contrato.'),
+        c && c.valor_centavos && !c.cobranca_inicio && ctx.modulos?.gestao_frota ? el('p', { class: 'pequeno', style: 'margin:6px 0 0' }, 'Este contrato ainda não gera faturas: informe o primeiro vencimento para começar a cobrança automática.') : null),
       marcar('Renovar automaticamente: ao chegar ao término, o sistema cria sozinho um novo contrato com o mesmo prazo', { name: 'renovar_auto', checked: Boolean(c?.renovar_auto) }),
       el('fieldset', { class: 'grupo-arquivos' }, el('legend', {}, 'Caução'),
         el('div', { class: 'duas' }, campo('Valor do caução (R$, opcional)', { name: 'caucao', inputmode: 'decimal', value: reaisCampo(c?.caucao_herdado ? null : c?.caucao_centavos), placeholder: '0,00' }),
