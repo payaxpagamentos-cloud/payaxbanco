@@ -591,7 +591,7 @@ async function telaMotoristas(ctx) {
     const l = await api.get(`${base(ctx)}/motoristas`);
     const hoje = hojeLocal();
     const comCaucao = l.filter((m) => m.caucao_centavos);
-    const DOCS = { cnh: 'CNH', endereco: 'Comprovante de endereço', foto_documento: 'Foto com o documento', caucao: 'Comprovante do caução' };
+    const DOCS = { cnh: ['CNH', 'CNH'], endereco: ['Endereço', 'Comprovante de endereço'], foto_documento: ['Foto c/ doc.', 'Foto com o documento'], caucao: ['Caução', 'Comprovante do caução'] };
     limpar(corpo, cartoesDocumentacao(l, { nome: 'Motoristas', icone: 'motoristas',
       extra: indicador('Caução recebido', dinheiro(comCaucao.reduce((t, m) => t + m.caucao_centavos, 0)), `${inteiro(comCaucao.length)} motorista(s)`, '', 'carteira') }),
     cartao(null, tabela(['Motorista', 'Contato', 'CNH', 'Validade', 'Veículos', '>Caução', 'Documentação', 'App', '^Ações'], l.map((m) => el('tr', { class: m.ativo ? '' : 'inativo' },
@@ -604,7 +604,7 @@ async function telaMotoristas(ctx) {
       td(m.veiculos ?? '—'),
       td(m.caucao_centavos ? [dinheiro(m.caucao_centavos), m.caucao_data ? el('div', { class: 'pequeno mudo' }, data(m.caucao_data)) : null] : '—', 'dir num'),
       td([etiquetaDocumentacao(m.pendencias), el('div', { class: 'linha', style: 'gap:4px;margin-top:4px;flex-wrap:wrap' },
-        Object.entries(DOCS).filter(([t]) => m.anexos?.[t]).map(([t, nome]) => el('button', { type: 'button', class: 'btn pequeno', title: `Abrir: ${nome}`, onclick: () => abrirAnexo(ctx, m.anexos[t]) }, nome.split(' ')[0])))]),
+        Object.entries(DOCS).filter(([t]) => m.anexos?.[t]).map(([t, [curto, nome]]) => el('button', { type: 'button', class: 'btn pequeno', title: `Abrir: ${nome}`, onclick: () => abrirAnexo(ctx, m.anexos[t]) }, curto)))]),
       td(m.app ? etiqueta(m.app_ultimo_acesso ? `entrou ${desde(m.app_ultimo_acesso)}` : 'com acesso', 'ok') : '—'),
       el('td', { class: 'acoes' }, pode(ctx) ? [botaoIcone('cadeado', 'Acesso ao app do motorista', () => formApp(m)), botaoIcone('editar', 'Editar', () => form(m)), botaoIcone('lixo', 'Excluir', async () => {
         if (!await confirmar('Excluir motorista', `Excluir ${m.nome}? Os veículos dele ficam sem motorista e os documentos arquivados são apagados.`, 'Excluir')) return;

@@ -74,11 +74,11 @@ export function arquivosDoFormulario(ctx, atuais = {}) {
       const novo = escolhidos.get(tipo);
       const guardado = atuais[tipo] && !tirar.has(atuais[tipo]);
       estado.replaceChildren(novo ? etiqueta(`novo: ${novo.name.slice(0, 28)}`, 'info') : guardado ? etiqueta('arquivado', 'ok') : etiqueta('não anexado', ''));
-      acoes.replaceChildren(
+      acoes.replaceChildren(...[
         guardado && !novo ? el('button', { type: 'button', class: 'btn pequeno', onclick: () => abrirAnexo(ctx, atuais[tipo]) }, 'Ver') : null,
         el('button', { type: 'button', class: 'btn pequeno', onclick: () => entrada.click() }, guardado || novo ? 'Trocar' : 'Anexar'),
         novo ? el('button', { type: 'button', class: 'btn pequeno', onclick: () => { escolhidos.delete(tipo); entrada.value = ''; desenhar(); } }, 'Desfazer')
-          : guardado ? el('button', { type: 'button', class: 'btn pequeno perigo', onclick: () => { tirar.add(atuais[tipo]); desenhar(); } }, 'Tirar') : null);
+          : guardado ? el('button', { type: 'button', class: 'btn pequeno perigo', onclick: () => { tirar.add(atuais[tipo]); desenhar(); } }, 'Tirar') : null].filter(Boolean));
     };
     entrada.addEventListener('change', async () => {
       const f = entrada.files?.[0];

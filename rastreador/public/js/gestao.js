@@ -723,7 +723,7 @@ async function telaDocumentos(ctx) {
       return d ? api.put(`${base(ctx)}/documentos/${d.id}`, corpo) : api.post(`${base(ctx)}/documentos`, corpo);
     }).then((r) => { if (r) { toast('Documento salvo.'); carregar(); } });
     // Arquivos guardados nos cadastros: o CRLV de cada veículo e, dos motoristas, CNH, comprovante de endereço, foto com o documento e caução.
-    const arquivados = el('div');
+    const arquivados = el('div', { style: 'margin-top:18px' });
     async function carregarArquivos() {
       const arqs = await api.get(`${base(ctx)}/anexos`);
       const tam = (b) => (b >= 1_000_000 ? `${(b / 1_000_000).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(b / 1000))} KB`);
