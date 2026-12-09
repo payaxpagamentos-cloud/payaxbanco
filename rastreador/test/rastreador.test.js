@@ -1706,9 +1706,10 @@ test('Rastreador', async (t) => {
       const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60, 1)]).toString('base64');
       assert.equal((await mot('POST', '/checklists', { itens: [{ id: 'pneus', ok: true }] })).status, 422);
       const itens = eu.checklist_itens.map((i) => ({ id: i.id, ok: i.id !== 'pneus', obs: i.id === 'pneus' ? 'estepe murcho' : undefined }));
-      assert.equal((await mot('POST', '/checklists', { itens, fotos: [Buffer.from('não é foto').toString('base64')] })).status, 422);
+      assert.equal((await mot('POST', '/checklists', { itens, km: 1, fotos: [Buffer.from('não é foto').toString('base64')] })).status, 422);
       const grande = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(1_600_000)]).toString('base64');
-      assert.match((await mot('POST', '/checklists', { itens, fotos: [grande] })).dados.erro, /grande demais/, 'corpo grande passa do limite geral e a foto é recusada pelo tamanho');
+      assert.match((await mot('POST', '/checklists', { itens, km: 1, fotos: [grande] })).dados.erro, /grande demais/, 'corpo grande passa do limite geral e a foto é recusada pelo tamanho');
+      assert.match((await mot('POST', '/checklists', { itens })).dados.erro, /Informe o km do painel/, 'km é obrigatório no checklist');
       const ck = await mot('POST', '/checklists', { itens, km: 120500, fotos: [`data:image/jpeg;base64,${jpeg}`] });
       assert.equal(ck.status, 201);
       assert.equal(ck.dados.aprovado, false);

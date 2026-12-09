@@ -22,7 +22,7 @@ const ITENS_CHECKLIST = [
   { id: 'freios', texto: 'Freios' },
   { id: 'lataria', texto: 'Lataria e vidros (sem avaria nova)' },
   { id: 'limpeza', texto: 'Limpeza' },
-  { id: 'documentos', texto: 'Documento do veículo e cartão' },
+  { id: 'documentos', texto: 'Documento do veículo' },
   { id: 'seguranca', texto: 'Extintor, triângulo e macaco' },
 ];
 const GRAVIDADES = { baixa: 'Baixa', media: 'Média', alta: 'Alta (não dá para rodar)' };
@@ -59,7 +59,8 @@ function checklist(db, m, veiculo, d) {
     v.exigir(r && typeof r.ok === 'boolean', `Responda o item "${i.texto}".`);
     return { id: i.id, texto: i.texto, ok: r.ok, obs: r.ok ? null : textoOpcional(r.obs, 'a observação', 200) };
   });
-  const km = d.km === undefined || d.km === null || d.km === '' ? null : v.inteiro(d.km, 'o km do painel', { min: 0, max: 9_999_999 });
+  v.exigir(d.km !== undefined && d.km !== null && d.km !== '', 'Informe o km do painel.');
+  const km = v.inteiro(d.km, 'o km do painel', { min: 0, max: 9_999_999 });
   const obs = textoOpcional(d.observacao, 'a observação', 500);
   const lista = fotos.conferir(d.fotos);
   const aprovado = itens.every((i) => i.ok);

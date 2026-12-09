@@ -189,13 +189,14 @@ function telaChecklist() {
       el('button', { type: 'button', class: 'opcao-problema', onclick: () => marcar(false) }, icone('fechar'), 'Problema')), obs);
     return linha;
   }));
-  const km = el('input', { inputmode: 'numeric', maxlength: 8, placeholder: 'Opcional' });
+  const km = el('input', { inputmode: 'numeric', maxlength: 8, placeholder: 'Obrigatório', required: true });
   const tudoOk = el('button', { type: 'button', class: 'btn pequeno', onclick: () => lista.querySelectorAll('.opcao-ok').forEach((b) => b.click()) }, 'Marcar tudo OK');
   const erro = el('div');
   const enviar = el('button', { class: 'btn primario largo', type: 'button' }, 'Enviar checklist');
   enviar.addEventListener('click', () => enviarForm(enviar, erro, async () => {
     const itens = dados.checklist_itens.map((i) => respostas.get(i.id)).filter(Boolean);
     if (itens.length < dados.checklist_itens.length) throw new Error('Responda todos os itens (OK ou Problema).');
+    if (!km.value.replace(/\D/g, '')) throw new Error('Informe o km do painel.');
     const r = await chamar('POST', '/checklists', { veiculo_id: ve.valor(), km: km.value.replace(/\D/g, '') || null, fotos,
       itens: itens.map((i) => ({ id: i.id, ok: i.ok, obs: i.ok ? undefined : i.obs.value })) });
     feito(r.aprovado ? 'Checklist enviado' : 'Checklist enviado com problema', r.aprovado ? 'Tudo certo. Boa viagem!' : 'O gestor foi avisado dos itens com problema.');
