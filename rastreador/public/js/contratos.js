@@ -15,8 +15,9 @@ import { arquivosDoFormulario, abrirAnexo } from './anexos.js';
 const base = (ctx) => `/empresas/${ctx.empresaId}`;
 const pode = (ctx) => !ctx.somenteLeitura;
 const CICLOS = { semanal: 'Semanal', quinzenal: 'Quinzenal', mensal: 'Mensal' };
-const TOM = { agendado: 'info', vigente: 'ok', vencendo: 'aviso', vencido: 'erro', encerrado: '' };
+const TOM = { aguardando_aceite: 'aviso', agendado: 'info', vigente: 'ok', vencendo: 'aviso', vencido: 'erro', encerrado: '' };
 const quando = (c) => (c.renovar_auto && ['vigente', 'vencendo'].includes(c.situacao) && !c.renovado ? `renova sozinho em ${data(c.fim)}` : c.renovado && c.situacao !== 'encerrado' ? `já renovado; este termina em ${data(c.fim)}` : c.situacao === 'encerrado' ? (c.motivo_fim === 'renovado' ? 'renovado' : `devolvido em ${data(c.encerrado_em)}`)
+  : c.situacao === 'aguardando_aceite' ? 'entra em vigor quando o motorista aceitar no app'
   : c.situacao === 'agendado' ? `começa em ${data(c.inicio)}`
     : c.dias < 0 ? `venceu há ${-c.dias} dia(s)` : c.dias === 0 ? 'vence hoje' : `vence em ${c.dias} dia(s)`);
 /** Fim do contrato a partir da retirada e do prazo em meses (o servidor refaz a conta ao salvar). */
@@ -158,8 +159,9 @@ async function telaContratos(ctx) {
           td(el('strong', { class: 'num' }, c.numero_texto)),
           td([etiqueta(d.situacoes[c.situacao], TOM[c.situacao]), el('div', { class: 'pequeno mudo' }, quando(c))]),
           td([el('strong', {}, placa(c.placa)), c.veiculo ? el('div', { class: 'pequeno mudo' }, c.veiculo) : null]),
-          td([c.motorista, c.situacao === 'encerrado' || c.renovado ? null : el('div', { class: 'pequeno' }, c.aceite_em
-            ? etiqueta(`aceito no app em ${data(c.aceite_em.slice(0, 10))}`, 'ok') : etiqueta('aguardando aceite', 'aviso'))]),
+          td([c.motorista, c.situacao === 'encerrado' || c.renovado || c.situacao === 'aguardando_aceite' ? null : el('div', { class: 'pequeno' }, c.aceite_em
+            ? etiqueta(`aceito no app em ${data(c.aceite_em.slice(0, 10))}`, 'ok')
+            : etiqueta(c.vigor_em ? 'condições mudaram: novo aceite pendente' : 'sem aceite no app', 'aviso'))]),
           td([data(c.inicio), c.km_retirada !== null ? el('div', { class: 'pequeno mudo' }, `${inteiro(c.km_retirada)} km`) : null]),
           td([c.nome_prazo, c.situacao !== 'encerrado' && !c.renovado ? el('div', { class: 'pequeno' }, pode(ctx)
             ? el('button', { type: 'button', class: `btn pequeno${c.renovar_auto ? ' primario' : ''}`, title: c.renovar_auto ? 'Clique para desligar a renovação automática' : 'Clique para o contrato se renovar sozinho no término',

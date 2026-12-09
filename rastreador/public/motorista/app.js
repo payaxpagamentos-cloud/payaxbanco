@@ -353,7 +353,7 @@ async function telaMultas() {
 }
 
 // ---------- Contrato: as condições, o arquivo assinado e o aceite do motorista ----------
-const SIT_CONTRATO = { agendado: ['começa em breve', 'info'], vigente: ['em vigor', 'ok'], vencendo: ['vence em breve', 'aviso'], vencido: ['vencido', 'erro'] };
+const SIT_CONTRATO = { aguardando_aceite: ['aguardando aceite', 'aviso'], agendado: ['começa em breve', 'info'], vigente: ['em vigor', 'ok'], vencendo: ['vence em breve', 'aviso'], vencido: ['vencido', 'erro'] };
 const CICLO_CONTRATO = { semanal: 'por semana', quinzenal: 'por quinzena', mensal: 'por mês' };
 async function abrirContrato(id) {
   const janela = window.open('', '_blank');
@@ -393,6 +393,7 @@ async function telaContrato() {
       c.aceite_em
         ? el('div', { class: 'aceite-feito' }, icone('check'), el('span', {}, `Você aceitou este contrato em ${diaBr(c.aceite_em.slice(0, 10))} às ${new Date(c.aceite_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.`))
         : el('div', { class: 'aceite' },
+          c.situacao === 'aguardando_aceite' ? el('p', { class: 'pequeno', style: 'margin:0 0 8px' }, 'O contrato entra em vigor assim que você aceitar.') : null,
           el('label', { class: 'aceite-marcar' }, concordo, el('span', {}, 'Li e concordo com as condições deste contrato.')), erro, aceitar));
   }) : el('section', { class: 'cartao' }, el('p', { class: 'mudo', style: 'margin:0' }, 'Nenhum contrato em seu nome no momento.')));
 }

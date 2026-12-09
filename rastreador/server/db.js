@@ -1118,7 +1118,9 @@ function migrar(db) {
   const NOVAS = {
     veiculos: { chassi: 'TEXT', bloqueio_desativado: 'INTEGER NOT NULL DEFAULT 0', multas_auto: 'INTEGER NOT NULL DEFAULT 0', renavam: 'TEXT', multas_consulta_em: 'TEXT', teste_bloqueio_ok: 'INTEGER', teste_bloqueio_em: 'TEXT', consumo_km_l: 'REAL', sumico_alertado: 'INTEGER NOT NULL DEFAULT 0', estacionado_auto: 'INTEGER NOT NULL DEFAULT 0', codigo_qr: 'TEXT' },
     // aceite_*: quando o motorista leu e aceitou o contrato no app (e de que endereço e aparelho).
-    contratos: { renovar_auto: 'INTEGER NOT NULL DEFAULT 0', cobranca_inicio: 'TEXT', aceite_em: 'TEXT', aceite_ip: 'TEXT', aceite_dispositivo: 'TEXT' },
+    contratos: { renovar_auto: 'INTEGER NOT NULL DEFAULT 0', cobranca_inicio: 'TEXT', aceite_em: 'TEXT', aceite_ip: 'TEXT', aceite_dispositivo: 'TEXT',
+      // exige_aceite: contrato que só entra em vigor no aceite do motorista (vigor_em = quando entrou). Os antigos seguem como estavam.
+      exige_aceite: 'INTEGER NOT NULL DEFAULT 0', vigor_em: 'TEXT' },
     empresas: { contrato_seq: 'INTEGER NOT NULL DEFAULT 0', preco_combustivel_centavos: 'INTEGER NOT NULL DEFAULT 0', ocioso_l_h: 'REAL NOT NULL DEFAULT 0.8', app_ranking: 'INTEGER NOT NULL DEFAULT 0',
       plano_nome: 'TEXT', plano_valor_centavos: 'INTEGER', atend_whatsapp: 'TEXT', atend_telefone: 'TEXT', atend_horario: 'TEXT',
       multas_auto_dias: 'INTEGER NOT NULL DEFAULT 0', multas_auto_tipo: "TEXT NOT NULL DEFAULT 'completa'",
@@ -1148,6 +1150,11 @@ function migrar(db) {
     for (const [nome, def] of Object.entries(cols)) {
       if (tem.has(nome)) continue;
       db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${nome} ${def}`);
+      if (tabela === 'contratos' && nome === 'vigor_em') {
+        db.exec('UPDATE contratos SET vigor_em = aceite_em WHERE aceite_em IS NOT NULL');
+        // A demonstração passa a mostrar o fluxo novo: sem aceite, fica aguardando.
+        if (colunas('empresas').has('demo')) db.exec('UPDATE contratos SET exige_aceite = 1 WHERE vigor_em IS NULL AND encerrado_em IS NULL AND empresa_id IN (SELECT id FROM empresas WHERE demo = 1)');
+      }
       // Os rastreadores que já estavam instalados não são reconfigurados sozinhos (o gestor pode ter escolhido outro sono ou
       // perfil): a configuração automática vale só para aparelho novo ou trocado.
       if (tabela === 'rastreadores' && nome === 'configurado_em') {

@@ -1220,6 +1220,13 @@ test('Rastreador', async (t) => {
         // Contrato antigo de 3 meses que já venceu e não foi devolvido
         const c1 = await api.post(`${base()}/contratos`, { veiculo_id: veiculo, motorista_id: m1, inicio: menos(120), prazo_meses: 3, valor_centavos: 60000, periodicidade: 'semanal', cobranca_inicio: menos(120) }, cliente);
         assert.equal(c1.status, 201);
+        // Só entra em vigor no aceite do motorista: até lá fica aguardando e não gera aluguel
+        const aceito = (id) => ct.aceitar(api.db, { id: api.db.prepare('SELECT motorista_id FROM contratos WHERE id = ?').get(id).motorista_id, empresa_id: empresa }, id);
+        assert.equal(ct.buscar(api.db, empresa, c1.dados.id).situacao, 'aguardando_aceite');
+        assert.equal(api.db.prepare("SELECT COUNT(*) AS n FROM fin_lancamentos l JOIN contrato_cobrancas cb ON cb.id = l.origem_id WHERE l.origem = 'aluguel' AND cb.contrato_id = ?").get(c1.dados.id).n, 0, 'sem aceite, sem aluguel');
+        assert.equal(ct.resumo(api.db, empresa).veiculos_livres, ct.resumo(api.db, empresa).veiculos - 1, 'aguardando aceite o carro já não está livre');
+        aceito(c1.dados.id);
+        assert.ok(ct.buscar(api.db, empresa, c1.dados.id).vigor_em, 'o aceite põe em vigor');
         // Aluguel: uma fatura por ciclo (toda semana, desde a retirada) no contas a receber, mais a próxima a vencer; nunca em dobro
         const alugueis = (id) => api.db.prepare(`SELECT l.id, l.descricao, l.valor_centavos, l.vencimento, l.status, cb.periodo_ate FROM fin_lancamentos l JOIN contrato_cobrancas cb ON cb.id = l.origem_id
           WHERE l.origem = 'aluguel' AND cb.contrato_id = ? ORDER BY l.vencimento`).all(id);
@@ -1278,6 +1285,8 @@ test('Rastreador', async (t) => {
         // Renovar: o antigo encerra no fim dele e o novo começa no dia seguinte
         const rn = await api.post(`${base()}/contratos/${c1.dados.id}/renovar`, { prazo_meses: 6 }, cliente);
         assert.equal(rn.status, 201);
+        assert.equal(ct.buscar(api.db, empresa, rn.dados.id).situacao, 'aguardando_aceite', 'renovação pelo gestor: o motorista aceita as condições novas');
+        aceito(rn.dados.id);
         lista = (await api.get(`${base()}/contratos`, cliente)).dados;
         const novo = lista.contratos.find((c) => c.id === rn.dados.id);
         // Renovou: o aluguel do contrato antigo para no término dele e o novo segue no mesmo ritmo, sem buraco nem dobra
@@ -1332,17 +1341,24 @@ test('Rastreador', async (t) => {
         const amanha = require('../server/lib/datas').somarDias(dia, 1);
         const c3 = await api.post(`${base()}/contratos`, { veiculo_id: veiculo, motorista_id: m2, inicio: amanha, prazo_meses: '', fim: require('../server/lib/datas').somarDias(dia, 20) }, cliente);
         assert.equal(c3.status, 201);
+        assert.equal((await api.get(`${base()}/contratos/${c3.dados.id}`, cliente)).dados.situacao, 'aguardando_aceite');
+        aceito(c3.dados.id);
         assert.equal((await api.get(`${base()}/contratos/${c3.dados.id}`, cliente)).dados.situacao, 'agendado');
         // Número excluído não volta: o próximo contrato continua a sequência
         assert.equal((await api.del(`${base()}/contratos/${c3.dados.id}`, undefined, cliente)).status, 204);
         const c4 = await api.post(`${base()}/contratos`, { veiculo_id: veiculo, motorista_id: m2, inicio: amanha, prazo_meses: 3 }, cliente);
         assert.equal((await api.get(`${base()}/contratos/${c4.dados.id}`, cliente)).dados.numero, v1.numero + 3);
+        aceito(c4.dados.id);
         // Renovação automática: no fim, o sistema cria o próximo sozinho, com o mesmo prazo e número novo, até alcançar hoje
         {
           const segundo = api.db.prepare('SELECT id, motorista_id FROM veiculos WHERE empresa_id = ? AND id <> ? LIMIT 1').get(empresa, veiculo);
           const outro = segundo.id;
           const ca = await api.post(`${base()}/contratos`, { veiculo_id: outro, motorista_id: m1, inicio: menos(100), prazo_meses: 1, renovar_auto: true, caucao_centavos: 50000 }, cliente);
           assert.equal(ca.status, 201);
+          ct.renovarAutomaticos(api.db, empresa);
+          assert.equal(ct.listar(api.db, empresa, { veiculoId: outro }).length, 1, 'sem aceite não renova sozinho');
+          aceito(ca.dados.id);
+          ct.renovarAutomaticos(api.db, empresa);
           const doCarro = async () => (await api.get(`${base()}/contratos?veiculo_id=${outro}`, cliente)).dados.contratos;
           const serie = await doCarro();
           assert.ok(serie.length >= 4, 'um contrato por mês até hoje');
@@ -1350,6 +1366,7 @@ test('Rastreador', async (t) => {
           assert.equal(emCurso.length, 1);
           assert.equal(emCurso[0].situacao, 'vigente', 'com renovação automática não entra em "vence em breve"');
           assert.equal(emCurso[0].renovar_auto, 1);
+          assert.ok(emCurso[0].vigor_em && emCurso[0].aceite_em, 'a renovação automática repete as condições aceitas: segue em vigor');
           assert.equal(new Set(serie.map((c) => c.numero)).size, serie.length, 'números sem repetir');
           assert.equal(api.db.prepare("SELECT COUNT(*) AS n FROM fin_lancamentos WHERE origem = 'caucao' AND origem_id IN (SELECT id FROM contratos WHERE veiculo_id = ?)").get(outro).n, 1, 'o caução não se repete nas renovações');
           // Desligar: passa a avisar e não renova mais sozinho
@@ -1919,11 +1936,10 @@ test('demonstração: motorista demo oculto, só para pré-visualizar o app', as
     assert.equal(lg.status, 200);
     const eu = (await req('GET', '/motorista/eu', undefined, lg.dados.token)).dados;
     assert.equal(eu.gestao_frota, true);
-    // No financeiro do app há a fatura da semana e o caução; nunca a lista inteira
-    const fin = (await req('GET', '/motorista/financeiro', undefined, lg.dados.token)).dados;
-    assert.ok(fin.faturas.some((f) => f.tipo === 'aluguel') && fin.faturas.some((f) => f.tipo === 'caucao'));
-    assert.equal(fin.faturas.filter((f) => f.tipo === 'aluguel').length, 1, 'só a fatura da semana');
-    assert.ok(fin.resumo.atrasadas >= 1 && fin.contratos.length === 1);
+    // Antes do aceite o contrato fica aguardando e não há aluguel, só o caução
+    const antes = (await req('GET', '/motorista/financeiro', undefined, lg.dados.token)).dados;
+    assert.ok(!antes.faturas.some((f) => f.tipo === 'aluguel') && antes.faturas.some((f) => f.tipo === 'caucao'));
+    assert.equal((await req('GET', '/motorista/contratos', undefined, lg.dados.token)).dados.contratos[0].situacao, 'aguardando_aceite');
     // Contrato no app: o motorista vê as condições e aceita; o gestor vê o aceite; mudou a condição, aceita de novo
     const ctLib = require('../server/lib/contratos');
     const tk = lg.dados.token;
@@ -1936,6 +1952,12 @@ test('demonstração: motorista demo oculto, só para pré-visualizar o app', as
     assert.equal(ac.status, 200); assert.ok(ac.dados.aceite_em);
     assert.equal((await req('POST', `/motorista/contratos/${meus[0].id}/aceite`, {}, tk)).dados.aceite_em, ac.dados.aceite_em, 'aceitar de novo não muda a data');
     assert.equal((await req('GET', '/motorista/eu', undefined, tk)).dados.contratos_pendentes, 0);
+    assert.equal((await req('GET', '/motorista/contratos', undefined, tk)).dados.contratos[0].situacao, 'vigente', 'aceitou: entrou em vigor');
+    // No financeiro do app há a fatura da semana e o caução; nunca a lista inteira
+    const fin = (await req('GET', '/motorista/financeiro', undefined, tk)).dados;
+    assert.ok(fin.faturas.some((f) => f.tipo === 'aluguel') && fin.faturas.some((f) => f.tipo === 'caucao'));
+    assert.equal(fin.faturas.filter((f) => f.tipo === 'aluguel').length, 1, 'só a fatura da semana');
+    assert.ok(fin.resumo.atrasadas >= 1 && fin.contratos.length === 1);
     const empD = db.prepare('SELECT empresa_id FROM contratos WHERE id = ?').get(meus[0].id).empresa_id;
     const gravado = db.prepare('SELECT aceite_ip, aceite_dispositivo FROM contratos WHERE id = ?').get(meus[0].id);
     assert.ok(gravado.aceite_ip, 'guarda o endereço do aceite');

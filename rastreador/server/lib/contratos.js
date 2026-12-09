@@ -22,7 +22,7 @@ const v = require('./validacao');
 const PRAZOS = { 1: '1 mês', 3: '3 meses', 6: '6 meses', 12: '1 ano', 24: '2 anos' };
 const PERIODOS = { semanal: 'por semana', quinzenal: 'por quinzena', mensal: 'por mês' };
 const br = (d) => d.split('-').reverse().join('/');
-const SITUACOES = { agendado: 'Agendado', vigente: 'Vigente', vencendo: 'Vence em breve', vencido: 'Vencido', encerrado: 'Encerrado' };
+const SITUACOES = { aguardando_aceite: 'Aguardando aceite', agendado: 'Agendado', vigente: 'Vigente', vencendo: 'Vence em breve', vencido: 'Vencido', encerrado: 'Encerrado' };
 const AVISO_DIAS = 30;
 
 /** Soma meses a uma data AAAA-MM-DD (dia 31 + 1 mês cai no último dia do mês seguinte). */
@@ -38,6 +38,8 @@ function situacao(c, dia = hoje()) {
   // Renovado antes do fim: segue valendo até o término dele (o novo contrato começa no dia seguinte).
   const renovadoEmCurso = c.motivo_fim === 'renovado' && c.encerrado_em >= dia;
   if (c.encerrado_em && !renovadoEmCurso) return 'encerrado';
+  // Contrato novo só entra em vigor depois que o motorista aceita no app (até lá não gera aluguel).
+  if (c.exige_aceite && !c.vigor_em) return 'aguardando_aceite';
   if (c.inicio > dia) return 'agendado';
   if (renovadoEmCurso) return 'vigente';
   if (c.fim < dia) return 'vencido';
@@ -75,9 +77,10 @@ function listar(db, empresaId, { veiculoId, motoristaId, situacao: sit } = {}) {
 function resumo(db, empresaId, lista = listar(db, empresaId)) {
   const n = (s) => lista.filter((c) => c.situacao === s).length;
   const abertos = lista.filter((c) => ['vigente', 'vencendo', 'vencido'].includes(c.situacao));
+  const ocupando = lista.filter((c) => c.situacao === 'aguardando_aceite' && c.inicio <= hoje()); // o carro já está com o motorista
   const veiculos = db.prepare('SELECT COUNT(*) AS n FROM veiculos WHERE empresa_id = ? AND ativo = 1').get(empresaId).n;
   return { vigentes: n('vigente') + n('vencendo'), vencendo: n('vencendo'), vencidos: n('vencido'), agendados: n('agendado'), encerrados: n('encerrado'),
-    veiculos, veiculos_livres: Math.max(0, veiculos - new Set(abertos.map((c) => c.veiculo_id)).size),
+    veiculos, veiculos_livres: Math.max(0, veiculos - new Set([...abertos, ...ocupando].map((c) => c.veiculo_id)).size),
     // Contratos em andamento (ou agendados) que o motorista ainda não aceitou no app.
     aguardando_aceite: lista.filter((c) => c.situacao !== 'encerrado' && !c.renovado && !c.aceite_em).length,
     valor_mensal_centavos: abertos.reduce((s, c) => s + Math.round((c.valor_centavos ?? 0) * ({ semanal: 52 / 12, quinzenal: 26 / 12, mensal: 1 }[c.periodicidade] ?? 0)), 0),
@@ -209,6 +212,7 @@ function criar(db, empresaId, d, usuarioId) {
     const id = Number(db.prepare(`INSERT INTO contratos (empresa_id, veiculo_id, motorista_id, numero, inicio, prazo_meses, fim, km_retirada, valor_centavos, periodicidade, caucao_centavos, caucao_data, renovar_auto, cobranca_inicio, observacao, criado_por, criado_em)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(empresaId, x.veiculo_id, x.motorista_id, proximoNumero(db, empresaId), x.inicio, x.prazo_meses, x.fim, x.km_retirada, x.valor_centavos, x.periodicidade, x.caucao_centavos, x.caucao_data, x.renovar_auto, x.cobranca_inicio, x.observacao, usuarioId ?? null, agora()).lastInsertRowid);
     refletirNoVeiculo(db, x);
+    db.prepare('UPDATE contratos SET exige_aceite = 1 WHERE id = ?').run(id); // entra em vigor no aceite do motorista
     sincronizarCaucao(db, empresaId, id, usuarioId);
     gerarCobrancas(db, empresaId);
     return id;
@@ -275,7 +279,7 @@ function encerrar(db, empresaId, id, d = {}) {
   });
 }
 /** Renovação: o contrato atual é encerrado no fim dele e nasce outro, do dia seguinte, com o novo prazo (mesmo veículo e motorista). */
-function renovar(db, empresaId, id, d = {}, usuarioId) {
+function renovar(db, empresaId, id, d = {}, usuarioId, { automatica = false } = {}) {
   const c = buscar(db, empresaId, id);
   if (c.encerrado_em) throw new ErroNegocio('Este contrato já foi encerrado.', 409);
   const inicio = somarDias(c.fim, 1);
@@ -291,6 +295,11 @@ function renovar(db, empresaId, id, d = {}, usuarioId) {
     const novo = Number(db.prepare(`INSERT INTO contratos (empresa_id, veiculo_id, motorista_id, numero, inicio, prazo_meses, fim, valor_centavos, periodicidade, renovar_auto, cobranca_inicio, observacao, renovacao_de, criado_por, criado_em)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(empresaId, x.veiculo_id, x.motorista_id, proximoNumero(db, empresaId), x.inicio, x.prazo_meses, x.fim, x.valor_centavos, x.periodicidade, x.renovar_auto, x.cobranca_inicio, x.observacao, c.id, usuarioId ?? null, agora()).lastInsertRowid);
     refletirNoVeiculo(db, x);
+    // Renovação pelo gestor: condições novas, o motorista aceita de novo (até lá fica aguardando aceite). A automática repete as
+    // mesmas condições já aceitas: segue em vigor e leva o aceite do contrato anterior.
+    if (automatica) db.prepare('UPDATE contratos SET exige_aceite = ?, vigor_em = ?, aceite_em = ?, aceite_ip = ?, aceite_dispositivo = ? WHERE id = ?')
+      .run(c.exige_aceite ?? 0, c.vigor_em ? agora() : null, c.aceite_em ?? null, c.aceite_ip ?? null, c.aceite_dispositivo ?? null, novo);
+    else db.prepare('UPDATE contratos SET exige_aceite = 1 WHERE id = ?').run(novo);
     // Aluguel já lançado para depois do término do contrato antigo (ele estava vencido e o carro seguia com o motorista) passa para o
     // contrato novo: o que está em aberto é refeito com o número e o valor novos; o que já foi recebido fica e não é cobrado de novo.
     for (const cb of db.prepare(`SELECT cb.id, l.id AS lanc, l.status FROM contrato_cobrancas cb LEFT JOIN fin_lancamentos l ON l.origem = 'aluguel' AND l.origem_id = cb.id AND l.empresa_id = cb.empresa_id
@@ -323,6 +332,7 @@ function gerarCobrancas(db, empresaId = null) {
   const dia = hoje();
   const lista = db.prepare(`SELECT c.*, ve.placa, mo.nome FROM contratos c JOIN veiculos ve ON ve.id = c.veiculo_id JOIN motoristas mo ON mo.id = c.motorista_id
     JOIN empresas e ON e.id = c.empresa_id WHERE e.gestao_frota = 1 AND e.status <> 'excluida' AND c.valor_centavos > 0 AND c.cobranca_inicio IS NOT NULL AND c.periodicidade IS NOT NULL
+      AND (c.exige_aceite = 0 OR c.vigor_em IS NOT NULL)
       AND (c.encerrado_em IS NULL OR c.encerrado_em >= c.cobranca_inicio)${empresaId ? ' AND c.empresa_id = ?' : ''}`).all(...(empresaId ? [empresaId] : []));
   let criadas = 0;
   transacao(db, () => {
@@ -384,10 +394,12 @@ function aceitar(db, motorista, id, { ip = null, dispositivo = null } = {}) {
   if (c.situacao === 'encerrado' || c.renovado) throw new ErroNegocio('Este contrato já foi encerrado.', 409);
   if (c.aceite_em) return { aceite_em: c.aceite_em };
   const quando = agora();
-  db.prepare('UPDATE contratos SET aceite_em = ?, aceite_ip = ?, aceite_dispositivo = ? WHERE id = ?')
-    .run(quando, ip ? String(ip).slice(0, 64) : null, dispositivo ? String(dispositivo).slice(0, 200) : null, c.id);
+  // O primeiro aceite põe o contrato em vigor (e começa o aluguel); um aceite novo, depois de mudar as condições, só renova o "de acordo".
+  db.prepare('UPDATE contratos SET aceite_em = ?, vigor_em = COALESCE(vigor_em, ?), aceite_ip = ?, aceite_dispositivo = ? WHERE id = ?')
+    .run(quando, quando, ip ? String(ip).slice(0, 64) : null, dispositivo ? String(dispositivo).slice(0, 200) : null, c.id);
   require('./notificacoes').avisar(db, c.empresa_id, 'app_motorista', { titulo: `Contrato aceito · ${c.placa}`,
-    texto: `${c.motorista} aceitou o contrato nº ${c.numero_texto} pelo app.`, caminho: `/empresa/${c.empresa_id}/contratos` });
+    texto: `${c.motorista} aceitou o contrato nº ${c.numero_texto} pelo app.${c.vigor_em ? '' : ' Ele entrou em vigor.'}`, caminho: `/empresa/${c.empresa_id}/contratos` });
+  if (!c.vigor_em) gerarCobrancas(db, c.empresa_id);
   return { aceite_em: quando };
 }
 /** O arquivo do contrato assinado, para o próprio motorista abrir no app. */
@@ -413,10 +425,10 @@ function renovarAutomaticos(db, empresaId = null) {
   const dia = hoje();
   let feitos = 0;
   for (let volta = 0; volta < 60; volta++) {
-    const vencidos = db.prepare(`SELECT id, empresa_id FROM contratos WHERE renovar_auto = 1 AND encerrado_em IS NULL AND fim < ?${empresaId ? ' AND empresa_id = ?' : ''}`).all(...(empresaId ? [dia, empresaId] : [dia]));
+    const vencidos = db.prepare(`SELECT id, empresa_id FROM contratos WHERE renovar_auto = 1 AND encerrado_em IS NULL AND (exige_aceite = 0 OR vigor_em IS NOT NULL) AND fim < ?${empresaId ? ' AND empresa_id = ?' : ''}`).all(...(empresaId ? [dia, empresaId] : [dia]));
     if (!vencidos.length) break;
     for (const c of vencidos) {
-      try { renovar(db, c.empresa_id, c.id, {}, null); feitos++; } catch { db.prepare('UPDATE contratos SET renovar_auto = 0 WHERE id = ?').run(c.id); } // não deu (ex.: outro contrato no período): fica para o gestor
+      try { renovar(db, c.empresa_id, c.id, {}, null, { automatica: true }); feitos++; } catch { db.prepare('UPDATE contratos SET renovar_auto = 0 WHERE id = ?').run(c.id); } // não deu (ex.: outro contrato no período): fica para o gestor
     }
   }
   gerarCobrancas(db, empresaId);
