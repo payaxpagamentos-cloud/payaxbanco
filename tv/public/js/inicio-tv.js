@@ -1,5 +1,5 @@
 import { arte } from './api.js';
-import { el, limpar, icone, repetir, hora, CATEGORIAS_CANAL, ORDEM_CATEGORIAS } from './ui.js';
+import { el, limpar, icone, hora, CATEGORIAS_CANAL, ORDEM_CATEGORIAS } from './ui.js';
 import { programaNoAr, andamentoDoPrograma, canaisNoAr } from './no-ar.js';
 
 /**
@@ -444,9 +444,13 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
     };
   };
 
-  const pintar = () => {
+  // Trocar o quadro na mão (pontinho ou dedo) recomeça a contagem da troca automática.
+  let rearmar = () => {};
+  /** @param {'direita'|'esquerda'|null} veio  de que lado o quadro entra, quando foi o dedo que puxou */
+  const pintar = (veio = null) => {
     const q = quadros[i];
     const v = conteudoDoQuadro(q);
+    if (veio) caixa.dataset.veio = veio; else delete caixa.dataset.veio;
     const assistir = el('button', { class: 'btn claro grande' }, icone('tocar'), v.rotuloTocar);
     assistir.addEventListener('click', () => aoAssistir(v.tocar));
 
@@ -504,7 +508,7 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
       title: x.tipo === 'programa' ? `${x.programa} · ${x.canal.nome}`
         : x.tipo === 'noar' ? `No ar agora · ${x.canal.nome}`
           : x.tema === 'todos' ? 'Todos os canais' : nomeDoTema(x.tema),
-      onclick: () => { i = j; pintar(); },
+      onclick: () => { i = j; pintar(); rearmar(); },
     })));
   };
   pintar();
@@ -516,7 +520,6 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
   // de vez quando o foco está num canal do mosaico ou nos pontinhos, que são escolhas específicas.
   if (quadros.length > 1) {
     let ponteiro = false;
-    let primeira = true; // repetir() chama na hora; o primeiro quadro tem direito aos seus 7 s
     // A tela inicial pode ficar aberta por horas (a TV da sala parada nela). Quando um programa
     // anunciado termina, a vitrine busca a grade de novo — no máximo uma vez por minuto, e só
     // nesse caso. Até a resposta chegar, o quadro mostra o "a seguir", que já está na mão.
@@ -538,10 +541,11 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
     };
     caixa.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') ponteiro = true; });
     caixa.addEventListener('pointerleave', () => { ponteiro = false; });
-    registrarParada(repetir(() => {
-      if (primeira) { primeira = false; return; }
+    let dedo = null; // onde o dedo encostou, enquanto ele está na vitrine
+    const girar = () => {
+      if (document.hidden) return; // tela apagada ou outra aba: nem troca, nem busca a grade
       renovarSePreciso();
-      if (ponteiro || document.hidden) return;
+      if (ponteiro || dedo) return;
       const foco = document.activeElement;
       const dentro = caixa.contains(foco);
       if (dentro && !foco.closest('.vitrine-texto')) return; // escolhendo um canal ou cartaz: espera
@@ -549,7 +553,48 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
       i = (i + 1) % quadros.length;
       pintar();
       if (qual >= 0) caixa.querySelectorAll('.vitrine-texto button')[qual]?.focus({ preventScroll: true });
-    }, 7000));
+    };
+    // Cada quadro tem direito aos seus 7 s: a contagem recomeça quando a troca foi feita na mão,
+    // para o quadro que a pessoa escolheu não ir embora um segundo depois.
+    let parado = false;
+    let timer = null;
+    rearmar = () => {
+      clearTimeout(timer);
+      if (parado) return;
+      timer = setTimeout(() => {
+        rearmar();
+        try { girar(); } catch { /* a próxima volta tenta de novo */ }
+      }, 7000);
+    };
+    rearmar();
+    registrarParada(() => { parado = true; clearTimeout(timer); });
+
+    // Com o dedo: desliza para a esquerda e vem o próximo quadro; para a direita, volta o anterior.
+    // Só vale o gesto deitado e com alguma distância — rolar a página para baixo continua sendo
+    // rolar a página, e um toque num botão continua sendo um toque.
+    let deslizouEm = 0;
+    caixa.addEventListener('touchstart', (e) => {
+      const t = e.touches[0];
+      dedo = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+    }, { passive: true });
+    caixa.addEventListener('touchend', (e) => {
+      const de = dedo;
+      const t = e.changedTouches[0];
+      dedo = null;
+      rearmar();
+      if (!de || !t) return;
+      const dx = t.clientX - de.x;
+      const dy = t.clientY - de.y;
+      if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      deslizouEm = Date.now();
+      i = (i + (dx < 0 ? 1 : -1) + quadros.length) % quadros.length;
+      pintar(dx < 0 ? 'direita' : 'esquerda');
+    }, { passive: true });
+    caixa.addEventListener('touchcancel', () => { dedo = null; rearmar(); }, { passive: true });
+    // O dedo que deslizou não aperta o botão em que por acaso estava em cima.
+    caixa.addEventListener('click', (e) => {
+      if (Date.now() - deslizouEm < 400) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
   }
   return caixa;
 }

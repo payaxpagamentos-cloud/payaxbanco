@@ -1213,6 +1213,13 @@ body.tv .topo::before{ background: var(--bg-2); }
 
 .vitrine-texto{ padding: clamp(20px, 3.2vw, 48px); min-width: 0; animation: vitrine-entra .55s ease both; }
 @keyframes vitrine-entra{ from{ opacity: 0; transform: translateY(10px); } to{ opacity: 1; transform: none; } }
+/* Trocada com o dedo, a vitrine entra do lado de onde foi puxada. O gesto deitado é dela; o de
+   pé continua rolando a página. */
+.vitrine{ touch-action: pan-y; }
+.vitrine[data-veio] .vitrine-texto{ animation: vitrine-desliza .3s cubic-bezier(.2,.8,.2,1) both; }
+.vitrine[data-veio="direita"]{ --de: 44px; }
+.vitrine[data-veio="esquerda"]{ --de: -44px; }
+@keyframes vitrine-desliza{ from{ opacity: 0; transform: translateX(var(--de, 0)); } to{ opacity: 1; transform: none; } }
 .vitrine-selo{ display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 10px; border-radius: 999px;
   font-size: 11.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #fff; white-space: nowrap; max-width: 100%;
   background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.18); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
@@ -1459,7 +1466,7 @@ body.tv .vitrine-logo:focus .quadro{ box-shadow: 0 0 0 4px #fff, 0 22px 44px -20
 }
 @media (prefers-reduced-motion: reduce){
   .vitrine-fundo::after, .ponto-vivo{ animation: none; }
-  .vitrine-texto, .vitrine-logo, .vitrine-imagem{ animation: none; }
+  .vitrine-texto, .vitrine[data-veio] .vitrine-texto, .vitrine-logo, .vitrine-imagem{ animation: none; }
   img.suave{ transition: none; }
 }
 
