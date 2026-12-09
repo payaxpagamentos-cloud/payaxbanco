@@ -576,6 +576,7 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
     caixa.addEventListener('touchstart', (e) => {
       const t = e.touches[0];
       dedo = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+      deslizouEm = 0; // toque novo: o clique dele vale, mesmo logo depois de um deslize
     }, { passive: true });
     caixa.addEventListener('touchend', (e) => {
       const de = dedo;
@@ -591,7 +592,8 @@ export function vitrineDeCanais(canais, { aoAssistir, aoVerTema, registrarParada
       pintar(dx < 0 ? 'direita' : 'esquerda');
     }, { passive: true });
     caixa.addEventListener('touchcancel', () => { dedo = null; rearmar(); }, { passive: true });
-    // O dedo que deslizou não aperta o botão em que por acaso estava em cima.
+    // O dedo que deslizou não aperta o botão em que por acaso estava em cima. Só o clique que
+    // nasce daquele mesmo gesto é engolido; um toque seguinte, por mais rápido que venha, vale.
     caixa.addEventListener('click', (e) => {
       if (Date.now() - deslizouEm < 400) { e.preventDefault(); e.stopPropagation(); }
     }, true);
