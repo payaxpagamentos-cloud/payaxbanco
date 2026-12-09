@@ -31,7 +31,8 @@ export function fotoAnexo(ctx, id, nome = '', classe = 'foto-cadastro') {
   caixa.textContent = iniciais;
   if (id) {
     api.get(`${base(ctx)}/anexos/${id}`, { bruto: true }).then((r) => r.blob()).then((b) => {
-      const img = el('img', { alt: nome, src: URL.createObjectURL(b) });
+      const url = URL.createObjectURL(b);
+      const img = el('img', { alt: nome, src: url, onload: () => URL.revokeObjectURL(url) });
       caixa.textContent = ''; caixa.append(img);
     }).catch(() => { /* fica com as iniciais */ });
   }

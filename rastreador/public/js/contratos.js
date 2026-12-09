@@ -15,7 +15,7 @@ import { arquivosDoFormulario, abrirAnexo } from './anexos.js';
 const base = (ctx) => `/empresas/${ctx.empresaId}`;
 const pode = (ctx) => !ctx.somenteLeitura;
 const TOM = { agendado: 'info', vigente: 'ok', vencendo: 'aviso', vencido: 'erro', encerrado: '' };
-const quando = (c) => (c.situacao === 'encerrado' ? (c.motivo_fim === 'renovado' ? 'renovado' : `devolvido em ${data(c.encerrado_em)}`)
+const quando = (c) => (c.renovado && c.situacao !== 'encerrado' ? `já renovado; este termina em ${data(c.fim)}` : c.situacao === 'encerrado' ? (c.motivo_fim === 'renovado' ? 'renovado' : `devolvido em ${data(c.encerrado_em)}`)
   : c.situacao === 'agendado' ? `começa em ${data(c.inicio)}`
     : c.dias < 0 ? `venceu há ${-c.dias} dia(s)` : c.dias === 0 ? 'vence hoje' : `vence em ${c.dias} dia(s)`);
 /** Fim do contrato a partir da retirada e do prazo em meses (o servidor refaz a conta ao salvar). */
@@ -95,7 +95,7 @@ async function formRenovar(ctx, cat, c, aoSalvar) {
 
 async function formDevolver(ctx, c, aoSalvar) {
   const r = await formModal(`Devolução · ${placa(c.placa)}`, () => [
-    el('p', { class: 'mudo', style: 'margin:0' }, `Encerra o contrato de ${c.motorista} e deixa o veículo livre para outro motorista.`),
+    el('p', { class: 'mudo', style: 'margin:0' }, `Encerra o contrato nº ${c.numero_texto}, de ${c.motorista}, e deixa o veículo livre para outro motorista.${c.renovado ? ' A renovação que ainda não começou é cancelada.' : ''}`),
     el('div', { class: 'duas' }, campo('Data da devolução', { name: 'data', type: 'date', required: true, value: hojeLocal(), min: c.inicio, max: hojeLocal() }),
       campo('Km na devolução (opcional)', { name: 'km_devolucao', type: 'number', min: 0 })),
   ], async (d) => { await api.post(`${base(ctx)}/contratos/${c.id}/encerrar`, d); return true; }, { rotulo: 'Encerrar contrato' });
@@ -143,9 +143,9 @@ async function telaContratos(ctx) {
           el('td', { class: 'acoes' },
             c.anexo_id ? botaoIcone('relatorios', 'Abrir o contrato assinado', () => abrirAnexo(ctx, c.anexo_id)) : null,
             pode(ctx) && c.situacao !== 'encerrado' ? [
-              ['vencendo', 'vencido', 'vigente'].includes(c.situacao) ? botaoIcone('historico', 'Renovar o contrato', () => formRenovar(ctx, cat, c, carregar)) : null,
+              !c.renovado && ['vencendo', 'vencido', 'vigente'].includes(c.situacao) ? botaoIcone('historico', 'Renovar o contrato', () => formRenovar(ctx, cat, c, carregar)) : null,
               c.situacao !== 'agendado' ? botaoIcone('check', 'Devolução do veículo (encerrar)', () => formDevolver(ctx, c, carregar)) : null,
-              botaoIcone('editar', 'Editar', () => formContrato(ctx, cat, c, carregar))] : null,
+              !c.renovado ? botaoIcone('editar', 'Editar', () => formContrato(ctx, cat, c, carregar)) : null] : null,
             pode(ctx) ? botaoIcone('lixo', 'Excluir', async () => {
               if (!await confirmar('Excluir contrato', `Excluir o contrato nº ${c.numero_texto}, de ${c.motorista} com ${placa(c.placa)}? O histórico de quem estava com o veículo nesse período se perde. Para só encerrar, use a devolução.`, 'Excluir')) return;
               await api.del(`${base(ctx)}/contratos/${c.id}`); toast('Contrato excluído.'); carregar();

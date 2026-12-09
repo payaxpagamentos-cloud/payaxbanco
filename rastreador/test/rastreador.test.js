@@ -1206,6 +1206,11 @@ test('Rastreador', async (t) => {
         const ct = require('../server/lib/contratos');
         assert.equal(ct.somarMeses('2026-01-31', 1), '2026-02-28');
         assert.equal(ct.somarMeses('2026-06-15', 12), '2027-06-15');
+        // Renovado antes do fim: segue vigente até o término; depois dele (ou devolvido), encerrado
+        assert.equal(ct.situacao({ inicio: '2026-01-01', fim: '2026-12-31', encerrado_em: '2026-12-31', motivo_fim: 'renovado' }, '2026-06-01'), 'vigente');
+        assert.equal(ct.situacao({ inicio: '2026-01-01', fim: '2026-12-31', encerrado_em: '2026-12-31', motivo_fim: 'renovado' }, '2027-01-01'), 'encerrado');
+        assert.equal(ct.situacao({ inicio: '2026-01-01', fim: '2026-12-31', encerrado_em: '2026-05-01', motivo_fim: 'devolvido' }, '2026-06-01'), 'encerrado');
+        assert.equal(ct.situacao({ inicio: '2026-01-01', fim: '2026-06-20', encerrado_em: null }, '2026-06-01'), 'vencendo');
         const dia = require('../server/lib/datas').hoje();
         const menos = (n) => require('../server/lib/datas').somarDias(dia, -n);
         const fixo = api.db.prepare('SELECT motorista_id FROM veiculos WHERE id = ?').get(veiculo).motorista_id;
@@ -1273,7 +1278,16 @@ test('Rastreador', async (t) => {
         assert.equal((await api.del(`${base()}/contratos/${c3.dados.id}`, undefined, cliente)).status, 204);
         const c4 = await api.post(`${base()}/contratos`, { veiculo_id: veiculo, motorista_id: m2, inicio: amanha, prazo_meses: 3 }, cliente);
         assert.equal((await api.get(`${base()}/contratos/${c4.dados.id}`, cliente)).dados.numero, v1.numero + 3);
-        assert.equal((await api.get(`${base()}/contratos?situacao=abertos`, cliente)).dados.contratos.length, 1);
+        // Contrato em curso renovado e devolvido antes do fim: a renovação que nem começou é cancelada junto
+        api.db.prepare('UPDATE contratos SET inicio = ? WHERE id = ?').run(menos(10), c4.dados.id);
+        const r4 = await api.post(`${base()}/contratos/${c4.dados.id}/renovar`, { prazo_meses: 3 }, cliente);
+        assert.equal(r4.status, 201);
+        assert.equal((await api.get(`${base()}/contratos/${c4.dados.id}`, cliente)).dados.situacao, 'vigente');
+        assert.equal((await api.post(`${base()}/contratos/${c4.dados.id}/renovar`, {}, cliente)).status, 409, 'não renova duas vezes');
+        assert.equal((await api.post(`${base()}/contratos/${c4.dados.id}/encerrar`, { data: dia }, cliente)).status, 204);
+        assert.equal((await api.get(`${base()}/contratos/${r4.dados.id}`, cliente)).status, 404);
+        assert.equal((await api.get(`${base()}/contratos/${c4.dados.id}`, cliente)).dados.situacao, 'encerrado');
+        assert.equal((await api.get(`${base()}/contratos?situacao=abertos`, cliente)).dados.contratos.length, 0);
         // Excluir o motorista leva os contratos dele; a multa e o resto ficam
         assert.equal((await api.del(`${base()}/multas/${mu.dados.id}`, undefined, cliente)).status < 300, true);
         for (const m of [m1, m2]) assert.equal((await api.del(`${base()}/motoristas/${m}`, undefined, cliente)).status, 204);

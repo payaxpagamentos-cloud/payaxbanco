@@ -34,12 +34,15 @@ function somarMeses(dia, meses) {
 const diasEntre = (de, ate) => Math.round((Date.parse(`${ate}T12:00:00Z`) - Date.parse(`${de}T12:00:00Z`)) / 86_400_000);
 
 function situacao(c, dia = hoje()) {
-  if (c.encerrado_em) return 'encerrado';
+  // Renovado antes do fim: segue valendo até o término dele (o novo contrato começa no dia seguinte).
+  const renovadoEmCurso = c.motivo_fim === 'renovado' && c.encerrado_em >= dia;
+  if (c.encerrado_em && !renovadoEmCurso) return 'encerrado';
   if (c.inicio > dia) return 'agendado';
+  if (renovadoEmCurso) return 'vigente';
   if (c.fim < dia) return 'vencido';
   return diasEntre(dia, c.fim) <= AVISO_DIAS ? 'vencendo' : 'vigente';
 }
-const completo = (c, dia = hoje()) => ({ ...c, numero_texto: String(c.numero).padStart(4, '0'), situacao: situacao(c, dia), dias: diasEntre(dia, c.fim), nome_prazo: c.prazo_meses ? PRAZOS[c.prazo_meses] ?? `${c.prazo_meses} meses` : 'Prazo próprio' });
+const completo = (c, dia = hoje()) => ({ ...c, renovado: c.motivo_fim === 'renovado', numero_texto: String(c.numero).padStart(4, '0'), situacao: situacao(c, dia), dias: diasEntre(dia, c.fim), nome_prazo: c.prazo_meses ? PRAZOS[c.prazo_meses] ?? `${c.prazo_meses} meses` : 'Prazo próprio' });
 
 const SELECT = `SELECT c.*, ve.placa, ve.descricao AS veiculo, mo.nome AS motorista, mo.telefone AS motorista_telefone,
   (SELECT a.id FROM anexos a WHERE a.empresa_id = c.empresa_id AND a.dono = 'contrato' AND a.dono_id = c.id AND a.tipo = 'contrato') AS anexo_id,
@@ -167,12 +170,17 @@ function atualizar(db, empresaId, id, d, usuarioId) {
 /** Devolução do veículo: encerra o contrato na data informada e tira o motorista do cadastro do veículo. */
 function encerrar(db, empresaId, id, d = {}) {
   const c = buscar(db, empresaId, id);
-  if (c.encerrado_em) throw new ErroNegocio('Este contrato já foi encerrado.', 409);
+  // Contrato já renovado que ainda está em curso pode ser encerrado antes (devolução): a renovação que nem começou sai junto.
+  const renovadoEmCurso = c.renovado && c.situacao !== 'encerrado';
+  if (c.encerrado_em && !renovadoEmCurso) throw new ErroNegocio('Este contrato já foi encerrado.', 409);
   const dia = d.data ? v.data(String(d.data).slice(0, 10), 'a data da devolução') : hoje();
   v.exigir(dia >= c.inicio, 'A devolução não pode ser antes da retirada.');
   v.exigir(dia <= hoje(), 'A devolução não pode ser em data futura.');
   const km = d.km_devolucao === '' || d.km_devolucao === null || d.km_devolucao === undefined ? null : v.inteiro(d.km_devolucao, 'o km na devolução', { min: 0, max: 9_999_999 });
   transacao(db, () => {
+    if (renovadoEmCurso) {
+      for (const n of db.prepare('SELECT id FROM contratos WHERE renovacao_de = ? AND inicio > ? AND encerrado_em IS NULL').all(c.id, dia)) excluir(db, empresaId, n.id);
+    }
     db.prepare("UPDATE contratos SET encerrado_em = ?, motivo_fim = 'devolvido', km_devolucao = ? WHERE id = ?").run(dia, km, c.id);
     db.prepare('UPDATE veiculos SET motorista_id = NULL WHERE id = ? AND motorista_id = ?').run(c.veiculo_id, c.motorista_id);
   });

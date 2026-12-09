@@ -593,7 +593,7 @@ async function telaMotoristas(ctx) {
     const comCaucao = l.filter((m) => m.caucao_centavos);
     const DOCS = { cnh: ['CNH', 'CNH'], endereco: ['Endereço', 'Comprovante de endereço'], foto_documento: ['Foto c/ doc.', 'Foto com o documento'], caucao: ['Caução', 'Comprovante do caução'] };
     limpar(corpo, cartoesDocumentacao(l, { nome: 'Motoristas', icone: 'motoristas',
-      extra: indicador('Caução recebido', dinheiro(comCaucao.reduce((t, m) => t + m.caucao_centavos, 0)), `${inteiro(comCaucao.length)} motorista(s)`, '', 'carteira') }),
+      extra: indicador('Caução dos motoristas', dinheiro(comCaucao.reduce((t, m) => t + m.caucao_centavos, 0)), `${inteiro(comCaucao.length)} motorista(s)`, '', 'carteira') }),
     cartao(null, tabela(['Motorista', 'Contato', 'CNH', 'Validade', 'Veículos', '>Caução', 'Documentação', 'App', '^Ações'], l.map((m) => el('tr', { class: m.ativo ? '' : 'inativo' },
       td(el('div', { class: 'linha', style: 'gap:10px;flex-wrap:nowrap' }, fotoAnexo(ctx, m.anexos?.foto, m.nome),
         el('div', {}, el('strong', {}, m.nome), el('div', { class: 'pequeno mudo' }, [m.cpf ? m.cpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : null, m.ativo ? null : 'inativo'].filter(Boolean).join(' · '))))),
@@ -607,7 +607,7 @@ async function telaMotoristas(ctx) {
         Object.entries(DOCS).filter(([t]) => m.anexos?.[t]).map(([t, [curto, nome]]) => el('button', { type: 'button', class: 'btn pequeno', title: `Abrir: ${nome}`, onclick: () => abrirAnexo(ctx, m.anexos[t]) }, curto)))]),
       td(m.app ? etiqueta(m.app_ultimo_acesso ? `entrou ${desde(m.app_ultimo_acesso)}` : 'com acesso', 'ok') : '—'),
       el('td', { class: 'acoes' }, pode(ctx) ? [botaoIcone('cadeado', 'Acesso ao app do motorista', () => formApp(m)), botaoIcone('editar', 'Editar', () => form(m)), botaoIcone('lixo', 'Excluir', async () => {
-        if (!await confirmar('Excluir motorista', `Excluir ${m.nome}? Os veículos dele ficam sem motorista e os documentos arquivados são apagados.`, 'Excluir')) return;
+        if (!await confirmar('Excluir motorista', `Excluir ${m.nome}? Os veículos dele ficam sem motorista; os documentos arquivados e os contratos dele são apagados.`, 'Excluir')) return;
         await api.del(`${base(ctx)}/motoristas/${m.id}`);
         carregar();
       }, 'perigo')] : null))), 'Nenhum motorista cadastrado.')));

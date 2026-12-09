@@ -66,7 +66,7 @@ async function telaPainel(ctx) {
         indicador('Atenção', inteiro(i.atencao), 'perto de vencer', i.atencao ? 'aviso' : 'ok', 'relatorios')),
       p.contratos && (p.contratos.vigentes || p.contratos.vencidos || p.contratos.agendados) ? el('div', {},
         el('div', { class: 'linha entre', style: 'margin-bottom:8px' }, el('h2', { style: 'margin:0;font-size:15px' }, 'Contratos dos motoristas'),
-          el('button', { class: 'btn pequeno', onclick: () => ir(ctx, 'contratos') }, 'Ver contratos')),
+          ctx.usuario?.acesso === 'frota' && !ctx.master ? null : el('button', { class: 'btn pequeno', onclick: () => ir(ctx, 'contratos') }, 'Ver contratos')),
         el('div', { class: 'grade' }, ...cartoesContratos(p.contratos))) : null,
       cartao('Precisa de atenção agora', tabela(['Veículo', 'Item', 'Situação', '^Ação'], p.atencao.map((a) => el('tr', {},
         td(el('strong', {}, a.placa ? placa(a.placa) : '—')), td([a.titulo, el('div', { class: 'pequeno mudo' }, { componente: 'Plano preventivo', pneu: 'Pneu', documento: 'Documento' }[a.tipo])]),
