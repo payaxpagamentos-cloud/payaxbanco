@@ -602,7 +602,6 @@ async function inicio() {
       botaoSos(dados.veiculos),
       el('div', { class: 'atalhos-app' },
         atalho('check', 'Checklist', 'antes de sair', telaChecklist),
-        atalho('combustivel', 'Abastecer', 'litros e cupom', telaAbastecimento),
         atalho('manutencao', 'Avaria', 'avisar o gestor', telaAvaria),
         atalho('estrela', 'Minha nota', 'e as dicas', () => telaNota()),
         atalho('multa', 'Minhas multas', 'que você recebeu', telaMultas),
