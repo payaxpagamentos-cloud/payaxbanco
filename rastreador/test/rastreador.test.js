@@ -1265,9 +1265,35 @@ test('Rastreador', async (t) => {
         // Arquivo do contrato assinado entra nos arquivos guardados
         assert.equal((await api.post(`${base()}/contratos/${novo.id}/anexos`, { arquivo: pdf, nome: 'contrato.pdf' }, cliente)).status, 201);
         assert.ok((await api.get(`${G}/anexos`, cliente)).dados.some((x) => x.dono === 'contrato' && x.motorista === 'Contrato Um'));
+        // Saldo de caução: sobe ao receber; na devolução do veículo a devolução entra no contas a pagar e o saldo desce ao pagar
+        const F2 = `${G}/financeiro`;
+        const saldoCau = async () => (await api.get(`${F2}/lancamentos?tipo=receber&status=todos`, cliente)).dados.caucao;
+        const caixaId = (await api.get(`${F2}/catalogos`, cliente)).dados.contas[0].id;
+        const lcId = api.db.prepare("SELECT id FROM fin_lancamentos WHERE origem = 'caucao' AND origem_id = ?").get(c1.dados.id).id;
+        assert.deepEqual({ ...(await saldoCau()) }, { saldo_centavos: 0, a_receber_centavos: 150000, a_devolver_centavos: 0, contratos: 0 });
+        assert.equal((await api.post(`${F2}/lancamentos/${lcId}/baixar`, { conta_id: caixaId }, cliente)).status < 300, true);
+        assert.equal((await saldoCau()).saldo_centavos, 150000, 'o caução acompanha a renovação');
+        const catCau = api.db.prepare("SELECT id FROM fin_categorias WHERE nome = 'Caução de motoristas' AND empresa_id = ?").get(empresa).id;
+        const soCau = (await api.get(`${F2}/lancamentos?tipo=receber&status=todos&categoria_id=${catCau}`, cliente)).dados.itens;
+        assert.ok(soCau.length >= 1 && soCau.every((x) => x.categoria === 'Caução de motoristas'), 'filtro por categoria');
+        assert.equal((await api.get(`${F2}/lancamentos?tipo=receber&status=todos&busca=contrato%20n%C2%BA%200001`, cliente)).dados.itens.length, 1, 'busca pelo número do contrato');
+        const hojeF = require('../server/lib/datas').hoje();
+        const dreCau = (await api.get(`${F2}/resultado?de=${hojeF.slice(0, 8)}01&ate=${hojeF}`, cliente)).dados;
+        assert.ok(!dreCau.receitas.some((x) => x.categoria === 'Caução de motoristas'), 'caução não é receita');
+        assert.equal(dreCau.caucao.recebido_centavos, 150000);
+        assert.equal((await api.get(`${base()}/contratos/${novo.id}`, cliente)).dados.caucao_guardado.status, 'pago');
+        assert.equal((await api.post(`${base()}/contratos/${novo.id}/encerrar`, { data: dia, devolver_caucao_centavos: 200000 }, cliente)).status, 422, 'não devolve mais do que recebeu');
         // Devolução: encerra, libera o veículo e aceita o próximo motorista
         assert.equal((await api.post(`${base()}/contratos/${novo.id}/encerrar`, { data: require('../server/lib/datas').somarDias(dia, 2) }, cliente)).status, 422, 'devolução no futuro');
-        assert.equal((await api.post(`${base()}/contratos/${novo.id}/encerrar`, { data: dia, km_devolucao: 50000 }, cliente)).status, 204);
+        assert.equal((await api.post(`${base()}/contratos/${novo.id}/encerrar`, { data: dia, km_devolucao: 50000, devolver_caucao_centavos: 120000 }, cliente)).status, 204);
+        const dev = api.db.prepare("SELECT * FROM fin_lancamentos WHERE origem = 'caucao_devolucao' AND origem_id = ?").get(c1.dados.id);
+        assert.equal(dev.tipo, 'pagar');
+        assert.equal(dev.valor_centavos, 120000);
+        assert.match(dev.descricao, /^Devolução do caução referente ao contrato nº /);
+        assert.match(dev.observacao, /retido 300,00/);
+        assert.deepEqual({ ...(await saldoCau()) }, { saldo_centavos: 120000, a_receber_centavos: 0, a_devolver_centavos: 120000, contratos: 0 }, 'falta devolver 1.200; os 300 retidos já saíram do saldo');
+        assert.equal((await api.post(`${F2}/lancamentos/${dev.id}/baixar`, { conta_id: caixaId }, cliente)).status < 300, true);
+        assert.equal((await saldoCau()).saldo_centavos, 0);
         assert.equal((await api.put(`${base()}/contratos/${novo.id}`, { prazo_meses: 12 }, cliente)).status, 409, 'encerrado não muda');
         assert.equal((await api.get(`${base()}/veiculos`, cliente)).dados.find((x) => x.id === veiculo).motorista ?? null, null);
         const amanha = require('../server/lib/datas').somarDias(dia, 1);

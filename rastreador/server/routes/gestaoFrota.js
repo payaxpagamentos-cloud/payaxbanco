@@ -124,7 +124,7 @@ module.exports = (db) => {
     res.json(fin.resultado(db, eid(req), de, ate));
   });
   r.get(`${F}/lancamentos`, (req, res) => res.json(fin.listar(db, eid(req), { tipo: req.query.tipo, status: req.query.status || 'aberto', de: req.query.de || undefined, ate: req.query.ate || undefined,
-    veiculoId: req.query.veiculo_id || undefined, busca: req.query.busca || undefined })));
+    veiculoId: req.query.veiculo_id || undefined, categoriaId: req.query.categoria_id || undefined, busca: req.query.busca || undefined })));
   r.post(`${F}/lancamentos`, (req, res) => {
     const ids = fin.criar(db, eid(req), req.body, uid(req));
     registrar(db, req, 'financeiro_conta_criada', { tipo: req.body.tipo, parcelas: ids.length });

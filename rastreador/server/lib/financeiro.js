@@ -135,7 +135,7 @@ const COLUNAS = `l.*, c.nome AS categoria, ct.nome AS conta, v.placa, f.nome AS 
 const JUNCOES = `fin_lancamentos l LEFT JOIN fin_categorias c ON c.id = l.categoria_id LEFT JOIN fin_contas ct ON ct.id = l.conta_id
   LEFT JOIN veiculos v ON v.id = l.veiculo_id LEFT JOIN frota_fornecedores f ON f.id = l.fornecedor_id`;
 
-function listar(db, empresaId, { tipo, status = 'aberto', de, ate, veiculoId, busca } = {}) {
+function listar(db, empresaId, { tipo, status = 'aberto', de, ate, veiculoId, categoriaId, busca } = {}) {
   preparar(db, empresaId);
   const dia = hoje();
   const onde = ['l.empresa_id = ?', 'l.tipo = ?'];
@@ -149,11 +149,14 @@ function listar(db, empresaId, { tipo, status = 'aberto', de, ate, veiculoId, bu
   if (de) { onde.push(`${campo} >= ?`); p.push(dataDe(de, 'o início do período')); }
   if (ate) { onde.push(`${campo} <= ?`); p.push(dataDe(ate, 'o fim do período')); }
   if (veiculoId) { onde.push('l.veiculo_id = ?'); p.push(Number(veiculoId)); }
+  if (categoriaId) { onde.push('l.categoria_id = ?'); p.push(Number(categoriaId)); }
   if (busca) { onde.push('(l.descricao LIKE ? OR l.pessoa LIKE ? OR l.documento LIKE ?)'); const b = `%${String(busca).slice(0, 60)}%`; p.push(b, b, b); }
   const itens = db.prepare(`SELECT ${COLUNAS} FROM ${JUNCOES} WHERE ${onde.join(' AND ')} ORDER BY ${status === 'pago' ? 'l.pago_em DESC' : 'l.vencimento'}, l.id LIMIT 1000`).all(...p)
     .map((l) => ({ ...l, situacao: situacao(l, dia) }));
   const soma = (f) => itens.filter(f).reduce((s, x) => s + (x.status === 'pago' ? x.valor_pago_centavos : x.valor_centavos), 0);
-  return { itens, totais: { quantidade: itens.length, total_centavos: soma(() => true), vencido_centavos: soma((x) => x.situacao === 'vencido'), hoje_centavos: soma((x) => x.situacao === 'hoje') } };
+  return { itens, totais: { quantidade: itens.length, total_centavos: soma(() => true), vencido_centavos: soma((x) => x.situacao === 'vencido'), hoje_centavos: soma((x) => x.situacao === 'hoje') },
+    // Saldo de caução: o dinheiro dos motoristas que está com a empresa (sobe ao receber, desce ao devolver).
+    caucao: require('./contratos').saldoCaucao(db, empresaId) };
 }
 
 function dados(db, empresaId, d, atual) {
@@ -337,15 +340,19 @@ function resultado(db, empresaId, de, ate) {
   preparar(db, empresaId);
   const linhas = db.prepare(`SELECT l.tipo, COALESCE(c.nome, 'Sem categoria') AS categoria, COALESCE(SUM(l.valor_pago_centavos), 0) AS total, COUNT(*) AS n
     FROM fin_lancamentos l LEFT JOIN fin_categorias c ON c.id = l.categoria_id
-    WHERE l.empresa_id = ? AND l.status = 'pago' AND l.pago_em BETWEEN ? AND ? GROUP BY l.tipo, categoria ORDER BY total DESC`).all(empresaId, de, ate);
+    WHERE l.empresa_id = ? AND l.status = 'pago' AND l.pago_em BETWEEN ? AND ? AND l.origem NOT IN ('caucao', 'caucao_devolucao') GROUP BY l.tipo, categoria ORDER BY total DESC`).all(empresaId, de, ate);
+  // Caução não é receita nem despesa: é dinheiro do motorista guardado. Fica fora do resultado e aparece à parte.
+  const cau = db.prepare(`SELECT COALESCE(SUM(CASE WHEN origem = 'caucao' THEN valor_pago_centavos ELSE 0 END), 0) AS recebido, COALESCE(SUM(CASE WHEN origem = 'caucao_devolucao' THEN valor_pago_centavos ELSE 0 END), 0) AS devolvido
+    FROM fin_lancamentos WHERE empresa_id = ? AND status = 'pago' AND pago_em BETWEEN ? AND ? AND origem IN ('caucao', 'caucao_devolucao')`).get(empresaId, de, ate);
   const receitas = linhas.filter((x) => x.tipo === 'receber').map(({ categoria, total, n }) => ({ categoria, total_centavos: total, quantidade: n }));
   const despesas = linhas.filter((x) => x.tipo === 'pagar').map(({ categoria, total, n }) => ({ categoria, total_centavos: total, quantidade: n }));
   const soma = (l) => l.reduce((s, x) => s + x.total_centavos, 0);
   const porVeiculo = db.prepare(`SELECT v.placa, v.descricao, COALESCE(SUM(CASE WHEN l.tipo = 'receber' THEN l.valor_pago_centavos ELSE 0 END), 0) AS receita,
       COALESCE(SUM(CASE WHEN l.tipo = 'pagar' THEN l.valor_pago_centavos ELSE 0 END), 0) AS despesa
-    FROM fin_lancamentos l JOIN veiculos v ON v.id = l.veiculo_id WHERE l.empresa_id = ? AND l.status = 'pago' AND l.pago_em BETWEEN ? AND ? GROUP BY v.id ORDER BY v.placa`).all(empresaId, de, ate)
+    FROM fin_lancamentos l JOIN veiculos v ON v.id = l.veiculo_id WHERE l.empresa_id = ? AND l.status = 'pago' AND l.pago_em BETWEEN ? AND ? AND l.origem NOT IN ('caucao', 'caucao_devolucao') GROUP BY v.id ORDER BY v.placa`).all(empresaId, de, ate)
     .map((x) => ({ placa: x.placa, descricao: x.descricao, receita_centavos: x.receita, despesa_centavos: x.despesa, resultado_centavos: x.receita - x.despesa }));
-  return { de, ate, receitas, despesas, receita_centavos: soma(receitas), despesa_centavos: soma(despesas), resultado_centavos: soma(receitas) - soma(despesas), veiculos: porVeiculo };
+  return { de, ate, receitas, despesas, receita_centavos: soma(receitas), despesa_centavos: soma(despesas), resultado_centavos: soma(receitas) - soma(despesas), veiculos: porVeiculo,
+    caucao: { recebido_centavos: cau.recebido, devolvido_centavos: cau.devolvido } };
 }
 
 module.exports = {

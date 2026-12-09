@@ -62,9 +62,9 @@ async function formContrato(ctx, cat, c, aoSalvar) {
           escolha('Cobrança', 'periodicidade', cat.periodos, c?.periodicidade ?? 'semanal'))),
       marcar('Renovar automaticamente: ao chegar ao término, o sistema cria sozinho um novo contrato com o mesmo prazo', { name: 'renovar_auto', checked: Boolean(c?.renovar_auto) }),
       el('fieldset', { class: 'grupo-arquivos' }, el('legend', {}, 'Caução'),
-        el('div', { class: 'duas' }, campo('Valor do caução (R$, opcional)', { name: 'caucao', inputmode: 'decimal', value: reaisCampo(c?.caucao_centavos), placeholder: '0,00' }),
+        el('div', { class: 'duas' }, campo('Valor do caução (R$, opcional)', { name: 'caucao', inputmode: 'decimal', value: reaisCampo(c?.caucao_herdado ? null : c?.caucao_centavos), placeholder: '0,00' }),
           campo('Data do caução', { name: 'caucao_data', type: 'date', value: c?.caucao_data ?? '' })),
-        el('p', { class: 'pequeno mudo', style: 'margin:0' }, c?.caucao_financeiro === 'pago' ? 'Este caução já foi recebido no Financeiro: mudar o valor aqui não altera o que foi recebido.'
+        el('p', { class: 'pequeno mudo', style: 'margin:0' }, c?.caucao_herdado ? `Este contrato é uma renovação: o caução de ${dinheiro(c.caucao_centavos)} do contrato anterior continua valendo. Preencha só se houver um caução a mais.` : c?.caucao_financeiro === 'pago' ? 'Este caução já foi recebido no Financeiro: mudar o valor aqui não altera o que foi recebido.'
           : ctx.modulos?.gestao_frota ? 'O caução entra sozinho no Financeiro, em Contas a receber. Lá você dá a baixa quando o dinheiro entrar.' : 'O valor fica registrado no contrato e no cadastro do motorista.')),
       area('Observação (opcional)', { name: 'observacao', maxlength: 500, rows: 2 }, c?.observacao ?? ''),
       el('fieldset', { class: 'grupo-arquivos' }, el('legend', {}, 'Contrato assinado'), arquivos.campo('contrato', 'Arquivo do contrato', { dica: 'PDF ou foto; fica guardado em Documentos' })),
@@ -96,11 +96,21 @@ async function formRenovar(ctx, cat, c, aoSalvar) {
 }
 
 async function formDevolver(ctx, c, aoSalvar) {
+  const cau = (await api.get(`${base(ctx)}/contratos/${c.id}`)).caucao_guardado;
   const r = await formModal(`Devolução · ${placa(c.placa)}`, () => [
     el('p', { class: 'mudo', style: 'margin:0' }, `Encerra o contrato nº ${c.numero_texto}, de ${c.motorista}, e deixa o veículo livre para outro motorista.${c.renovado ? ' A renovação que ainda não começou é cancelada.' : ''}`),
     el('div', { class: 'duas' }, campo('Data da devolução', { name: 'data', type: 'date', required: true, value: hojeLocal(), min: c.inicio, max: hojeLocal() }),
       campo('Km na devolução (opcional)', { name: 'km_devolucao', type: 'number', min: 0 })),
-  ], async (d) => { await api.post(`${base(ctx)}/contratos/${c.id}/encerrar`, d); return true; }, { rotulo: 'Encerrar contrato' });
+    cau?.status === 'pago' ? el('fieldset', { class: 'grupo-arquivos' }, el('legend', {}, 'Caução'),
+      campo(`Valor a devolver ao motorista (R$) · recebido ${dinheiro(cau.valor_centavos)}`, { name: 'devolver', inputmode: 'decimal', value: reaisCampo(cau.valor_centavos) }),
+      el('p', { class: 'pequeno mudo', style: 'margin:0' }, 'A devolução entra sozinha no Financeiro, em Contas a pagar, e sai do saldo de caução quando for paga. Se parte ficar retida (multa, dano), informe um valor menor; com zero, nada é devolvido.')) : null,
+    cau?.status === 'aberto' ? el('p', { class: 'pequeno mudo', style: 'margin:0' }, `O caução de ${dinheiro(cau.valor_centavos)} ainda não foi recebido: a conta a receber dele será cancelada.`) : null,
+  ], async ({ devolver, ...d }) => {
+    const v = devolver === undefined ? undefined : centavos(devolver) ?? 0;
+    if (v !== undefined && (!Number.isFinite(v) || v < 0)) throw new Error('Valor inválido.');
+    await api.post(`${base(ctx)}/contratos/${c.id}/encerrar`, { ...d, devolver_caucao_centavos: v });
+    return true;
+  }, { rotulo: 'Encerrar contrato' });
   if (r) { toast('Contrato encerrado. Veículo livre.'); aoSalvar?.(); }
 }
 

@@ -74,10 +74,19 @@ function telaContas(tipo) {
       const contas = cat.contas.filter((c) => c.ativo);
       const hoje = hojeLocal();
       let status = 'aberto';
+      let categoriaId = '';
+      let busca = '';
       const FILTROS = { aberto: 'Em aberto', vencido: 'Vencidas', pago: L.pagas, todos: 'Todas' };
       const chips = el('div', { class: 'chips' });
       const lista = el('div');
       const total = el('div');
+      // Filtros da lista: categoria (ex.: só os cauções) e busca por descrição, pessoa ou número.
+      const selCat = escolha(null, 'categoria', { '': 'Todas as categorias', ...Object.fromEntries(categorias.map((c) => [c.id, c.nome])) }, '', { style: 'width:auto;max-width:100%' });
+      selCat.addEventListener('change', () => { categoriaId = selCat.value; carregar(); });
+      const cBusca = el('input', { type: 'search', placeholder: 'Buscar por descrição, pessoa ou nº', style: 'flex:1 1 220px;max-width:360px', 'aria-label': 'Buscar contas' });
+      let espera = null;
+      cBusca.addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(() => { busca = cBusca.value.trim(); carregar(); }, 350); });
+      const filtros = el('div', { class: 'linha', style: 'gap:8px;flex-wrap:wrap;margin-bottom:12px' }, selCat, cBusca);
       const opcoes = (l, vazio) => ({ '': vazio, ...Object.fromEntries(l.map((x) => [x.id, x.nome])) });
 
       const form = (l) => formModal(l ? `Editar · ${l.descricao}` : L.nova, (f) => {
@@ -139,15 +148,19 @@ function telaContas(tipo) {
         limpar(chips, Object.entries(FILTROS).map(([k, t]) => el('button', { type: 'button', class: `chip${k === status ? ' on' : ''}`, onclick: () => { status = k; carregar(); } }, t)));
         // Pagas: as do mês; as outras: tudo o que estiver naquela situação.
         const periodo = status === 'pago' ? { de: `${hoje.slice(0, 7)}-01`, ate: hoje } : status === 'todos' ? { de: somarDias(hoje, -90), ate: somarDias(hoje, 365) } : {};
-        const r = await api.get(`${base(ctx)}/lancamentos${qs({ tipo, status, ...periodo })}`);
+        const r = await api.get(`${base(ctx)}/lancamentos${qs({ tipo, status, ...periodo, categoria_id: categoriaId || undefined, busca: busca || undefined })}`);
+        const cau = r.caucao;
+        const temCaucao = cau && (cau.saldo_centavos || cau.a_receber_centavos || cau.a_devolver_centavos);
         limpar(total, el('div', { class: 'grade', style: 'margin-bottom:18px' },
           indicador(FILTROS[status], dinheiro(r.totais.total_centavos), `${inteiro(r.totais.quantidade)} conta(s)${status === 'pago' ? ' neste mês' : ''}`, '', 'carteira'),
           status === 'pago' ? null : indicador('Vencidas', dinheiro(r.totais.vencido_centavos), tipo === 'pagar' ? 'em atraso para pagar' : 'em atraso para receber', r.totais.vencido_centavos ? 'erro' : 'ok', 'alertas'),
-          status === 'pago' ? null : indicador('Vencem hoje', dinheiro(r.totais.hoje_centavos), 'com vencimento hoje', r.totais.hoje_centavos ? 'aviso' : '', 'relatorios')));
+          status === 'pago' ? null : indicador('Vencem hoje', dinheiro(r.totais.hoje_centavos), 'com vencimento hoje', r.totais.hoje_centavos ? 'aviso' : '', 'relatorios'),
+          temCaucao ? indicador('Saldo de caução', dinheiro(cau.saldo_centavos), [cau.contratos ? `${inteiro(cau.contratos)} contrato(s) com caução guardado` : 'dinheiro dos motoristas com a empresa', cau.a_receber_centavos ? `${dinheiro(cau.a_receber_centavos)} a receber` : null,
+            cau.a_devolver_centavos ? `${dinheiro(cau.a_devolver_centavos)} a devolver` : null].filter(Boolean).join(' · '), '', 'cadeado') : null));
         limpar(lista, tabela(['Vencimento', 'Descrição', L.pessoa.split(' / ')[0], 'Categoria', '>Valor', 'Situação', '^Ações'], r.itens.map((l) => el('tr', {},
           td([data(l.vencimento), l.status === 'pago' ? el('div', { class: 'pequeno mudo' }, `${L.feito} em ${data(l.pago_em)}`) : null], 'sem-quebra'),
           td([l.descricao, el('div', { class: 'pequeno mudo' }, [l.parcelas > 1 ? `${l.parcela}/${l.parcelas}` : null, l.placa ? placa(l.placa) : null, l.documento ? `nº ${l.documento}` : null,
-            l.origem === 'caucao' ? 'veio do contrato' : l.origem !== 'manual' ? 'veio da frota' : null].filter(Boolean).join(' · '))]),
+            ['caucao', 'caucao_devolucao'].includes(l.origem) ? 'veio do contrato' : l.origem !== 'manual' ? 'veio da frota' : null].filter(Boolean).join(' · '))]),
           td(l.pessoa ?? l.fornecedor ?? '—'), td(l.categoria ?? '—'),
           td([dinheiro(l.status === 'pago' ? l.valor_pago_centavos : l.valor_centavos), l.status === 'pago' && l.valor_pago_centavos !== l.valor_centavos ? el('div', { class: 'pequeno mudo' }, `de ${dinheiro(l.valor_centavos)}`) : null,
             l.status === 'pago' && l.conta ? el('div', { class: 'pequeno mudo' }, l.conta) : null], 'dir num'),
@@ -165,13 +178,13 @@ function telaContas(tipo) {
             await api.post(`${base(ctx)}/lancamentos/${l.id}/estornar`, {});
             toast('Baixa estornada.'); carregar();
           })) : null))),
-        status === 'aberto' ? `Nenhuma ${L.titulo.toLowerCase().replace('contas', 'conta')} em aberto.` : 'Nenhuma conta com esse filtro.'));
+        categoriaId || busca ? 'Nenhuma conta com esse filtro.' : status === 'aberto' ? `Nenhuma ${L.titulo.toLowerCase().replace('contas', 'conta')} em aberto.` : 'Nenhuma conta com esse filtro.'));
       }
       limpar(ctx.conteudo,
         acoesTopo(chips, pode(ctx) ? el('div', { class: 'linha', style: 'gap:8px;flex-wrap:wrap' },
           tipo === 'pagar' ? el('button', { class: 'btn', onclick: trazerDaFrota }, icone('baixar'), 'Trazer da frota') : null,
           el('button', { class: 'btn primario', onclick: async () => { if (await form(null)) { toast('Conta lançada.'); carregar(); } } }, L.nova)) : null),
-        total, cartao(null, lista));
+        total, cartao(null, filtros, lista));
       await carregar();
     });
   };
@@ -245,6 +258,8 @@ async function telaResultado(ctx) {
           indicador('Resultado', valorCor(r.resultado_centavos), r.receita_centavos ? `margem de ${Math.round((r.resultado_centavos / r.receita_centavos) * 100)}%` : 'receitas menos despesas', r.resultado_centavos < 0 ? 'erro' : 'ok', 'rota')),
         quadro('Despesas por categoria', r.despesas, r.despesa_centavos, 'Nenhuma despesa paga no período.'),
         quadro('Receitas por categoria', r.receitas, r.receita_centavos, 'Nenhuma receita recebida no período.'),
+        r.caucao && (r.caucao.recebido_centavos || r.caucao.devolvido_centavos) ? el('p', { class: 'pequeno mudo', style: 'margin:0' },
+          `Caução fora do resultado: ${dinheiro(r.caucao.recebido_centavos)} recebido e ${dinheiro(r.caucao.devolvido_centavos)} devolvido no período. É dinheiro do motorista guardado pela empresa, não receita nem despesa.`) : null,
         r.veiculos.length ? cartao('Por veículo', tabela(['Veículo', '>Receitas', '>Despesas', '>Resultado'], r.veiculos.map((x) => el('tr', {},
           td([el('strong', {}, placa(x.placa)), x.descricao ? el('div', { class: 'pequeno mudo' }, x.descricao) : null]), td(dinheiro(x.receita_centavos), 'dir num'),
           td(dinheiro(x.despesa_centavos), 'dir num'), td(el('strong', {}, valorCor(x.resultado_centavos)), 'dir num'))))) : null,

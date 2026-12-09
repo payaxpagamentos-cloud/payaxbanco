@@ -156,7 +156,7 @@ module.exports = (db, extras = {}) => {
     res.status(204).end();
   });
   r.post('/contratos/:id/encerrar', gestor, (req, res) => {
-    contratos.encerrar(db, eid(req), req.params.id, req.body ?? {});
+    contratos.encerrar(db, eid(req), req.params.id, { ...(req.body ?? {}), usuario_id: req.usuario.id });
     registrar(db, req, 'contrato_encerrado', { contrato: Number(req.params.id) });
     res.status(204).end();
   });

@@ -53,13 +53,21 @@ const SELECT = `SELECT c.*, ve.placa, ve.descricao AS veiculo, mo.nome AS motori
 function buscar(db, empresaId, id) {
   const c = Number.isInteger(Number(id)) ? db.prepare(`${SELECT} WHERE c.id = ? AND c.empresa_id = ?`).get(Number(id), empresaId) : null;
   if (!c) throw new ErroNegocio('Contrato não encontrado.', 404);
-  return completo(c);
+  const cau = caucaoDaCadeia(db, empresaId, c);
+  return { ...completo(c), caucao_guardado: cau ? { valor_centavos: cau.status === 'pago' ? cau.valor_pago_centavos : cau.valor_centavos, status: cau.status } : null };
 }
 function listar(db, empresaId, { veiculoId, motoristaId, situacao: sit } = {}) {
   const onde = ['c.empresa_id = ?']; const p = [empresaId];
   if (veiculoId) { onde.push('c.veiculo_id = ?'); p.push(Number(veiculoId)); }
   if (motoristaId) { onde.push('c.motorista_id = ?'); p.push(Number(motoristaId)); }
-  const l = db.prepare(`${SELECT} WHERE ${onde.join(' AND ')} ORDER BY (c.encerrado_em IS NOT NULL), c.fim, c.id DESC`).all(...p).map((c) => completo(c));
+  const l = db.prepare(`${SELECT} WHERE ${onde.join(' AND ')} ORDER BY (c.encerrado_em IS NOT NULL), c.fim, c.id DESC`).all(...p).map((c) => {
+    // Renovação: o caução é o do contrato de origem, que acompanha a sequência.
+    if (!c.caucao_centavos && c.renovacao_de && !c.encerrado_em) {
+      const cau = caucaoDaCadeia(db, empresaId, c);
+      if (cau) return completo({ ...c, caucao_centavos: cau.status === 'pago' ? cau.valor_pago_centavos : cau.valor_centavos, caucao_financeiro: cau.status, caucao_herdado: 1 });
+    }
+    return completo(c);
+  });
   return sit ? l.filter((c) => c.situacao === v.opcao(sit, 'a situação', Object.keys(SITUACOES))) : l;
 }
 /** Os números do painel: vigentes, perto de vencer, vencidos (a renovar), agendados e os veículos sem contrato. */
@@ -123,12 +131,11 @@ function sincronizarCaucao(db, empresaId, contratoId, usuarioId, { remover = fal
   const l = db.prepare("SELECT id, status FROM fin_lancamentos WHERE empresa_id = ? AND origem = 'caucao' AND origem_id = ? AND status <> 'cancelado'").get(empresaId, contratoId);
   if (!c?.caucao_centavos) {
     if (l?.status === 'aberto') db.prepare('DELETE FROM fin_lancamentos WHERE id = ?').run(l.id);
+    if (remover) db.prepare("DELETE FROM fin_lancamentos WHERE empresa_id = ? AND origem = 'caucao_devolucao' AND origem_id = ? AND status = 'aberto'").run(empresaId, contratoId);
     return;
   }
   if (l?.status === 'pago') return;
-  require('./financeiro').preparar(db, empresaId);
-  let cat = db.prepare("SELECT id FROM fin_categorias WHERE empresa_id = ? AND nome = 'Caução de motoristas' AND tipo = 'receita'").get(empresaId)?.id;
-  cat ??= Number(db.prepare("INSERT INTO fin_categorias (empresa_id, nome, tipo) VALUES (?, 'Caução de motoristas', 'receita')").run(empresaId).lastInsertRowid);
+  const cat = categoriaDoFinanceiro(db, empresaId, 'Caução de motoristas', 'receita');
   const descricao = `Caução referente ao contrato nº ${numeroTexto(c.numero)} · ${c.placa} · ${c.nome}`.slice(0, 160);
   if (l) {
     db.prepare('UPDATE fin_lancamentos SET descricao = ?, documento = ?, pessoa = ?, veiculo_id = ?, valor_centavos = ?, vencimento = ? WHERE id = ?').run(descricao, `Contrato ${numeroTexto(c.numero)}`, c.nome, c.veiculo_id, c.caucao_centavos, c.caucao_data, l.id);
@@ -137,6 +144,45 @@ function sincronizarCaucao(db, empresaId, contratoId, usuarioId, { remover = fal
       VALUES (?, 'receber', ?, ?, ?, ?, ?, ?, ?, ?, 'caucao', ?, ?, ?)`).run(empresaId, descricao, c.nome, c.veiculo_id, cat, `Contrato ${numeroTexto(c.numero)}`, c.caucao_centavos, c.caucao_data,
       'Lançado automaticamente pelo contrato do motorista.', contratoId, usuarioId ?? null, agora());
   }
+}
+
+/** O caução deste contrato no Financeiro: o dele ou, se ele é uma renovação, o do contrato de origem (o caução acompanha as renovações). */
+function caucaoDaCadeia(db, empresaId, c) {
+  let atual = c;
+  for (let i = 0; atual && i < 200; i++) {
+    const l = db.prepare("SELECT * FROM fin_lancamentos WHERE empresa_id = ? AND origem = 'caucao' AND origem_id = ? AND status <> 'cancelado'").get(empresaId, atual.id);
+    if (l) return l;
+    atual = atual.renovacao_de ? db.prepare('SELECT id, renovacao_de FROM contratos WHERE id = ?').get(atual.renovacao_de) : null;
+  }
+  return null;
+}
+function categoriaDoFinanceiro(db, empresaId, nome, tipo) {
+  require('./financeiro').preparar(db, empresaId);
+  return db.prepare('SELECT id FROM fin_categorias WHERE empresa_id = ? AND nome = ? AND tipo = ?').get(empresaId, nome, tipo)?.id
+    ?? Number(db.prepare('INSERT INTO fin_categorias (empresa_id, nome, tipo) VALUES (?, ?, ?)').run(empresaId, nome, tipo).lastInsertRowid);
+}
+/**
+ * Saldo de caução: o dinheiro dos motoristas que está com a empresa. Sobe quando um caução é recebido; desce quando o veículo é
+ * devolvido e o caução é pago de volta (ou retido), e quando o contrato é excluído.
+ */
+function saldoCaucao(db, empresaId) {
+  const r = { saldo_centavos: 0, a_receber_centavos: 0, a_devolver_centavos: 0, contratos: 0 };
+  const lancs = db.prepare(`SELECT l.status, l.valor_centavos, l.valor_pago_centavos, c.id AS contrato_id FROM fin_lancamentos l JOIN contratos c ON c.id = l.origem_id AND c.empresa_id = l.empresa_id
+    WHERE l.empresa_id = ? AND l.origem = 'caucao' AND l.status <> 'cancelado'`).all(empresaId);
+  for (const l of lancs) {
+    if (l.status === 'aberto') { r.a_receber_centavos += l.valor_centavos; continue; }
+    // o último contrato da sequência de renovações diz se o veículo já foi devolvido
+    let fim = db.prepare('SELECT id, motivo_fim FROM contratos WHERE id = ?').get(l.contrato_id);
+    for (let i = 0; i < 200; i++) {
+      const prox = db.prepare('SELECT id, motivo_fim FROM contratos WHERE renovacao_de = ? ORDER BY id DESC LIMIT 1').get(fim.id);
+      if (!prox) break;
+      fim = prox;
+    }
+    if (fim.motivo_fim !== 'devolvido') { r.saldo_centavos += l.valor_pago_centavos; r.contratos++; continue; }
+    const dev = db.prepare("SELECT status, valor_centavos FROM fin_lancamentos WHERE empresa_id = ? AND origem = 'caucao_devolucao' AND origem_id = ? AND status = 'aberto'").get(empresaId, l.contrato_id);
+    if (dev) { r.saldo_centavos += dev.valor_centavos; r.a_devolver_centavos += dev.valor_centavos; }
+  }
+  return r;
 }
 
 /** Contrato em andamento: o motorista dele passa a ser o motorista do veículo no cadastro. */
@@ -184,6 +230,22 @@ function encerrar(db, empresaId, id, d = {}) {
     }
     db.prepare("UPDATE contratos SET encerrado_em = ?, motivo_fim = 'devolvido', km_devolucao = ? WHERE id = ?").run(dia, km, c.id);
     db.prepare('UPDATE veiculos SET motorista_id = NULL WHERE id = ? AND motorista_id = ?').run(c.veiculo_id, c.motorista_id);
+    // Caução: se nem chegou a ser recebido, a conta a receber sai; se foi recebido, a devolução entra no contas a pagar
+    // (o valor pode ser menor que o recebido, quando parte fica retida por multa ou dano).
+    const cau = caucaoDaCadeia(db, empresaId, c);
+    if (cau?.status === 'aberto') db.prepare('DELETE FROM fin_lancamentos WHERE id = ?').run(cau.id);
+    if (cau?.status === 'pago') {
+      const semValor = d.devolver_caucao_centavos === undefined || d.devolver_caucao_centavos === null || d.devolver_caucao_centavos === '';
+      const valor = semValor ? cau.valor_pago_centavos : v.inteiro(d.devolver_caucao_centavos, 'o valor do caução a devolver', { min: 0, max: cau.valor_pago_centavos });
+      const ja = db.prepare("SELECT 1 FROM fin_lancamentos WHERE empresa_id = ? AND origem = 'caucao_devolucao' AND origem_id = ? AND status <> 'cancelado'").get(empresaId, cau.origem_id);
+      if (valor > 0 && !ja) {
+        db.prepare(`INSERT INTO fin_lancamentos (empresa_id, tipo, descricao, pessoa, veiculo_id, categoria_id, documento, valor_centavos, vencimento, observacao, origem, origem_id, criado_por, criado_em)
+          VALUES (?, 'pagar', ?, ?, ?, ?, ?, ?, ?, ?, 'caucao_devolucao', ?, ?, ?)`).run(empresaId, `Devolução do caução referente ao contrato nº ${numeroTexto(c.numero)} · ${c.placa} · ${c.motorista}`.slice(0, 160),
+          c.motorista, c.veiculo_id, categoriaDoFinanceiro(db, empresaId, 'Devolução de caução', 'despesa'), `Contrato ${numeroTexto(c.numero)}`, valor, dia,
+          valor < cau.valor_pago_centavos ? `Recebido ${(cau.valor_pago_centavos / 100).toFixed(2).replace('.', ',')}; retido ${((cau.valor_pago_centavos - valor) / 100).toFixed(2).replace('.', ',')}.` : 'Lançado automaticamente na devolução do veículo.',
+          cau.origem_id, d.usuario_id ?? null, agora());
+      }
+    }
   });
 }
 /** Renovação: o contrato atual é encerrado no fim dele e nasce outro, do dia seguinte, com o novo prazo (mesmo veículo e motorista). */
@@ -248,4 +310,4 @@ function motoristaNoDia(db, veiculoId, dia) {
     WHERE c.veiculo_id = ? AND c.inicio <= ? AND (c.encerrado_em IS NULL OR c.encerrado_em >= ?) ORDER BY c.inicio DESC LIMIT 1`).get(veiculoId, dia, dia) ?? null;
 }
 
-module.exports = { PRAZOS, PERIODOS, SITUACOES, AVISO_DIAS, somarMeses, situacao, listar, buscar, resumo, criar, atualizar, encerrar, renovar, definirRenovacao, renovarAutomaticos, excluir, excluirDe, motoristaNoDia };
+module.exports = { PRAZOS, PERIODOS, SITUACOES, AVISO_DIAS, somarMeses, situacao, listar, buscar, resumo, criar, atualizar, encerrar, saldoCaucao, renovar, definirRenovacao, renovarAutomaticos, excluir, excluirDe, motoristaNoDia };
