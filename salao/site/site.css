@@ -105,6 +105,32 @@ p { margin: 0; }
 .zap-msgs .cli { background: #c9f2e2; align-self: flex-end; border-bottom-right-radius: 4px; }
 .hero-cartao.clube { left: -40px; bottom: 30px; }
 
+/* Desktop: o topo cabe na altura da tela, em duas colunas iguais, com molduras de vidro nas imagens. */
+@media (min-width: 981px) {
+  .hero { --palco: clamp(340px, calc(100vh - 290px), 540px); }
+  .slide { padding: clamp(28px, 5vh, 56px) 0 clamp(84px, 11vh, 104px); }
+  .hero-grade { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; }
+  .hero h1 { font-size: clamp(38px, min(4.4vw, 7.6vh), 62px); }
+  .hero-texto { gap: clamp(12px, 2.2vh, 20px); }
+  .hero-sub { font-size: clamp(16px, 2.3vh, 19px); }
+  .hero-acoes .botao.grande { height: clamp(46px, 6.4vh, 54px); font-size: 17px; }
+  .hero-visual { max-width: 520px; }
+  .zap { right: -8px; top: 50%; transform: translateY(-50%); width: clamp(190px, calc(var(--palco) * .42), 230px); max-height: calc(var(--palco) - 36px);
+    display: flex; flex-direction: column; }
+  .zap-msgs { flex: 1; min-height: 0; overflow: hidden; justify-content: flex-end; }
+  .hero-pontos { font-size: 14px; gap: 4px 18px; }
+  .hero-cartao { left: -40px; }
+}
+/* Efeito vidro: moldura translúcida nas fotos e telas do topo. */
+.barbeiro-foto, .criacao-arte, .hero-celular {
+  box-shadow: 0 0 0 7px rgba(255, 255, 255, .09), 0 0 0 8px rgba(255, 255, 255, .22), 0 34px 80px -28px rgba(0, 0, 0, .85); }
+.hero-celular { border-color: rgba(11, 22, 21, .92); }
+.hero .pilula, .hero .botao.fantasma { backdrop-filter: blur(14px) saturate(150%); -webkit-backdrop-filter: blur(14px) saturate(150%); }
+.hero .pilula { background: rgba(255, 255, 255, .07); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18); }
+.hero .botao.fantasma { background: rgba(255, 255, 255, .08); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18); }
+.zap { box-shadow: 0 0 0 1px rgba(255, 255, 255, .2), 0 34px 80px -28px rgba(0, 0, 0, .85); }
+.topo { background: rgba(12, 40, 38, .62); }
+
 /* Controles do carrossel */
 .carrossel-controles { position: absolute; left: 0; right: 0; bottom: 28px; z-index: 5; display: flex; justify-content: center; align-items: center; gap: 16px; }
 .carrossel-controles .seta { width: 42px; height: 42px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .3); background: rgba(255, 255, 255, .08); color: #fff;

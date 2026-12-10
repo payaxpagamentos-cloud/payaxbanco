@@ -87,9 +87,16 @@ async function telaLogin() {
   entrar,
   el('a', { href: '#', class: 'ajuda', onclick: (e) => { e.preventDefault(); ajudaLogin('ajuda', pub); } }, 'Precisa de ajuda?'));
   limpar(raiz, el('div', { class: 'login-tela' },
-    // Arte do lado esquerdo exatamente como na identidade visual (foto, logo, título e card).
+    // Foto do salão ao fundo (alta resolução) e textos de verdade por cima: nítidos em qualquer tela.
+    el('img', { class: 'login-fundo', src: 'img/login-fundo.webp', alt: '' }),
     el('section', { class: 'login-arte' },
-      el('img', { class: 'arte', src: 'img/login-arte.jpg', alt: 'Ficou Marcado para salões e barbearias — Seu próximo sucesso já tem horário. Mais organização para você. Mais cuidado para seus clientes.' })),
+      el('div', { class: 'login-marca' }, el('img', { src: 'img/logo-fm.png', alt: '' }), el('span', {}, 'ficou', el('br'), 'marcado')),
+      el('span', { class: 'login-pilula' }, 'Para salões e barbearias'),
+      el('h1', {}, 'Seu próximo sucesso já tem ', el('em', {}, 'horário.')),
+      el('i', { class: 'login-traco' }),
+      el('p', {}, 'Mais organização para você.', el('br'), 'Mais cuidado para seus clientes.'),
+      el('div', { class: 'login-proximo', 'aria-hidden': 'true' }, el('span', { class: 'ic-cal' }, icone('calendario')),
+        el('div', {}, el('b', {}, 'Próximo atendimento'), el('small', {}, '14:30 · Corte e finalização'), el('em', {}, icone('check'), 'Confirmado')))),
     el('section', { class: 'login-lado' },
       el('div', { class: 'login-cartao' },
         el('img', { class: 'simbolo', src: 'img/logo-fm.png', alt: 'Ficou Marcado' }),
