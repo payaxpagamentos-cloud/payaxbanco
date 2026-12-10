@@ -179,8 +179,9 @@ O instalador roda `implantacao/verificar.sh` no fim (DNS, HTTPS, certificado, TL
 A lista viva fica em `pagamentos/PENDENCIAS.md`. Resumo em 10/12/2026:
 
 **Webhook do banco**
-- Certificado OV enviado ao banco e instalado no servidor. O banco marcou o cadastro para a janela de
-  09/12/2026 à noite. Falta a confirmação deles por e-mail.
+- Certificado OV instalado no servidor em 09/12/2026 e, do lado do banco, em 10/12/2026 ("Certificado
+  instalado, favor seguir com a validação"). Falta a validação: receber de verdade um aviso do banco, o que
+  depende da API ligada (ver abaixo).
 
 **API do banco (integração automática)**
 - Faltam: assinaturas de Produção aprovadas no portal do banco, credenciais de Produção (Client ID e

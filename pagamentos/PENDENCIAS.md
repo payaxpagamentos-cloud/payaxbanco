@@ -47,7 +47,10 @@ Roteiro do teste: `ROTEIRO-TESTE-IXC.md`.
   de quarta-feira, 09/12/2026, depois das 20h. Em 09/12/2026 o certificado foi instalado no servidor
   com `implantacao/certificado.sh` (pacote 20261209-1510): o endereço já entrega o certificado próprio,
   com a cadeia completa, e o Let's Encrypt ficou desligado só nesse endereço. Vale até 23/06/2027.
-  Falta o banco confirmar o cadastro do webhook. O registro CNAME de validação já pode ser apagado. O certificado não renova sozinho: o
+  Em 10/12/2026 o banco respondeu: "Certificado instalado, favor seguir com a validação". Falta a
+  validação, que é receber de verdade um aviso do banco: depende da API ligada (credenciais de Produção,
+  e-CNPJ A1 e manuais). Perguntado ao banco em que consiste a validação. O registro CNAME de validação do
+  domínio já pode ser apagado. O certificado não renova sozinho: o
   `verificar.sh` avisa 45 dias antes do vencimento (reemitir, instalar de novo e avisar o banco).
 
 ## Do relatório "Terceiro habilitador no convênio" (para o próximo pacote)
