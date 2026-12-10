@@ -67,7 +67,7 @@ O login é único: o e-mail decide se a pessoa é do master ou de qual salão.
 - **Evolution API** no mesmo servidor, via Docker (`scripts/instalar-evolution.sh`): imagem `evoapicloud/evolution-api` (v2.3.7),
   Postgres 15 em 127.0.0.1:5433 e Evolution em 127.0.0.1:8081. O instalador já grava URL e chave na configuração do master;
   cada salão só lê o QR Code (instância `fm-<salão>`).
-- **Senha do master e chaves**: em `/root/ficoumarcado-acesso.txt` e no `.env` (`/opt/ficoumarcado/.env`). Nunca no Git.
+- **Senha do master e chaves**: em `/root/ficoumarcado-acesso.txt` e no `.env` (`/opt/ficoumarcado/sistema/.env`). Nunca no Git.
 - O serviço roda com `ProtectSystem=full` e `ReadWritePaths=data`. Por isso a atualização copia arquivos em vez de usar `rename`
   (erro EXDEV entre pontos de montagem).
 
