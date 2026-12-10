@@ -57,6 +57,13 @@ function criarApp(db) {
       .replace('src="diag.js"', `src="diag.js?v=${carimbo}"`)
       .replace('src="player.js"', `src="player.js?v=${carimbo}"`);
   };
+  // Endereço digitado sem a barra final (…/tv): a página abria, mas o estilo e o programa eram procurados
+  // uma pasta acima e não vinham — a TV ficava branca. Agora quem chega sem a barra é levado ao endereço certo.
+  r.use((req, res, next) => {
+    const caminho = req.originalUrl.split('?')[0];
+    if (req.method === 'GET' && /\/(tv|totem)$/.test(caminho)) return res.redirect(302, `${caminho}/${req.originalUrl.slice(caminho.length)}`);
+    return next();
+  });
   r.get(['/tv/', '/tv/index.html'], (_req, res) => res.type('html').set('Cache-Control', 'no-store').send(paginaTv()));
   // O player precisa poder ser atualizado: a página e o script dele sempre revalidam com o servidor,
   // enquanto fontes, estilos e imagens seguem o cache normal.

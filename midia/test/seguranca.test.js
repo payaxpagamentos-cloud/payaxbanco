@@ -438,3 +438,17 @@ test('Notícias na tela: busca, filtro de assunto e entrada na programação', a
   assert.equal(gradeDaTela(api.db, tela).itens.filter((i) => i.formato === 'noticia').length, 1);
   assert.notEqual(gradeDaTela(api.db, tela).versao, g.versao, 'trocar de notícia muda a versão: a TV recebe a nova');
 });
+
+/** Endereço da TV digitado sem a barra final: antes abria uma página branca (estilo e programa não carregavam). */
+test('Player e totem: endereço sem a barra final leva ao endereço certo', async (t) => {
+  const { iniciar, limparArquivos } = require('./helpers');
+  const api = await iniciar();
+  t.after(() => { api.fechar(); limparArquivos(); });
+  const base = api.base.replace(/\/api\/?$/, '');
+  for (const [de, para] of [['/tv', '/tv/'], ['/totem?t=abc', '/totem/?t=abc']]) {
+    const r = await fetch(`${base}${de}`, { redirect: 'manual' });
+    assert.equal(r.status, 302, de);
+    assert.ok(r.headers.get('location').endsWith(para), `${de} -> ${r.headers.get('location')}`);
+  }
+  assert.equal((await fetch(`${base}/tv/`)).status, 200);
+});
