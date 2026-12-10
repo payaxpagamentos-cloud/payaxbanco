@@ -1,0 +1,22 @@
+{
+  "name": "salao-barbearia",
+  "version": "1.0.0",
+  "description": "Salão & Barbearia — agenda por profissional e do dia, baixa de serviços, caixa, comissões e agendamento pelo WhatsApp (Evolution API).",
+  "main": "server/index.js",
+  "private": true,
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env server/index.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch server/index.js",
+    "seed": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env server/seed.js",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.js\"",
+    "empacotar": "node scripts/empacotar.js",
+    "instalador": "bash scripts/gerar-instalador.sh"
+  },
+  "dependencies": {
+    "express": "^5.2.1"
+  }
+}
