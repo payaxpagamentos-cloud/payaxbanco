@@ -107,19 +107,33 @@ p { margin: 0; }
 
 /* Desktop: o topo cabe na altura da tela, em duas colunas iguais, com molduras de vidro nas imagens. */
 @media (min-width: 981px) {
-  .hero { --palco: clamp(340px, calc(100vh - 290px), 540px); }
-  .slide { padding: clamp(28px, 5vh, 56px) 0 clamp(84px, 11vh, 104px); }
-  .hero-grade { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; }
-  .hero h1 { font-size: clamp(38px, min(4.4vw, 7.6vh), 62px); }
-  .hero-texto { gap: clamp(12px, 2.2vh, 20px); }
-  .hero-sub { font-size: clamp(16px, 2.3vh, 19px); }
-  .hero-acoes .botao.grande { height: clamp(46px, 6.4vh, 54px); font-size: 17px; }
+  .hero { --topo: 76px; --palco: clamp(210px, calc(100vh - var(--topo) - 150px), 540px); }
+  .slide { padding: clamp(14px, 4.5vh, 56px) 0 clamp(62px, 11vh, 104px); }
+  .hero-grade { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; min-height: 0; }
+  .hero h1 { font-size: clamp(26px, min(4.4vw, 7.4vh), 62px); }
+  .hero-texto { gap: clamp(8px, 2.1vh, 20px); }
+  .hero .traco { height: 3px; }
+  .hero-sub { font-size: clamp(14.5px, 2.4vh, 19px); line-height: 1.5; }
+  .hero-acoes { margin-top: 0; }
+  .hero-acoes .botao.grande { height: clamp(40px, 6.6vh, 54px); padding: 0 clamp(18px, 2.4vh, 28px); font-size: clamp(15px, 2.3vh, 17px); }
+  .hero-pontos { font-size: clamp(13px, 2vh, 14px); gap: 2px 18px; margin: 0; }
   .hero-visual { max-width: 520px; }
-  .zap { right: -8px; top: 50%; transform: translateY(-50%); width: clamp(190px, calc(var(--palco) * .42), 230px); max-height: calc(var(--palco) - 36px);
+  .zap { right: -8px; top: 50%; transform: translateY(-50%); width: clamp(170px, calc(var(--palco) * .42), 230px); max-height: calc(var(--palco) - 24px);
     display: flex; flex-direction: column; }
   .zap-msgs { flex: 1; min-height: 0; overflow: hidden; justify-content: flex-end; }
-  .hero-pontos { font-size: 14px; gap: 4px 18px; }
   .hero-cartao { left: -40px; }
+  .carrossel-controles { bottom: clamp(12px, 3vh, 28px); }
+  .carrossel-controles .seta { width: clamp(32px, 5vh, 42px); height: clamp(32px, 5vh, 42px); font-size: 20px; }
+}
+/* Notebook com zoom alto do Windows (tela útil baixa): topo fino e sem a lista de vantagens, para tudo caber sem rolar. */
+@media (min-width: 981px) and (max-height: 640px) {
+  .topo .faixa { height: 58px; }
+  .hero { --topo: 58px; }
+  .marca img { width: 36px; height: 36px; } .marca span { font-size: 16px; }
+  .acoes-topo .botao { height: 36px; font-size: 14px; }
+  .hero-pontos { display: none; }
+  .hero .pilula { font-size: 13px; padding: 3px 12px; }
+  .hero-cartao { transform: scale(.8); transform-origin: left bottom; bottom: 20px; }
 }
 /* Efeito vidro: moldura translúcida nas fotos e telas do topo. */
 .barbeiro-foto, .criacao-arte, .hero-celular {
