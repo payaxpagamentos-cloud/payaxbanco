@@ -49,7 +49,7 @@ Roteiro do teste: `ROTEIRO-TESTE-IXC.md`.
   com a cadeia completa, e o Let's Encrypt ficou desligado só nesse endereço. Vale até 23/06/2027.
   Em 10/12/2026 o banco respondeu: "Certificado instalado, favor seguir com a validação". Falta a
   validação, que é receber de verdade um aviso do banco: depende da API ligada (credenciais de Produção,
-  e-CNPJ A1 e manuais). Perguntado ao banco em que consiste a validação. O registro CNAME de validação do
+  e-CNPJ A1 e manuais). A confirmar com o banco em que consiste a validação. O registro CNAME de validação do
   domínio já pode ser apagado. O certificado não renova sozinho: o
   `verificar.sh` avisa 45 dias antes do vencimento (reemitir, instalar de novo e avisar o banco).
 
