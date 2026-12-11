@@ -42,7 +42,8 @@ npm test               # 223 testes; todos têm de passar
   - `sistema.js`, `versoes.js` — atualização por zip pelo painel.
 - `public/js/`: `app.js` (rotas da SPA), `inicio-tv.js` (tela inicial e vitrine), `player.js`,
   `ritmo.js` (reserva de vídeo), `zapear.js` (trocar de canal deslizando), `admin*.js` (painel),
-  `tv.js` (modo TV com controle remoto). `public/sw.js` é o service worker.
+  `tv.js` (modo TV com controle remoto), `loja.js` (o que muda dentro dos apps das lojas).
+  `public/sw.js` é o service worker.
 - `tv-apps/` (Android TV, Samsung Tizen, LG webOS) e `celular-apps/` (Android em Kotlin, iOS em
   Swift). Os apps Android tocam pelo ExoPlayer; iPhone/Safari e as Smart TVs, pelo player nativo.
 - `scripts/`: empacotar, instalar, backup, importar canais, logos, grade.
@@ -109,6 +110,10 @@ npm test               # 223 testes; todos têm de passar
 12. 2026.12.09 — atraso da TV aberta no painel; Chrome de volta ao hls.js.
 13. 2026.12.10 — TV aberta ligada 24 h; espera sem "Entrando no ar…" (só rodinha e X); vitrine
     da tela inicial desliza com o dedo para os dois lados, mantendo a troca automática de 7 s.
+14. 2026.12.11 — apps das lojas (reconhecidos pelo nome do navegador `PlayTechVip-…`): sem preço,
+    escolha de plano, PIX, faturas, cadastro, cartazes de filmes nem "Instale o app"; assinatura
+    inativa mostra só um aviso. O site continua igual. Topo sem corte em tablet (901–1179 px).
+    Material da agência (Sims Tecnologia) montado para Google Play e App Store.
 
 ## Pendências
 
@@ -116,6 +121,8 @@ npm test               # 223 testes; todos têm de passar
 - Velocidade da porta de rede do servidor (define se cabem os 116 canais ligados 24 h).
 - Precisam de decisão ou investimento: várias qualidades por canal (ABR, pede GPU/CPU), CDN ou
   segundo servidor, sinal redundante, atraso também nos apps Android/iPhone/TV.
+- A tela de entrada do **site** ainda mostra imitações de cartazes de filmes de estúdio
+  (`cartazes-demo.js`); falta a dona decidir tirar.
 - Lojas e cadastro: dados da empresa em `public/privacidade.html`, D-U-N-S, resposta da Samsung,
   cadastro de vendedor na LG.
 - Propostos e não aprovados: página `/baixar` e login na TV por QR code.

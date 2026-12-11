@@ -5,12 +5,14 @@
  */
 
 import { el, icone, modal, toast } from './ui.js';
+import { appDeLoja } from './loja.js';
 
 let convite = null;          // evento do Android/Chrome, guardado até o assinante pedir
 let jaRegistrou = false;
 
-/** O app já está aberto como aplicativo (instalado)? */
-export const instalado = () => window.matchMedia('(display-mode: standalone)').matches
+/** O app já está aberto como aplicativo (instalado)? O app baixado da loja conta como instalado:
+ *  oferecer "Instale o app" dentro dele não faz sentido — e a App Store reprova. */
+export const instalado = () => appDeLoja || window.matchMedia('(display-mode: standalone)').matches
   || window.matchMedia('(display-mode: fullscreen)').matches
   || window.navigator.standalone === true;
 

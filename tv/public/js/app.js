@@ -1,7 +1,8 @@
 import { api, sessao, perfil as perfilGuardado, arte, copia, buscarEGuardar } from './api.js';
 import { el, $, limpar, icone, toast, acao, marca, iniciais, corPerfil, etiquetaIdade, atrasar, repetir, hora, diaSemana,
   hojeLocal, somarDias, duracao, modal, CATEGORIAS_CANAL, ORDEM_CATEGORIAS } from './ui.js';
-import { telaEntrada, telaPlanos, telaPagamento } from './entrada.js';
+import { telaEntrada, telaPlanos, telaPagamento, telaSemAssinatura } from './entrada.js';
+import { appDeLoja } from './loja.js';
 import { urlMascote } from './mascotes.js';
 import { telaPerfis } from './perfis.js';
 import { telaTitulo, modalTitulo } from './titulo.js';
@@ -23,7 +24,11 @@ const ir = (hash) => {
 };
 
 window.addEventListener('tv:sair', () => { sessao.limpar(); iniciar(); });
-window.addEventListener('tv:assinatura', () => { if (!window.location.hash.startsWith('#/planos')) ir('#/planos'); });
+window.addEventListener('tv:assinatura', () => {
+  // No app das lojas não existe tela de planos: a assinatura caiu, o app explica e espera.
+  if (appDeLoja) { pararTela?.(); pararTela = null; telaSemAssinatura(raiz, { aoTentar: () => iniciar() }); return; }
+  if (!window.location.hash.startsWith('#/planos')) ir('#/planos');
+});
 window.addEventListener('tv:pin', () => { perfilGuardado.limpar(); ir('#/perfis'); });
 window.addEventListener('hashchange', () => desenharRota());
 
@@ -79,6 +84,7 @@ async function iniciar() {
     }
   }
   if (!conta.assinatura.ativa) {
+    if (appDeLoja) return telaSemAssinatura(raiz, { aoTentar: () => iniciar() });
     const f = conta.assinatura.fatura_aberta;
     if (f) return telaPagamento(raiz, { fatura: f, pagamentos: conta.pagamentos, aoPagar: () => iniciar(), aoVoltar: () => ir('#/planos') });
     return telaPlanos(raiz, {
@@ -154,7 +160,7 @@ function montarCasca() {
         el('div', { class: 'pequeno mudo' }, `Plano ${conta.assinatura.plano?.nome ?? '—'}`))),
     el('div', { class: 'coluna' },
       el('button', { class: 'btn bloco vazio', onclick: () => { fechar(); perfilGuardado.limpar(); iniciar(); } }, 'Trocar de perfil'),
-      el('button', { class: 'btn bloco vazio', onclick: () => { fechar(); ir('#/conta'); } }, 'Minha conta e assinatura'),
+      el('button', { class: 'btn bloco vazio', onclick: () => { fechar(); ir('#/conta'); } }, appDeLoja ? 'Minha conta' : 'Minha conta e assinatura'),
       botaoInstalar(fechar),
       conta.usuario.perfil !== 'assinante'
         ? el('a', { class: 'btn bloco vazio', href: './admin/' }, 'Painel da operação')
@@ -208,6 +214,7 @@ async function desenharRota() {
     else if (caminho === '#/busca') await telaBusca(params.get('q'));
     else if (caminho.startsWith('#/titulo/')) await telaTitulo(conteudo, decodeURIComponent(caminho.slice('#/titulo/'.length)), { ir, aoAtualizar: () => {} });
     else if (caminho === '#/conta') await telaConta(conteudo, { ir, aoMudar: () => iniciar() });
+    else if (caminho === '#/planos' && appDeLoja) ir('#/conta'); // no app das lojas não há planos
     else if (caminho === '#/planos') {
       telaPlanos(conteudo, {
         assinatura: conta.assinatura,
@@ -411,7 +418,7 @@ function rodape() {
     el('div', { class: 'colunas' },
       el('div', {}, link('Canais ao vivo', () => ir('#/canais')), link('Guia de programação', () => ir('#/guia')), link('Filmes', () => ir('#/filmes'))),
       el('div', {}, link('Séries', () => ir('#/series')), link('Minha lista', () => ir('#/lista')), link('Minha conta', () => ir('#/conta'))),
-      el('div', {}, link('Planos e assinatura', () => ir('#/planos')), link('Perfis de visualização', () => ir('#/perfis')),
+      el('div', {}, appDeLoja ? null : link('Planos e assinatura', () => ir('#/planos')), link('Perfis de visualização', () => ir('#/perfis')),
         link('Telas em uso', () => ir('#/conta'))),
       el('div', {}, el('span', {}, `Plano ${conta?.assinatura?.plano?.nome ?? '—'}`), el('span', {}, conta?.usuario?.email ?? ''))),
     el('div', { class: 'mini' }, '© PLAY TECH VIP'));

@@ -4,6 +4,7 @@ import { botaoExcluirConta } from './excluir-conta.js';
 import { carrosselEntrada } from './vitrine.js';
 import { iconeLinha } from './login-icones.js';
 import { CARTAZES_DEMO } from './cartazes-demo.js';
+import { appDeLoja } from './loja.js';
 
 const campo = (rotulo, attrs) => el('label', { class: 'campo' }, rotulo, el('input', attrs));
 
@@ -137,9 +138,13 @@ export function telaEntrada(raiz, { aoEntrar }) {
         el('h2', { id: 'login-heading' }, entrando ? 'Bem-vindo' : 'Criar conta'),
         el('p', { class: 'login-subtitle' }, entrando ? 'Entre para continuar assistindo.' : 'Leva menos de um minuto.')),
       entrando ? formEntrar() : formCadastro(),
-      el('div', { class: 'signup-line' },
-        el('span', {}, entrando ? 'Ainda não tem conta? ' : 'Já tem conta? ',
-          el('button', { class: 'text-link', type: 'button', onclick: () => trocarModo(entrando ? 'cadastro' : 'entrar') }, entrando ? 'Criar conta' : 'Entrar'))),
+      // No app das lojas não há cadastro: ele levaria à escolha de plano e ao PIX, que as lojas
+      // não aceitam dentro do aplicativo. Lá só entra quem já é assinante.
+      appDeLoja
+        ? el('div', { class: 'signup-line' }, el('span', {}, 'Acesso para assinantes'))
+        : el('div', { class: 'signup-line' },
+          el('span', {}, entrando ? 'Ainda não tem conta? ' : 'Já tem conta? ',
+            el('button', { class: 'text-link', type: 'button', onclick: () => trocarModo(entrando ? 'cadastro' : 'entrar') }, entrando ? 'Criar conta' : 'Entrar'))),
       el('p', { class: 'secure-note' }, iconeLinha('lock'), 'Acesso seguro'));
     // Só põe o cursor no campo quando a pessoa troca de aba (Entrar / Criar conta). Ao abrir a
     // tela, não: o cursor piscando sozinho incomoda, e no celular faz o teclado subir sem pedido.
@@ -167,10 +172,10 @@ export function telaEntrada(raiz, { aoEntrar }) {
         el('section', { class: 'welcome' },
           el('div', { class: 'welcome-copy' },
             el('h1', { id: 'welcome-title' }, 'Seu próximo play', el('br'), 'começa aqui.'),
-            el('p', { class: 'welcome-subtitle' }, 'Filmes, séries e TV ao vivo em um só lugar.'),
+            el('p', { class: 'welcome-subtitle' }, appDeLoja ? 'A TV ao vivo do seu provedor, no celular e na TV.' : 'Filmes, séries e TV ao vivo em um só lugar.'),
             el('ul', { class: 'benefits', 'aria-label': 'Entretenimento para você' },
-              el('li', {}, 'Filmes e séries'),
-              el('li', {}, 'TV ao vivo'),
+              el('li', {}, appDeLoja ? 'Canais ao vivo' : 'Filmes e séries'),
+              el('li', {}, appDeLoja ? 'Guia de programação' : 'TV ao vivo'),
               el('li', {}, 'Onde você estiver'))),
           cartazes),
         el('section', { class: 'login-card', 'aria-labelledby': 'login-heading' }, conteudo)),
@@ -184,7 +189,9 @@ export function telaEntrada(raiz, { aoEntrar }) {
 
   // Cartazes do pacote de desenho. Para girar o catálogo do cliente, troque CARTAZES_DEMO por
   // uma busca em /api/publico (campo `vitrine`) — o carrossel aceita as duas listas igual.
-  carrossel = carrosselEntrada(CARTAZES_DEMO);
+  // No app das lojas os cartazes não entram: são imitações de filmes de estúdio, e a loja pede
+  // prova de licença de tudo o que o app mostra (Apple 5.2.1). Lá a entrada fica só com a marca.
+  carrossel = appDeLoja ? null : carrosselEntrada(CARTAZES_DEMO);
   if (carrossel) cartazes.append(carrossel.elemento);
 }
 
@@ -247,6 +254,25 @@ export function telaPlanos(raiz, { assinatura, aoAssinar, aoVoltar, titulo = 'Es
     escolhido = escolhido ?? r.planos[Math.min(1, r.planos.length - 1)]?.id ?? null;
     desenhar(r.planos, r.atual);
   }).catch((err) => toast(err.message, true));
+}
+
+/**
+ * App das lojas, assinatura inativa: nada de planos, preço ou PIX (as lojas reprovam). A tela só
+ * explica, deixa tentar de novo depois de regularizar, sair e — exigência da App Store — excluir
+ * a conta.
+ */
+export function telaSemAssinatura(raiz, { aoTentar }) {
+  const tentar = el('button', { class: 'btn primario bloco', style: 'margin-top:18px' }, 'Tentar de novo');
+  tentar.addEventListener('click', () => acao(tentar, async () => { await aoTentar(); }));
+  limpar(raiz, el('div', { class: 'entrada' }, el('div', { class: 'caixa', 'data-tela': 'sem-assinatura' },
+    marca(),
+    el('h1', { style: 'margin:18px 0 8px;font-size:24px' }, 'Sua assinatura não está ativa'),
+    el('p', { class: 'mudo', style: 'margin:0' },
+      'Este aplicativo é para assinantes. Fale com o seu provedor para ativar ou regularizar a assinatura e depois toque em “Tentar de novo”.'),
+    tentar,
+    el('div', { class: 'linha', style: 'margin-top:18px;gap:10px;justify-content:center;flex-wrap:wrap' },
+      el('button', { class: 'btn pequeno vazio', onclick: () => { sessao.limpar(); window.dispatchEvent(new CustomEvent('tv:sair')); } }, 'Sair da conta'),
+      botaoExcluirConta({ classe: 'btn pequeno vazio perigo' })))));
 }
 
 /** Pagamento por PIX da fatura em aberto. */

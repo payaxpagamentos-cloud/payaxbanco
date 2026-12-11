@@ -225,6 +225,13 @@ table.tabela{ width: 100%; border-collapse: collapse; font-size: 14px; }
 .busca-topo input{ border: 0; background: none; min-height: 34px; padding: 0; width: min(230px, 40vw); font-size: 14px; }
 .busca-topo input:focus{ outline: none; background: none; }
 .busca-topo svg{ width: 17px; height: 17px; fill: #fff; flex: none; }
+/* Tablet em pé e notebook pequeno (901 a 1179 px): o topo é o de computador, mas não cabia tudo —
+   o menu ficava cortado no meio de "Minha lista". A busca encolhe e o menu aperta um pouco. */
+@media (min-width: 901px) and (max-width: 1179px){
+  .topo{ gap: 12px; }
+  .topo nav button{ padding: 8px 6px; }
+  .busca-topo input{ width: 92px; }
+}
 
 .conteudo{ padding: 0 0 50px; min-height: 60vh; }
 .secao{ padding: calc(var(--topo-total) + 28px) max(clamp(16px, 4vw, 60px), env(safe-area-inset-right, 0px)) 0

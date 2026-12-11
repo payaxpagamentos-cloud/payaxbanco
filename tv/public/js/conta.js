@@ -1,5 +1,6 @@
 import { api, sessao, perfil as perfilGuardado, BASE } from './api.js';
 import { botaoExcluirConta } from './excluir-conta.js';
+import { appDeLoja } from './loja.js';
 import { el, limpar, icone, toast, acao, modal, lerForm, dinheiro, dataBR, dataHora, copiar, confirmar, QUALIDADES, corPerfil, iniciais } from './ui.js';
 
 const STATUS = {
@@ -20,8 +21,12 @@ export async function telaConta(raiz, { ir, aoMudar }) {
   const botaoExcluir = botaoExcluirConta();
 
   // ---- Assinatura
+  // No app das lojas a assinatura só é mostrada: trocar de plano, pagar e ver fatura ficam no
+  // site e com o provedor (as lojas não aceitam compra por fora da cobrança delas).
   const botoes = el('div', { class: 'linha', style: 'margin-top:14px' });
-  if (a.ativa || a.status === 'suspensa' || a.status === 'pendente') {
+  if (appDeLoja) {
+    botoes.append(el('span', { class: 'pequeno mudo' }, 'A assinatura é cuidada pelo seu provedor.'));
+  } else if (a.ativa || a.status === 'suspensa' || a.status === 'pendente') {
     botoes.append(el('button', { class: 'btn', onclick: () => ir('#/planos') }, 'Trocar de plano'));
     if (a.cancelar_no_fim) {
       const b = el('button', { class: 'btn primario' }, 'Voltar a assinar');
@@ -51,7 +56,7 @@ export async function telaConta(raiz, { ir, aoMudar }) {
   }
 
   const fatura = a.fatura_aberta;
-  const caixaFatura = fatura ? el('div', { class: 'cartao fundo', style: 'margin-top:14px' },
+  const caixaFatura = fatura && !appDeLoja ? el('div', { class: 'cartao fundo', style: 'margin-top:14px' },
     el('div', { class: 'linha entre' },
       el('div', {}, el('strong', {}, 'Fatura em aberto'), el('div', { class: 'pequeno mudo' }, `${fatura.descricao} · vence em ${dataBR(fatura.vencimento)}`)),
       el('strong', { class: 'num', style: 'font-size:19px' }, dinheiro(fatura.valor_centavos))),
@@ -130,11 +135,11 @@ export async function telaConta(raiz, { ir, aoMudar }) {
           el('div', { class: 'pequeno mudo' }, 'Plano'),
           el('h2', { style: 'margin:2px 0' }, a.plano?.nome ?? 'Sem plano'),
           a.plano ? el('div', { class: 'pequeno mudo' },
-            `${dinheiro(a.plano.preco_centavos)}/mês · ${a.plano.telas} tela(s) · ${QUALIDADES[a.plano.qualidade] ?? a.plano.qualidade}${a.plano.downloads ? ' · downloads' : ''}`) : null),
+            `${appDeLoja ? '' : `${dinheiro(a.plano.preco_centavos)}/mês · `}${a.plano.telas} tela(s) · ${QUALIDADES[a.plano.qualidade] ?? a.plano.qualidade}${a.plano.downloads ? ' · downloads' : ''}`) : null),
         el('span', { class: `etiqueta ${STATUS[a.status]?.[1] ?? ''}` }, a.operacao ? 'Acesso da operação' : STATUS[a.status]?.[0] ?? 'Sem assinatura')),
       a.acesso_ate || a.proxima_cobranca ? el('div', { class: 'linha', style: 'margin-top:12px;gap:22px' },
         a.acesso_ate ? el('div', {}, el('div', { class: 'pequeno mudo' }, 'Acesso até'), el('strong', {}, dataBR(a.acesso_ate))) : null,
-        a.proxima_cobranca && !a.cancelar_no_fim ? el('div', {}, el('div', { class: 'pequeno mudo' }, 'Próxima cobrança'), el('strong', {}, dataBR(a.proxima_cobranca))) : null) : null,
+        a.proxima_cobranca && !a.cancelar_no_fim && !appDeLoja ? el('div', {}, el('div', { class: 'pequeno mudo' }, 'Próxima cobrança'), el('strong', {}, dataBR(a.proxima_cobranca))) : null) : null,
       a.cancelar_no_fim ? el('div', { class: 'aviso atencao', style: 'margin-top:12px' }, `Cancelamento agendado: você assiste até ${dataBR(a.acesso_ate)}.`) : null,
       a.aviso && !a.ativa ? el('div', { class: 'aviso erro', style: 'margin-top:12px' }, a.aviso) : null,
       caixaFatura,
@@ -151,8 +156,8 @@ export async function telaConta(raiz, { ir, aoMudar }) {
     el('h2', { style: 'margin-top:26px' }, `Telas assistindo agora (${telas.telas.length} de ${telas.limite})`),
     el('div', { class: 'coluna' }, caixaTelas, telas.telas.length ? el('div', { class: 'linha' }, botaoEncerrar) : null),
 
-    el('h2', { style: 'margin-top:26px' }, 'Faturas'),
-    faturas.faturas.length ? el('div', { class: 'cartao', style: 'padding:0' }, el('div', { class: 'rolagem' }, el('table', { class: 'tabela' },
+    appDeLoja ? null : el('h2', { style: 'margin-top:26px' }, 'Faturas'),
+    appDeLoja ? null : faturas.faturas.length ? el('div', { class: 'cartao', style: 'padding:0' }, el('div', { class: 'rolagem' }, el('table', { class: 'tabela' },
       el('thead', {}, el('tr', {}, ['Competência', 'Descrição', 'Vencimento', 'Valor', 'Situação'].map((c, i) => el('th', { class: i === 3 ? 'dir' : '' }, c)))),
       el('tbody', {}, faturas.faturas.map((f) => el('tr', {},
         el('td', {}, f.competencia),
