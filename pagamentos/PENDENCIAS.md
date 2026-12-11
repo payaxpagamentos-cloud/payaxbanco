@@ -29,13 +29,19 @@ Roteiro do teste: `ROTEIRO-TESTE-IXC.md`.
 
 - Portal de desenvolvedores do banco: cadastro feito; assinaturas pedidas para "Cobrança" e "Cobrança com
   QR Code", em Sandbox (aprovadas) e Produção. E-mail enviado ao contato.
-- Em 11/12/2026 a tela Assinaturas do portal mostra duas aprovadas e duas recusadas; pela ordem das linhas,
-  as recusadas são as de Produção (a confirmar nos detalhes de cada uma). Sem assinatura de Produção
-  aprovada, o botão "Solicitar Credencial" fica apagado e não há Client ID nem Client Secret de Produção.
+- As assinaturas de Produção foram **recusadas** pelo banco em 19/11/2026 (visto no portal em 11/12/2026, nos
+  detalhes da assinatura de "Cobrança com QR Code"; a de "Cobrança" aparece recusada na lista, motivo a
+  conferir). Motivo informado: "O e-mail cadastrado no Portal não está vinculado ao CNPJ no Banco. Se for TI
+  terceira, convide um usuário da empresa no Portal Developers. Se for da empresa e tiver poderes, atualize o
+  e-mail no Net Empresa (Outros Serviços → Dados Cadastrais). Em caso de dúvidas, contate o gerente
+  operacional. Após o ajuste, solicite nova assinatura."
+- A fazer: deixar o mesmo e-mail no portal e no internet banking de empresas (Outros Serviços → Dados
+  Cadastrais) e pedir de novo as duas assinaturas de Produção. Sem assinatura de Produção aprovada, o botão
+  "Solicitar Credencial" fica apagado e não há Client ID nem Client Secret de Produção.
 - Pré-requisitos de Produção que a página do produto "Cobrança com QR Code" mostra: ser cliente pessoa
   jurídica do banco, ter contrato de cobrança ativo com os indicadores 175 e 182 habilitados e ter acessado
-  o internet banking de empresas pelo menos uma vez. A conferir com o gerente se os indicadores estão
-  habilitados no contrato; depois, pedir de novo a assinatura de Produção.
+  o internet banking de empresas pelo menos uma vez. Não foi o motivo da recusa, mas vale confirmar com o
+  gerente se os indicadores estão habilitados, para o novo pedido não voltar recusado.
 - Aplicação "PAY AX Pagamentos" criada no portal em 10/12/2026, ainda sem recurso ligado.
 - Falta: gerar as credenciais (Client ID e Client Secret entram só em Integrações → Banco), e o certificado
   (seguir o anexo do banco).
