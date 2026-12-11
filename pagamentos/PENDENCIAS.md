@@ -28,9 +28,17 @@ Roteiro do teste: `ROTEIRO-TESTE-IXC.md`.
 ## API do banco (em andamento desde 18/11/2026)
 
 - Portal de desenvolvedores do banco: cadastro feito; assinaturas pedidas para "Cobrança" e "Cobrança com
-  QR Code", em Sandbox (aprovadas) e Produção (pendentes de aprovação do banco). E-mail enviado ao contato.
-- Falta: registrar a aplicação e gerar as credenciais (Client ID e Client Secret entram só em
-  Integrações → Banco), e o certificado (seguir o anexo do banco).
+  QR Code", em Sandbox (aprovadas) e Produção. E-mail enviado ao contato.
+- Em 11/12/2026 a tela Assinaturas do portal mostra duas aprovadas e duas recusadas; pela ordem das linhas,
+  as recusadas são as de Produção (a confirmar nos detalhes de cada uma). Sem assinatura de Produção
+  aprovada, o botão "Solicitar Credencial" fica apagado e não há Client ID nem Client Secret de Produção.
+- Pré-requisitos de Produção que a página do produto "Cobrança com QR Code" mostra: ser cliente pessoa
+  jurídica do banco, ter contrato de cobrança ativo com os indicadores 175 e 182 habilitados e ter acessado
+  o internet banking de empresas pelo menos uma vez. A conferir com o gerente se os indicadores estão
+  habilitados no contrato; depois, pedir de novo a assinatura de Produção.
+- Aplicação "PAY AX Pagamentos" criada no portal em 10/12/2026, ainda sem recurso ligado.
+- Falta: gerar as credenciais (Client ID e Client Secret entram só em Integrações → Banco), e o certificado
+  (seguir o anexo do banco).
 - Falta: receber o manual/especificação dos dois produtos (versões 1.7.2 e 1.8.3 no portal) e ajustar o
   modo API do sistema, escrito antes da documentação oficial: as rotas e os nomes de campos do produto com
   QR Code são outros. Testar no Sandbox antes de ligar em produção.
