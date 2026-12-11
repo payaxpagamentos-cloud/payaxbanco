@@ -38,7 +38,10 @@ Roteiro do teste: `ROTEIRO-TESTE-IXC.md`.
 - Em 11/12/2026 foi enviado e-mail ao contato do banco pedindo o vínculo do e-mail do portal ao CNPJ, a
   confirmação dos indicadores 175 e 182 e o aviso quando estiver ajustado. O banco respondeu que atualizou
   o e-mail (resposta sobre os indicadores 175 e 182 a conferir).
-- A fazer: pedir de novo, no portal, as duas assinaturas de Produção e aguardar a aprovação. Sem assinatura de Produção aprovada, o botão
+- Em 11/12/2026 as duas assinaturas recusadas de Produção foram canceladas (o portal não aceita novo pedido
+  enquanto a recusada existir) e foram pedidas de novo, equipe "Default Team": "Cobrança" e "Cobrança com
+  QR Code" estão **pendentes** de aprovação do banco. As de Sandbox continuam aprovadas.
+- A fazer quando aprovarem: registrar a aplicação "PAY AX Pagamentos" nos dois produtos e pedir a credencial. Sem assinatura de Produção aprovada, o botão
   "Solicitar Credencial" fica apagado e não há Client ID nem Client Secret de Produção.
 - Pré-requisitos de Produção que a página do produto "Cobrança com QR Code" mostra: ser cliente pessoa
   jurídica do banco, ter contrato de cobrança ativo com os indicadores 175 e 182 habilitados e ter acessado
