@@ -36,9 +36,9 @@ Roteiro do teste: `ROTEIRO-TESTE-IXC.md`.
   e-mail no Net Empresa (Outros Serviços → Dados Cadastrais). Em caso de dúvidas, contate o gerente
   operacional. Após o ajuste, solicite nova assinatura."
 - Em 11/12/2026 foi enviado e-mail ao contato do banco pedindo o vínculo do e-mail do portal ao CNPJ, a
-  confirmação dos indicadores 175 e 182 e o aviso quando estiver ajustado. Aguardando resposta.
-- A fazer: deixar o mesmo e-mail no portal e no internet banking de empresas (Outros Serviços → Dados
-  Cadastrais) e pedir de novo as duas assinaturas de Produção. Sem assinatura de Produção aprovada, o botão
+  confirmação dos indicadores 175 e 182 e o aviso quando estiver ajustado. O banco respondeu que atualizou
+  o e-mail (resposta sobre os indicadores 175 e 182 a conferir).
+- A fazer: pedir de novo, no portal, as duas assinaturas de Produção e aguardar a aprovação. Sem assinatura de Produção aprovada, o botão
   "Solicitar Credencial" fica apagado e não há Client ID nem Client Secret de Produção.
 - Pré-requisitos de Produção que a página do produto "Cobrança com QR Code" mostra: ser cliente pessoa
   jurídica do banco, ter contrato de cobrança ativo com os indicadores 175 e 182 habilitados e ter acessado
