@@ -35,6 +35,8 @@ Roteiro do teste: `ROTEIRO-TESTE-IXC.md`.
   terceira, convide um usuário da empresa no Portal Developers. Se for da empresa e tiver poderes, atualize o
   e-mail no Net Empresa (Outros Serviços → Dados Cadastrais). Em caso de dúvidas, contate o gerente
   operacional. Após o ajuste, solicite nova assinatura."
+- Em 11/12/2026 foi enviado e-mail ao contato do banco pedindo o vínculo do e-mail do portal ao CNPJ, a
+  confirmação dos indicadores 175 e 182 e o aviso quando estiver ajustado. Aguardando resposta.
 - A fazer: deixar o mesmo e-mail no portal e no internet banking de empresas (Outros Serviços → Dados
   Cadastrais) e pedir de novo as duas assinaturas de Produção. Sem assinatura de Produção aprovada, o botão
   "Solicitar Credencial" fica apagado e não há Client ID nem Client Secret de Produção.
