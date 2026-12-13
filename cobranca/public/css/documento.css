@@ -6,7 +6,7 @@ body { margin: 0; background: #e9ecf1; font-family: Georgia, 'Times New Roman', 
 .doc footer { margin-top: 32px; border-top: 1px solid #ddd; padding-top: 12px; font-family: system-ui, sans-serif; font-size: 12px; color: #555; }
 .doc code { word-break: break-all; }
 .acoes { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
-.btn { display: inline-block; padding: 12px 20px; border-radius: 10px; background: #0bbf72; color: #fff; font-weight: 700; text-decoration: none; border: 0; cursor: pointer; font-size: 14px; }
+.btn { display: inline-block; padding: 12px 20px; border-radius: 10px; background: #7c3aed; color: #fff; font-weight: 700; text-decoration: none; border: 0; cursor: pointer; font-size: 14px; }
 .btn.sec { background: #1d2433; }
 @media print { body { background: #fff; } .doc { box-shadow: none; margin: 0; } .acoes { display: none; } }
 @media (max-width: 640px) { .doc { padding: 24px 20px; margin: 0; } }

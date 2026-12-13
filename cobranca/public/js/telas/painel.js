@@ -82,7 +82,7 @@ export async function painel(el) {
 
   linha($('#g-dia', el), d.serie.map((x) => ({ x: x.data, y: x.recuperado, extra: `${num(x.mensagens)} mensagens enviadas` })), { cor: 'var(--marca)', referencia: media ? { valor: media, rotulo: 'Média' } : null, rotulo: 'Recuperado por dia' });
   colunas($('#g-aging', el), d.aging.map((a, i) => ({ rotulo: a.faixa === 'A vencer' ? 'A vencer' : a.faixa, titulo: a.faixa === 'A vencer' ? 'A vencer' : `${a.faixa} dias`, valor: a.valor, extra: `${num(a.qtd)} faturas`, cor: i === 0 ? 'var(--s1)' : 'var(--s2)' })), { destaqueUltimo: false });
-  colunas($('#g-mes', el), d.meses.map((m) => ({ rotulo: new Date(`${m.mes}-15`).toLocaleDateString('pt-BR', { month: 'short' }).replace('.', ''), titulo: m.mes.split('-').reverse().join('/'), valor: m.v })), { cor: 'var(--s3)' });
+  colunas($('#g-mes', el), d.meses.map((m) => ({ rotulo: new Date(`${m.mes}-15`).toLocaleDateString('pt-BR', { month: 'short' }).replace('.', ''), titulo: m.mes.split('-').reverse().join('/'), valor: m.v })), { cor: 'var(--marca)' });
 
   const ent = d.mensagens.filter((m) => m.status === 'entregue').reduce((s, m) => s + m.n, 0);
   const lida = d.mensagens.filter((m) => m.status === 'lida').reduce((s, m) => s + m.n, 0);
