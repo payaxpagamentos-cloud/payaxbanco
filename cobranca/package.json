@@ -1,0 +1,22 @@
+{
+  "name": "manager-cob",
+  "version": "1.0.0",
+  "description": "Manager Cob — CRM de cobrança com régua automática, WhatsApp em massa, negativação SPC/Boa Vista, acordos, comissões e integração com o IXC.",
+  "main": "server/index.js",
+  "private": true,
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env server/index.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch server/index.js",
+    "seed": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env server/seed.js",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.js\""
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "nodemailer": "^10.0.14",
+    "qrcode": "^1.5.4"
+  }
+}
