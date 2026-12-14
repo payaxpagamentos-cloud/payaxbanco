@@ -123,8 +123,9 @@ npm test               # 223 testes; todos têm de passar
   segundo servidor, sinal redundante, atraso também nos apps Android/iPhone/TV.
 - A tela de entrada do **site** ainda mostra imitações de cartazes de filmes de estúdio
   (`cartazes-demo.js`); falta a dona decidir tirar.
-- Lojas e cadastro: dados da empresa em `public/privacidade.html`, D-U-N-S, resposta da Samsung,
-  cadastro de vendedor na LG.
+- Lojas e cadastro: em `public/privacidade.html` e `termos.html` já entraram razão social, CNPJ,
+  endereço e foro; faltam e-mail e canal de atendimento, se usa IXC e onde fica o servidor (os
+  trechos entre colchetes). Também D-U-N-S, resposta da Samsung, cadastro de vendedor na LG.
 - Propostos e não aprovados: página `/baixar` e login na TV por QR code.
 - Canal Sony demora a entrar; fotos de programa marcadas "a conferir" no painel.
 
