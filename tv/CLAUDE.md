@@ -114,6 +114,8 @@ npm test               # 223 testes; todos têm de passar
     escolha de plano, PIX, faturas, cadastro, cartazes de filmes nem "Instale o app"; assinatura
     inativa mostra só um aviso. O site continua igual. Topo sem corte em tablet (901–1179 px).
     Material da agência (Sims Tecnologia) montado para Google Play e App Store.
+15. 2026.12.14 — política de privacidade e termos de uso com os dados da empresa (razão social,
+    CNPJ, endereço, foro de São Paulo/SP, atendimento por e-mail, servidores próprios).
 
 ## Pendências
 
@@ -123,9 +125,9 @@ npm test               # 223 testes; todos têm de passar
   segundo servidor, sinal redundante, atraso também nos apps Android/iPhone/TV.
 - A tela de entrada do **site** ainda mostra imitações de cartazes de filmes de estúdio
   (`cartazes-demo.js`); falta a dona decidir tirar.
-- Lojas e cadastro: em `public/privacidade.html` e `termos.html` já entraram razão social, CNPJ,
-  endereço e foro; faltam e-mail e canal de atendimento, se usa IXC e onde fica o servidor (os
-  trechos entre colchetes). Também D-U-N-S, resposta da Samsung, cadastro de vendedor na LG.
+- Lojas e cadastro: D-U-N-S, resposta da Samsung, cadastro de vendedor na LG. (A política de
+  privacidade e os termos já estão com os dados da empresa; se um dia a cobrança passar pelo IXC,
+  acrescentar isso nas duas páginas.)
 - Propostos e não aprovados: página `/baixar` e login na TV por QR code.
 - Canal Sony demora a entrar; fotos de programa marcadas "a conferir" no painel.
 
