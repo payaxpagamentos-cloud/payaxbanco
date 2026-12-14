@@ -162,7 +162,9 @@ function montarCasca() {
       el('button', { class: 'btn bloco vazio', onclick: () => { fechar(); perfilGuardado.limpar(); iniciar(); } }, 'Trocar de perfil'),
       el('button', { class: 'btn bloco vazio', onclick: () => { fechar(); ir('#/conta'); } }, appDeLoja ? 'Minha conta' : 'Minha conta e assinatura'),
       botaoInstalar(fechar),
-      conta.usuario.perfil !== 'assinante'
+      // O painel é do navegador: dentro dos apps das lojas não há caminho para ele, nem para
+      // quem é da operação.
+      !appDeLoja && conta.usuario.perfil !== 'assinante'
         ? el('a', { class: 'btn bloco vazio', href: './admin/' }, 'Painel da operação')
         : null,
       el('button', { class: 'btn bloco perigo', onclick: () => { fechar(); sessao.limpar(); iniciar(); } }, 'Sair da conta')),
