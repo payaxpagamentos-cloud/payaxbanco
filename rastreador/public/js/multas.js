@@ -316,23 +316,140 @@ const TIPO_APONT = { ipva: 'IPVA', licenciamento: 'Licenciamento', dpvat: 'DPVAT
   gravame: 'Gravame (financiamento)', renajud: 'RENAJUD (judicial)', bloqueio: 'Bloqueio' };
 
 const TIPOS_CONSULTA = { completa: 'Completa', renainf: 'Rápida (Renainf)', resumida: 'Simples (resumida)' };
+/**
+ * O relatório da consulta: uma linha por tipo de débito (ex.: "8 multas · R$ 2.000,00", "IPVA 2025 · R$ 1.500,00") e o total em aberto.
+ * Serve para todas as consultas, inclusive as antigas da consulta simples (que vinham campo a campo).
+ */
+function relatorioDebitos(r) {
+  const linhas = [];
+  if (r.multas.length) {
+    linhas.push({ rotulo: 'Multas', quantidade: r.multas.length, valor_centavos: r.multas.reduce((t, m) => t + (m.valor_centavos ?? 0), 0), aberto: true });
+  }
+  const antigos = r.apontamentos.filter((a) => a.tipo === 'resumo');
+  if (antigos.length) {
+    // formato antigo: "debitos › ipva › possui debito: não" e "debitos › ipva › valor"
+    const grupos = new Map();
+    for (const a of antigos) {
+      const partes = String(a.descricao ?? '').split(' › ');
+      const ultimo = partes.pop() ?? '';
+      const chave = partes.at(-1) ?? 'debitos';
+      const g = grupos.get(chave) ?? { possui: null, valor: null, qtd: null };
+      const [campo, resp] = ultimo.split(': ');
+      if (/possui|tem/.test(campo)) g.possui = /sim/.test(resp ?? '');
+      else if (/quant|qtd/.test(campo)) g.qtd = Number(resp) || 0;
+      else if (a.valor_centavos !== null) g.valor = Math.max(g.valor ?? 0, a.valor_centavos);
+      grupos.set(chave, g);
+    }
+    const nomes = { ipva: 'IPVA', licenciamento: 'Licenciamento', dpvat: 'DPVAT (seguro obrigatório)', multas: 'Multas', debitos: 'Débitos (total)' };
+    const varios = grupos.size > 1;
+    for (const [k, g] of grupos) {
+      if (varios && k === 'debitos') continue;
+      const aberto = g.possui === true || (g.valor ?? 0) > 0 || (g.qtd ?? 0) > 0;
+      linhas.push({ rotulo: nomes[k] ?? k.replace(/^./, (x) => x.toUpperCase()), quantidade: g.qtd ?? (aberto ? null : 0), valor_centavos: g.valor, aberto });
+    }
+  }
+  const porRotulo = new Map();
+  for (const a of r.apontamentos.filter((x) => x.tipo !== 'resumo')) {
+    const nomeTipo = TIPO_APONT[a.tipo] ?? (a.tipo === 'multas' ? 'Multas' : a.tipo === 'outros' ? 'Outros débitos' : a.tipo);
+    const desc = String(a.descricao ?? '').replace(/ em aberto$/i, '');
+    const rotulo = a.quantidade !== undefined || !desc || desc.toLowerCase().includes(String(nomeTipo).toLowerCase()) ? (desc || nomeTipo)
+      : /^\d{4}$/.test(desc) ? `${nomeTipo} ${desc}` : `${nomeTipo} · ${desc}`;
+    const aberto = a.situacao ? !/nada consta|pago|quitad/i.test(a.situacao) : true;
+    const x = porRotulo.get(rotulo) ?? { rotulo, quantidade: 0, valor_centavos: null, aberto: false, detalhe: a.detalhe ?? null };
+    x.quantidade += a.quantidade !== undefined ? (a.quantidade ?? 0) : 1;
+    if (a.valor_centavos !== null && a.valor_centavos !== undefined) x.valor_centavos = (x.valor_centavos ?? 0) + a.valor_centavos;
+    x.aberto ||= aberto;
+    porRotulo.set(rotulo, x);
+  }
+  linhas.push(...porRotulo.values());
+  linhas.sort((a, b) => Number(b.aberto) - Number(a.aberto));
+  const total = linhas.filter((l) => l.aberto).reduce((t, l) => t + (l.valor_centavos ?? 0), 0);
+  return { linhas, total, abertos: linhas.filter((l) => l.aberto).length };
+}
+const textoQtd = (l) => (l.quantidade ? `${l.quantidade}` : l.aberto ? '—' : '0');
+const textoSit = (l) => (l.aberto ? 'Em aberto' : 'Nada consta');
+
+/** Página do relatório pronta para imprimir ou salvar em PDF. */
+async function imprimirRelatorio(r) {
+  const janela = window.open('', '_blank');
+  if (!janela) return toast('Libere as janelas (pop-up) deste site para imprimir.', true);
+  const nome = (await configPublica().catch(() => null))?.nome ?? 'Gestão de Frota';
+  const rel = relatorioDebitos(r);
+  const pl = placa(r.placa ?? '');
+  const linhas = rel.linhas.map((l) => `<tr class="${l.aberto ? 'aberto' : ''}"><td>${escHtml(l.rotulo)}${l.detalhe ? `<div class="mudo">${escHtml(l.detalhe)}</div>` : ''}</td><td class="c">${escHtml(textoQtd(l))}</td>
+    <td class="d">${l.valor_centavos !== null && l.valor_centavos !== undefined ? escHtml(dinheiro(l.valor_centavos)) : '—'}</td><td class="c">${textoSit(l)}</td></tr>`).join('');
+  const multas = r.multas.map((m) => `<tr><td>${escHtml(quandoMulta(m))}</td><td>${escHtml(m.descricao ?? '')}<div class="mudo">${escHtml([m.auto_infracao, m.orgao].filter(Boolean).join(' · '))}</div></td>
+    <td class="d">${m.valor_centavos !== null ? escHtml(dinheiro(m.valor_centavos)) : '—'}</td></tr>`).join('');
+  janela.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Débitos · ${escHtml(pl)}</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#0B1A2E;background:#EEF2F7}
+  .folha{max-width:760px;margin:24px auto;background:#fff;border-radius:16px;box-shadow:0 10px 30px rgba(8,16,38,.12);overflow:hidden}
+  .topo{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 26px;background:#0B1528;color:#fff}
+  .marca{display:flex;align-items:center;gap:12px;font-weight:800;font-size:20px}
+  .marca span.ic{display:grid;place-items:center;width:46px;height:46px;border-radius:12px;background:linear-gradient(135deg,#34E1C2,#22B8A0)}
+  .topo small{display:block;font-weight:500;font-size:12px;opacity:.75} .doc{text-align:right;font-size:12px;opacity:.85}
+  .corpo{padding:24px 26px} .placa{display:inline-block;border:2px solid #0B1A2E;border-radius:6px;padding:4px 12px;font-weight:800;letter-spacing:2px;font-size:20px}
+  .info{color:#5B6576;font-size:13px;margin:8px 0 18px} h2{font-size:15px;margin:22px 0 8px}
+  table{width:100%;border-collapse:collapse;font-size:14px} th{text-align:left;color:#5B6576;font-weight:600;padding:8px 6px;border-bottom:2px solid #E6EAF0;font-size:12px;text-transform:uppercase}
+  td{padding:10px 6px;border-bottom:1px solid #E6EAF0;vertical-align:top} td.c,th.c{text-align:center} td.d,th.d{text-align:right;white-space:nowrap}
+  tr.aberto td:first-child{font-weight:700} tr.aberto td:last-child{color:#B42318;font-weight:700} .mudo{color:#6B7485;font-size:12px;font-weight:400}
+  .total{display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding:14px 16px;border-radius:12px;background:#FEF3F2;color:#B42318;font-weight:800;font-size:18px}
+  .total.ok{background:#ECFDF3;color:#067647}
+  .rodape{padding:14px 26px 22px;color:#6B7485;font-size:12px}
+  .acoes{max-width:760px;margin:0 auto 30px;display:flex;justify-content:flex-end;gap:10px;padding:0 4px}
+  button{border:0;border-radius:10px;padding:11px 18px;font-weight:700;font-size:14px;cursor:pointer;background:linear-gradient(135deg,#1D4ED8,#0E7490);color:#fff}
+  button.sec{background:#fff;color:#0B1A2E;border:1px solid #D5DBE5}
+  @media print{body{background:#fff}.folha{box-shadow:none;margin:0;border-radius:0}.acoes{display:none}.topo,.total{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style></head><body>
+<div class="folha">
+  <div class="topo"><div class="marca"><span class="ic">${LOGO}</span><div>${escHtml(nome)}<small>Central de multas</small></div></div>
+    <div class="doc">Relatório de débitos<br>${escHtml(new Date().toLocaleString('pt-BR'))}</div></div>
+  <div class="corpo">
+    <span class="placa">${escHtml(pl)}</span>
+    <div class="info">Consulta ${escHtml(TIPOS_CONSULTA[r.tipo ?? 'completa'].toLowerCase())} feita em ${escHtml(dataHora(r.consultado_em))}${r.homolog ? ' · TESTE (dados de exemplo)' : ''}</div>
+    <table><thead><tr><th>Débito</th><th class="c">Qtd.</th><th class="d">Valor</th><th class="c">Situação</th></tr></thead><tbody>
+      ${linhas || '<tr><td colspan="4">Nenhum débito encontrado.</td></tr>'}</tbody></table>
+    <div class="total ${rel.total ? '' : 'ok'}"><span>Total em aberto</span><span>${escHtml(dinheiro(rel.total))}</span></div>
+    ${multas ? `<h2>Multas (${r.multas.length})</h2><table><thead><tr><th>Data</th><th>Infração</th><th class="d">Valor</th></tr></thead><tbody>${multas}</tbody></table>` : ''}
+  </div>
+  <div class="rodape">${r.resumida ? 'Consulta simples: traz os totais por tipo de débito. A lista de cada multa (data, local, auto de infração) sai na consulta Completa. ' : ''}Documento informativo, conforme os dados do DETRAN / SENATRAN no momento da consulta.</div>
+</div>
+<div class="acoes"><button class="sec" id="fechar">Fechar</button><button id="imprimir">Imprimir / salvar PDF</button></div>
+</body></html>`);
+  janela.document.close();
+  janela.document.getElementById('imprimir')?.addEventListener('click', () => { janela.focus(); janela.print(); });
+  janela.document.getElementById('fechar')?.addEventListener('click', () => janela.close());
+}
 function resultadoConsulta(r) {
-  const nada = !r.multas.length && !r.apontamentos.length;
+  const rel = relatorioDebitos(r);
+  const nada = !r.multas.length && !rel.abertos;
   return el('div', { class: 'coluna', style: 'gap:12px' },
     el('div', { class: 'linha entre', style: 'flex-wrap:wrap;gap:8px' },
       el('div', {}, el('strong', { style: 'font-size:20px' }, placa(r.placa)), el('div', { class: 'pequeno mudo' },
         `${TIPOS_CONSULTA[r.tipo ?? 'completa']} · consultado em ${dataHora(r.consultado_em)}${r.duracao_s != null ? ` · levou ${r.duracao_s} s` : ''}${r.veiculo_da_frota ? ' · veículo da frota' : ' · fora da frota'}`)),
       el('div', { class: 'linha', style: 'gap:6px;flex-wrap:wrap' }, r.homolog ? etiqueta('TESTE · dados de exemplo, sem cobrança', 'info') : null,
         r.custo ? etiqueta(`custo: R$ ${r.custo}`, '') : null,
-        nada ? etiqueta('Nada consta', 'ok') : etiqueta(`${r.multas.length} multa(s) · ${r.apontamentos.length} apontamento(s)`, 'erro'),
+        nada ? etiqueta('Nada consta', 'ok') : etiqueta(`${rel.abertos} débito(s) em aberto · ${dinheiro(rel.total)}`, 'erro'),
       r.pdf ? el('a', { class: 'btn pequeno', href: r.pdf, target: '_blank', rel: 'noopener noreferrer' }, icone('multa'), 'PDF da consulta') : null)),
-    nada ? el('div', { class: 'cartao', style: 'text-align:center;padding:22px' }, el('div', { style: 'font-size:34px' }, '✅'), el('strong', {}, 'Nenhuma multa e nenhum apontamento para esta placa.')) : null,
+    nada ? el('div', { class: 'cartao', style: 'text-align:center;padding:22px' }, el('div', { style: 'font-size:34px' }, '✅'), el('strong', {}, 'Nenhuma multa e nenhum débito em aberto para esta placa.')) : null,
+    rel.linhas.length || r.multas.length ? cartao('Relatório de débitos', el('div', { class: 'coluna', style: 'gap:10px' },
+      tabela(['Débito', '^Qtd.', '>Valor', '^Situação'], rel.linhas.map((l) => el('tr', {},
+        td([el('strong', {}, l.rotulo), l.detalhe ? el('div', { class: 'pequeno mudo' }, l.detalhe) : null]), td(textoQtd(l), 'centro num'),
+        td(l.valor_centavos !== null && l.valor_centavos !== undefined ? dinheiro(l.valor_centavos) : '—', 'dir num'),
+        td(etiqueta(textoSit(l), l.aberto ? 'erro' : 'ok'), 'centro')))),
+      el('div', { class: 'linha entre', style: 'flex-wrap:wrap;gap:8px' },
+        el('strong', { style: 'font-size:17px' }, `Total em aberto: ${dinheiro(rel.total)}`),
+        botao([icone('baixar'), 'Imprimir relatório'], 'primario', () => imprimirRelatorio(r))),
+      r.resumida ? el('div', { class: 'pequeno mudo' }, 'Consulta simples: traz os totais por tipo de débito. A lista de cada multa (data, local, auto de infração) sai na consulta Completa.') : null)) : null,
+    r.bruto ? el('details', { class: 'cartao' }, el('summary', { class: 'pequeno mudo', style: 'cursor:pointer' }, 'Resposta original do serviço (para conferência)'),
+      el('pre', { class: 'pequeno', style: 'white-space:pre-wrap;word-break:break-word;max-height:360px;overflow:auto;margin:10px 0 0' }, JSON.stringify(r.bruto, null, 2))) : null,
     r.multas.length ? cartao(`Multas (${r.multas.length})`, tabela(['Data', 'Infração', '>Valor', '^Central', '^'], r.multas.map((m) => el('tr', {},
       td(quandoMulta(m)), td([m.descricao, el('div', { class: 'pequeno mudo' }, [m.auto_infracao, m.orgao, m.gravidade ? GRAV[m.gravidade] : null].filter(Boolean).join(' · '))]),
       td(m.valor_centavos !== null ? dinheiro(m.valor_centavos) : '—', 'dir num'),
       td(m.nova ? etiqueta('nova · adicionada', 'aviso') : m.na_central ? etiqueta('já na central', 'ok') : etiqueta(r.homolog ? 'teste' : r.veiculo_da_frota ? 'não adicionada' : 'fora da frota', ''), 'centro'),
       el('td', { class: 'acoes' }, botao([icone('multa'), 'Ver multa'], '', () => fichaMulta(m, { placaTxt: r.placa, origem: `Consulta ${r.homolog ? 'de teste ' : ''}feita em ${dataHora(r.consultado_em)} (DETRAN / prefeitura / Renainf).` }))))))) : null,
-    r.apontamentos.length ? cartao(r.resumida ? 'Resumo dos débitos (consulta simples, sem a lista das multas)' : `Apontamentos (${r.apontamentos.length})`, tabela(['Tipo', 'Descrição', '>Valor', 'Situação'], r.apontamentos.map((a) => el('tr', {},
+    r.apontamentos.length && !r.resumida ? cartao(`Apontamentos (${r.apontamentos.length})`, tabela(['Tipo', 'Descrição', '>Valor', 'Situação'], r.apontamentos.map((a) => el('tr', {},
       td(el('strong', {}, a.tipo === 'resumo' ? 'Resumo' : TIPO_APONT[a.tipo] ?? a.tipo)), td(a.descricao || '—'), td(a.valor_centavos !== null ? dinheiro(a.valor_centavos) : '—', 'dir num'), td(a.situacao ?? '—'))))) : null);
 }
 

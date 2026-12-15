@@ -60,7 +60,9 @@ const traduzirApontamento = (x) => {
 function traduzirApiBrasil(j) {
   if (j?.error) throw new ErroNegocio(`API Brasil: ${j.message || 'a consulta falhou'}.`, 502);
   const d = j?.data ?? {};
-  const listaMultas = d.debitosMultas?.ocorrencia ?? [];
+  // A lista das multas costuma vir em debitosMultas.ocorrencia; se vier com outro nome, procura qualquer lista de multas na resposta.
+  const blocoMultas = d.debitosMultas && typeof d.debitosMultas === 'object' ? d.debitosMultas : {};
+  const listaMultas = [blocoMultas.ocorrencia, blocoMultas.ocorrencias, ...Object.values(blocoMultas)].find((x) => Array.isArray(x) && x.length) ?? [];
   // "2026-09-23 10:45" → com hora; "2026-09-23" (sem hora) → meio-dia de Brasília, marcado como sem_hora (a tela mostra só a data).
   // Com fuso (ex.: "2026-09-23T03:00:00.000Z") vale o instante informado; sem fuso, é hora de Brasília.
   const comFuso = (t) => /(Z|[+-]\d{2}:?\d{2})$/i.test(t);
@@ -86,16 +88,33 @@ function traduzirApiBrasil(j) {
   const multas = listaMultas.map((m) => ({
     auto_infracao: m.identificador ?? null, orgao: m.fonte ?? null, infracao_codigo: null, descricao: limparDescricao(m.descricao, m.identificador) || 'Infração de trânsito', gravidade: null, pontos: null, sem_hora: semHora(m.dataHoraMulta),
     linha_digitavel: m.linhaDigitavel && m.linhaDigitavel !== 'null' ? String(m.linhaDigitavel) : null,
-    valor_centavos: Number.isFinite(Number(m.valor)) ? Math.round(Number(m.valor) * 100) : null, ocorrida_em: hora(m.dataHoraMulta), local_texto: m.local ?? null,
+    valor_centavos: centavosDe(m.valor), ocorrida_em: hora(m.dataHoraMulta), local_texto: m.local ?? null,
     municipio: m.uf ? `(${m.uf})` : null, prazo_indicacao: null, vencimento: m.dataVencimento ?? null,
   }));
+  // Sem a lista no formato esperado: lê qualquer lista de infrações nos blocos de multas (Renainf, prefeitura, DETRAN)
+  if (!multas.length) {
+    const blocos = Object.fromEntries(Object.entries(d).filter(([k]) => /multa|infra|renainf|autua/i.test(k)));
+    if (Object.keys(blocos).length) multas.push(...lerRenainf({ data: blocos }).multas);
+  }
   const apontamentos = [];
+  const num = (x) => centavosDe(x);
   const total = (blk, tipo, rot) => {
-    const v = Number(blk?.totalDebito ?? 0);
-    const itens = Array.isArray(blk?.ocorrencia) ? blk.ocorrencia : [];
-    if (itens.length) for (const it of itens) apontamentos.push({ tipo, descricao: it.descricao ?? it.exercicio ?? rot, valor_centavos: Number.isFinite(Number(it.valor)) ? Math.round(Number(it.valor) * 100) : null, situacao: it.situacao ?? 'em aberto' });
-    else if (v > 0) apontamentos.push({ tipo, descricao: rot, valor_centavos: Math.round(v * 100), situacao: 'em aberto' });
+    if (!blk || typeof blk !== 'object') return;
+    const v = num(blk.totalDebito ?? blk.valorTotal ?? blk.total ?? blk.valor) ?? 0;
+    const itens = [blk.ocorrencia, blk.ocorrencias, ...Object.values(blk)].find((x) => Array.isArray(x) && x.length) ?? [];
+    if (itens.length) {
+      for (const it of itens) {
+        const desc = it.descricao ?? (it.exercicio ? `${rot.replace(/ em aberto$/, '')} ${it.exercicio}` : rot);
+        apontamentos.push({ tipo, descricao: String(desc), valor_centavos: num(it.valor ?? it.valorTotal ?? it.total), situacao: it.situacao ?? 'em aberto' });
+      }
+    } else if (v > 0) apontamentos.push({ tipo, descricao: rot, valor_centavos: v, situacao: 'em aberto' });
   };
+  // Multas só com o total (sem a lista): entra o total, para o relatório não sair zerado
+  if (!multas.length) {
+    const v = num(blocoMultas.totalDebito ?? blocoMultas.valorTotal ?? blocoMultas.total);
+    const qtd = Number(blocoMultas.quantidade ?? blocoMultas.qtdOcorrencias ?? blocoMultas.quantidadeOcorrencias ?? NaN);
+    if ((v ?? 0) > 0) apontamentos.push({ tipo: 'multas', descricao: 'Multas', valor_centavos: v, situacao: 'em aberto', quantidade: Number.isFinite(qtd) && qtd > 0 ? qtd : null });
+  }
   total(d.debitosIPVA, 'ipva', 'IPVA em aberto');
   total(d.debitosLicenciamento, 'licenciamento', 'Licenciamento em aberto');
   total(d.debitosDPVAT, 'dpvat', 'DPVAT em aberto');
@@ -105,8 +124,11 @@ function traduzirApiBrasil(j) {
   else if (restr && typeof restr === 'object') for (const [k, val] of Object.entries(restr)) if (val && val !== 'NADA CONSTA') apontamentos.push({ tipo: 'restricao', descricao: `${k}: ${typeof val === 'string' ? val : JSON.stringify(val)}`, valor_centavos: null, situacao: 'ativa' });
   // PDF da consulta (quando a API Brasil gera): link https direto, aberto numa aba nova.
   const pdf = typeof d.pdf === 'string' && /^https:\/\//i.test(d.pdf) ? d.pdf : null;
-  return { multas, apontamentos, pdf, custo: j.valor_consulta ?? null, homolog: Boolean(j.homolog) };
+  return { multas, apontamentos, pdf, custo: j.valor_consulta ?? null, homolog: Boolean(j.homolog),
+    estrutura: { chaves: Object.keys(j ?? {}), chaves_data: Object.keys(d) }, bruto: brutoGuardavel(d) };
 }
+/** A resposta original fica guardada com a consulta (para conferir quando algo não aparecer), se não for grande demais. */
+const brutoGuardavel = (d) => (JSON.stringify(d ?? {}).length < 60_000 ? d : undefined);
 
 /** Pergunta ao serviço contratado, tentando de novo (até 2 vezes) quando a fonte (DETRAN) está fora do ar ou demora (502/503/504). */
 async function perguntar(placa, renavam, { tentativas = 3, espera: pausa = Number(process.env.RASTREADOR_MULTAS_ESPERA_MS) || 15_000, urlRetorno, tipo } = {}) {
@@ -146,26 +168,64 @@ function lerRenainf(j) {
     estrutura: { chaves: Object.keys(j ?? {}), chaves_data: j?.data && typeof j.data === 'object' ? Object.keys(j.data) : null, campos_item: lista[0] ? Object.keys(lista[0]) : null } };
 }
 
-/** Consulta simples: API Brasil "Débitos Resumidos" (tipo "consulta-debitos", R$ 3,78): só se tem débito e os totais, sem a lista. */
+/** Consulta simples: API Brasil "Débitos Resumidos" (tipo "consulta-debitos", R$ 3,78): por tipo de débito, se tem, quantos e o valor (sem a lista). */
+const NOMES_DEBITO = { ipva: 'IPVA', licenciamento: 'Licenciamento', dpvat: 'DPVAT (seguro obrigatório)', multas: 'Multas', multa: 'Multas', infracoes: 'Multas',
+  renainf: 'Multas (Renainf)', restricoes: 'Restrições', restricao: 'Restrições', taxas: 'Taxas', taxa: 'Taxas', divida_ativa: 'Dívida ativa', debitos: 'Débitos (total)' };
+/** "1.234,56", "1234.56", 1234.56 → centavos; o que não for número → null. */
+function centavosDe(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? Math.round(v * 100) : null;
+  const t = String(v ?? '').replace(/R\$|\s/g, '');
+  if (!/^-?[\d.,]+$/.test(t)) return null;
+  const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t);
+  return Number.isFinite(n) ? Math.round(n * 100) : null;
+}
+const simNao = (v) => (typeof v === 'boolean' ? v : typeof v === 'number' ? v > 0 : /^(s|sim|true|1|y|yes)$/i.test(String(v ?? '').trim()) ? true : /^(n|nao|não|false|0|no)$/i.test(String(v ?? '').trim()) ? false : null);
 function lerResumida(j) {
   if (j?.error) throw new ErroNegocio(`API Brasil: ${j.message || 'a consulta falhou'}.`, 502);
   const d = j?.data && typeof j.data === 'object' ? j.data : {};
   const apontamentos = [];
-  const visitar = (o, prefixo = '', prof = 0) => {
-    if (!o || typeof o !== 'object' || prof > 3) return;
-    for (const [k, v] of Object.entries(o)) {
-      const nome = prefixo ? `${prefixo} › ${k}` : k;
-      if (v && typeof v === 'object' && !Array.isArray(v)) visitar(v, nome, prof + 1);
-      else if (!Array.isArray(v) && v !== null && v !== '' && /debit|valor|total|multa|ipva|licenc|dpvat|possui/i.test(k)) {
-        const num = typeof v === 'number' ? v : (/^[\d.,]+$/.test(String(v)) ? Number(String(v).replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) : NaN);
-        apontamentos.push({ tipo: 'resumo', descricao: `${nome.replace(/_/g, ' ')}${typeof v === 'boolean' ? `: ${v ? 'sim' : 'não'}` : Number.isFinite(num) ? '' : `: ${v}`}`,
-          valor_centavos: typeof v !== 'boolean' && Number.isFinite(num) && /valor|total|debit/i.test(k) ? Math.round(num * 100) : null, situacao: null });
-      }
+  const visitar = (o, caminho, prof) => {
+    if (!o || typeof o !== 'object' || Array.isArray(o) || prof > 4) return;
+    const chave = caminho.at(-1) ?? 'debitos';
+    const cat = String(chave).toLowerCase();
+    const escalares = Object.entries(o).filter(([, v]) => v !== null && v !== '' && typeof v !== 'object');
+    const listas = Object.entries(o).filter(([, v]) => Array.isArray(v) && v.some((x) => x && typeof x === 'object'));
+    const temValorChave = escalares.some(([k]) => /valor/i.test(k));
+    let possui = null; let valor = null; let qtd = null; const anos = []; let texto = null;
+    for (const [k, v] of escalares) {
+      if (/possui|tem_?deb|existe|pendent/i.test(k)) possui = simNao(v);
+      else if (/quant|qtd|qtde|numero_de|^n_|_n$|count/i.test(k)) qtd = Number(String(v).replace(/\D/g, '')) || 0;
+      else if (/exerc|^ano/i.test(k)) anos.push(String(v));
+      else if (/valor|total|saldo|montante/i.test(k)) {
+        // "total: 2" numa categoria de multas (ou ao lado de um campo de valor) é a quantidade, não dinheiro
+        if (/^total$/i.test(k) && Number.isInteger(Number(v)) && !/[.,]/.test(String(v)) && (temValorChave || /multa|infra|renainf/.test(cat))) qtd = Number(v);
+        else { const c = centavosDe(v); if (c !== null) valor = Math.max(valor ?? 0, c); }
+      } else if (/descri|mensagem|observ|status|situa/i.test(k) && typeof v === 'string') texto = v;
     }
+    // Lista de itens dentro do tipo (ex.: IPVA por exercício): conta, soma e pega os anos
+    for (const [, lista] of listas) {
+      const itens = lista.filter((x) => x && typeof x === 'object');
+      if (qtd === null) qtd = itens.length;
+      const soma = itens.reduce((s, x) => s + (centavosDe(x.valor ?? x.valor_total ?? x.total) ?? 0), 0);
+      if (valor === null && soma) valor = soma;
+      for (const x of itens) { const a = x.exercicio ?? x.ano; if (a && !anos.includes(String(a))) anos.push(String(a)); }
+    }
+    if (possui !== null || valor !== null || qtd !== null) {
+      const aberto = possui === true || (valor ?? 0) > 0 || (qtd ?? 0) > 0;
+      const nome = NOMES_DEBITO[cat] ?? (prof === 0 ? 'Débitos (total)' : cat.replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase()));
+      apontamentos.push({ tipo: prof === 0 ? 'total' : cat, descricao: `${nome}${anos.length ? ` ${anos.join(', ')}` : ''}`, valor_centavos: valor,
+        situacao: aberto ? 'em aberto' : 'nada consta', quantidade: qtd ?? (aberto ? (valor ? 1 : null) : 0), detalhe: texto });
+    }
+    for (const [k, v] of Object.entries(o)) if (v && typeof v === 'object' && !Array.isArray(v)) visitar(v, [...caminho, k], prof + 1);
   };
-  visitar(d);
-  return { multas: [], apontamentos, pdf: null, custo: j?.valor_consulta ?? null, homolog: Boolean(j?.homolog), resumida: true,
-    estrutura: { chaves: Object.keys(j ?? {}), chaves_data: Object.keys(d) } };
+  visitar(d, [], 0);
+  // A raiz e o grupo "debitos" só servem de total quando não há os tipos separados
+  const tipos = apontamentos.filter((x) => x.tipo !== 'total' && x.tipo !== 'debitos');
+  const lista = tipos.length ? tipos : apontamentos;
+  return { multas: [], apontamentos: lista, pdf: null, custo: j?.valor_consulta ?? null, homolog: Boolean(j?.homolog), resumida: true,
+    estrutura: { chaves: Object.keys(j ?? {}), chaves_data: Object.keys(d) },
+    // a resposta original (só os dados do débito) fica guardada para conferência
+    bruto: brutoGuardavel(d) };
 }
 
 async function perguntarUmaVez(placa, renavam, opcoes = {}) {
@@ -327,7 +387,7 @@ function iniciarConsulta(db, { empresaId = null, placa, renavam, usuarioId = nul
     const imp = veic && !r.homolog ? importar(db, veic.empresa_id, p, r.multas) : { novas: 0, resultado: r.multas.map((m) => ({ ...m, na_central: false, nova: false })) };
     if (veic) db.prepare('UPDATE veiculos SET multas_consulta_em = ? WHERE id = ?').run(agora(), veic.id);
     const resultado = { placa: p, veiculo_da_frota: Boolean(veic), multas: imp.resultado, apontamentos: r.apontamentos, novas: imp.novas, consultado_em: agora(), custo: r.custo ?? null, homolog: r.homolog ?? false, pdf: r.pdf ?? null,
-      tipo, resumida: r.resumida ?? false, duracao_s: Math.round((Date.now() - inicio) / 1000), estrutura: r.estrutura ?? undefined };
+      tipo, resumida: r.resumida ?? false, duracao_s: Math.round((Date.now() - inicio) / 1000), estrutura: r.estrutura ?? undefined, bruto: r.bruto };
     fim({ multas: r.multas.length, apontamentos: r.apontamentos.length, novas: imp.novas, resultado });
   }).catch((err) => { fim({ erro: err.message }); }).finally(() => emAndamento.delete(id));
   emAndamento.set(id, pronto);

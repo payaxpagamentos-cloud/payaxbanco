@@ -139,8 +139,24 @@ test('API Brasil: consultas rápida (Renainf) e simples (resumida), lidas de for
   assert.deepEqual(lerRenainf({ error: false, data: { mensagem: 'Nada consta' } }).multas, []);
   const s2 = lerResumida({ error: false, data: { possui_debito: true, valor: '1.234,56', multas: { total: 2 } } });
   assert.ok(s2.resumida);
-  assert.ok(s2.apontamentos.some((x) => x.valor_centavos === 123456));
-  assert.ok(s2.apontamentos.some((x) => /possui debito: sim/.test(x.descricao)));
+  assert.deepEqual(s2.apontamentos.map((x) => [x.descricao, x.quantidade, x.situacao]), [['Multas', 2, 'em aberto']]);
+  // Por tipo: quantos, o valor e o ano; o que não tem débito sai como "nada consta"
+  const s3 = lerResumida({ error: false, data: { debitos: { possui_debito: true, valor_total: '3.500,00',
+    multas: { possui_debito: true, quantidade: 8, valor: '2.000,00' }, ipva: { possui_debito: true, valor: 1500, exercicio: 2025 },
+    dpvat: { possui_debito: false, valor: 0 }, licenciamento: { possui_debito: 'N', valor: '0,00' } } } });
+  assert.deepEqual(s3.apontamentos.map((x) => [x.descricao, x.quantidade, x.valor_centavos, x.situacao]), [
+    ['Multas', 8, 200000, 'em aberto'], ['IPVA 2025', 1, 150000, 'em aberto'], ['DPVAT (seguro obrigatório)', 0, 0, 'nada consta'], ['Licenciamento', 0, 0, 'nada consta']]);
+  const s4 = lerResumida({ error: false, data: { ipva: { debitos: [{ exercicio: 2024, valor: '700,00' }, { exercicio: 2025, valor: '800,00' }] } } });
+  assert.deepEqual(s4.apontamentos.map((x) => [x.descricao, x.quantidade, x.valor_centavos]), [['IPVA 2024, 2025', 2, 150000]]);
+  // Completa: a lista das multas com outro nome, ou só o total, e o IPVA por exercício também entram (nada sai zerado)
+  const { traduzirApiBrasil } = require('../server/lib/multasConsulta');
+  const c1 = traduzirApiBrasil({ error: false, data: { debitosMultas: { totalDebito: 260.32, ocorrencias: [{ identificador: 'A1', descricao: 'Multa - A1 - AVANÇAR O SINAL', valor: 130.16, dataHoraMulta: '2026-10-01 10:00' }, { identificador: 'A2', descricao: 'ESTACIONAR', valor: '130,16' }] },
+    debitosIPVA: { totalDebito: '1.500,00', ocorrencia: [{ exercicio: 2025, valor: 1500 }] } } });
+  assert.deepEqual(c1.multas.map((m) => [m.auto_infracao, m.descricao, m.valor_centavos]), [['A1', 'AVANÇAR O SINAL', 13016], ['A2', 'ESTACIONAR', 13016]]);
+  assert.deepEqual(c1.apontamentos.map((a) => [a.tipo, a.descricao, a.valor_centavos]), [['ipva', 'IPVA 2025', 150000]]);
+  assert.ok(c1.bruto?.debitosMultas, 'guarda a resposta original');
+  const c2 = traduzirApiBrasil({ error: false, data: { debitosMultas: { totalDebito: 2000, quantidade: 8 } } });
+  assert.deepEqual(c2.apontamentos.map((a) => [a.tipo, a.quantidade, a.valor_centavos]), [['multas', 8, 200000]]);
 });
 
 test('viagens, paradas, cercas, horário e manutenção', () => {
