@@ -325,7 +325,9 @@ function relatorioDebitos(r) {
   if (r.multas.length) {
     linhas.push({ rotulo: 'Multas', quantidade: r.multas.length, valor_centavos: r.multas.reduce((t, m) => t + (m.valor_centavos ?? 0), 0), aberto: true });
   }
-  const antigos = r.apontamentos.filter((a) => a.tipo === 'resumo');
+  // formato antigo da consulta simples: campo a campo, com o caminho ("debitos › ipva › valor")
+  const ehAntigo = (a) => a.tipo === 'resumo' && String(a.descricao ?? '').includes(' › ');
+  const antigos = r.apontamentos.filter(ehAntigo);
   if (antigos.length) {
     // formato antigo: "debitos › ipva › possui debito: não" e "debitos › ipva › valor"
     const grupos = new Map();
@@ -349,7 +351,7 @@ function relatorioDebitos(r) {
     }
   }
   const porRotulo = new Map();
-  for (const a of r.apontamentos.filter((x) => x.tipo !== 'resumo')) {
+  for (const a of r.apontamentos.filter((x) => !ehAntigo(x))) {
     const nomeTipo = TIPO_APONT[a.tipo] ?? (a.tipo === 'multas' ? 'Multas' : a.tipo === 'outros' ? 'Outros débitos' : a.tipo);
     const desc = String(a.descricao ?? '').replace(/ em aberto$/i, '');
     const rotulo = a.quantidade !== undefined || !desc || desc.toLowerCase().includes(String(nomeTipo).toLowerCase()) ? (desc || nomeTipo)
@@ -361,7 +363,10 @@ function relatorioDebitos(r) {
     x.aberto ||= aberto;
     porRotulo.set(rotulo, x);
   }
+  // A linha de total geral da API ("Resumo", "Débitos (total)") não soma de novo quando os tipos vêm separados
+  const ehTotal = (l) => /^(resumo|d[ée]bitos \(total\)|total|totais|geral)$/i.test(l.rotulo);
   linhas.push(...porRotulo.values());
+  if (linhas.some((l) => !ehTotal(l))) for (let i = linhas.length - 1; i >= 0; i--) if (ehTotal(linhas[i])) linhas.splice(i, 1);
   linhas.sort((a, b) => Number(b.aberto) - Number(a.aberto));
   const total = linhas.filter((l) => l.aberto).reduce((t, l) => t + (l.valor_centavos ?? 0), 0);
   return { linhas, total, abertos: linhas.filter((l) => l.aberto).length };
@@ -480,7 +485,8 @@ async function telaConsultar(ctx, { master = false } = {}) {
         td(c.status === 'consultando' ? etiqueta('consultando…', 'aviso') : c.erro ? etiqueta('erro', 'erro') : String(c.multas), 'centro'), td(c.erro || c.status === 'consultando' ? '—' : String(c.apontamentos), 'centro'), td(String(c.novas), 'centro'), td(c.usuario ?? 'automática'),
         el('td', { class: 'acoes' }, c.status === 'consultando' ? null : c.erro ? el('span', { class: 'pequeno mudo', title: c.erro }, 'falhou') : botaoIcone('olho', 'Ver o resultado', async () => {
           const x = await api.get(`${base}/consultas/${c.id}`);
-          modal(`Consulta · ${placa(x.placa)}`, () => [resultadoConsulta(x.resultado)], { largo: true });
+          modal(`Consulta · ${placa(x.placa)}`, (fechar) => [resultadoConsulta(x.resultado),
+            el('div', { class: 'linha', style: 'justify-content:flex-end;margin-top:12px' }, botao('Fechar', '', () => fechar()))], { largo: true });
         })))), 'Nenhuma consulta feita ainda.')));
     return d;
   }

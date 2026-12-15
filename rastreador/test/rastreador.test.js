@@ -146,6 +146,8 @@ test('API Brasil: consultas rápida (Renainf) e simples (resumida), lidas de for
     dpvat: { possui_debito: false, valor: 0 }, licenciamento: { possui_debito: 'N', valor: '0,00' } } } });
   assert.deepEqual(s3.apontamentos.map((x) => [x.descricao, x.quantidade, x.valor_centavos, x.situacao]), [
     ['Multas', 8, 200000, 'em aberto'], ['IPVA 2025', 1, 150000, 'em aberto'], ['DPVAT (seguro obrigatório)', 0, 0, 'nada consta'], ['Licenciamento', 0, 0, 'nada consta']]);
+  const s5 = lerResumida({ error: false, data: { resumo: { possui_debito: true, valor_total: 279.89 }, multas: { possui_debito: true, valor: 279.89 }, ipva: { possui_debito: false, valor: 0 } } });
+  assert.deepEqual(s5.apontamentos.map((x) => x.descricao), ['Multas', 'IPVA'], 'o total geral não entra de novo na soma');
   const s4 = lerResumida({ error: false, data: { ipva: { debitos: [{ exercicio: 2024, valor: '700,00' }, { exercicio: 2025, valor: '800,00' }] } } });
   assert.deepEqual(s4.apontamentos.map((x) => [x.descricao, x.quantidade, x.valor_centavos]), [['IPVA 2024, 2025', 2, 150000]]);
   // Completa: a lista das multas com outro nome, ou só o total, e o IPVA por exercício também entram (nada sai zerado)

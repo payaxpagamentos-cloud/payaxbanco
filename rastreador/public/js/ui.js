@@ -132,7 +132,9 @@ export function modal(titulo, conteudo, { largo = false } = {}) {
     const esc = (e) => { if (e.key === 'Escape') fechar(); };
     document.addEventListener('keydown', esc);
     fundo.addEventListener('mousedown', (e) => { if (e.target === fundo) fechar(); });
-    const caixa = el('div', { class: `modal${largo ? ' largo' : ''}`, role: 'dialog', 'aria-label': titulo }, el('h2', {}, titulo));
+    // X no topo: no celular não dá para fechar clicando fora nem com Esc
+    const xis = el('button', { type: 'button', class: 'modal-x', title: 'Fechar', 'aria-label': 'Fechar', onclick: () => fechar() }, icone('fechar'));
+    const caixa = el('div', { class: `modal${largo ? ' largo' : ''}`, role: 'dialog', 'aria-label': titulo }, el('div', { class: 'modal-topo' }, el('h2', {}, titulo), xis));
     caixa.append(...[].concat(typeof conteudo === 'function' ? conteudo(fechar) : conteudo).flat(Infinity).filter((f) => f !== null && f !== undefined && f !== false));
     fundo.append(caixa);
     document.body.append(fundo);

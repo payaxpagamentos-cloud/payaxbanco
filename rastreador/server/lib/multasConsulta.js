@@ -220,7 +220,7 @@ function lerResumida(j) {
   };
   visitar(d, [], 0);
   // A raiz e o grupo "debitos" só servem de total quando não há os tipos separados
-  const tipos = apontamentos.filter((x) => x.tipo !== 'total' && x.tipo !== 'debitos');
+  const tipos = apontamentos.filter((x) => !/^(total|totais|debitos|resumo|geral)$/.test(x.tipo));
   const lista = tipos.length ? tipos : apontamentos;
   return { multas: [], apontamentos: lista, pdf: null, custo: j?.valor_consulta ?? null, homolog: Boolean(j?.homolog), resumida: true,
     estrutura: { chaves: Object.keys(j ?? {}), chaves_data: Object.keys(d) },
