@@ -66,6 +66,19 @@ function criarApp(db) {
 
   // ------------------------------------------------- Área do Cliente do cliente final
   const cliente = express.Router();
+  // App da Área do Cliente (lojas de aplicativos): as telas vêm dentro do app e chamam esta API pela internet.
+  // Libera só as origens do app, só na API, e responde a consulta prévia do navegador antes do limite de pedidos.
+  cliente.use('/api', (req, res, next) => {
+    const origem = String(req.get('origin') || '').toLowerCase();
+    if (!origem || !config.appOrigens.includes(origem)) return next();
+    res.set({ 'Access-Control-Allow-Origin': origem, Vary: 'Origin', 'Access-Control-Expose-Headers': 'Content-Disposition' });
+    if (req.method !== 'OPTIONS') return next();
+    return res.set({
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type, Idempotency-Key, X-Nome-Arquivo',
+      'Access-Control-Max-Age': '600',
+    }).status(204).end();
+  });
   cliente.use('/api/auth/login', limitar({ janelaMs: 60_000, maximo: config.limiteLoginPorMinuto }));
   cliente.post('/api/auth/2fa', limitar({ janelaMs: 60_000, maximo: config.limite2faPorMinuto }));
   cliente.use(express.json({ limit: '1mb' }));

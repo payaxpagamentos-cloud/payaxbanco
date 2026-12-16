@@ -5,7 +5,8 @@ import { marcaMenu } from '../comum/marca.js';
 import { telaAcesso, formularioEntrada } from '../comum/acesso.js';
 
 export const api = criarApi({
-  base: new URL('..', import.meta.url).pathname.replace(/\/$/, ''),
+  // No app das lojas, as telas vêm dentro do app e a API é chamada pelo endereço completo do servidor.
+  base: globalThis.PAYAX_APP?.base ?? new URL('..', import.meta.url).pathname.replace(/\/$/, ''),
   chave: 'payax.cliente',
   evento: 'payax:sair',
 });

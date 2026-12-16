@@ -1,0 +1,63 @@
+# Compilação do app da Área do Cliente PAY AX (pasta pagamentos/app) no Codemagic.
+# O iPhone só compila em Mac; o Codemagic tem Mac na nuvem. Guia: pagamentos/app/LEIA-ME.md.
+# Nenhuma senha ou chave fica aqui: a chave Android e a ligação com a Apple ficam nas telas do Codemagic.
+workflows:
+  app-android:
+    name: App PAY AX - Android
+    working_directory: pagamentos/app
+    instance_type: linux_x2
+    max_build_duration: 45
+    environment:
+      node: 24
+      java: 21
+      android_signing:
+        - payax_upload
+      vars:
+        PAYAX_VERSAO: "1.0.0"
+    scripts:
+      - name: Instalar dependências
+        script: npm ci
+      - name: Montar as telas e sincronizar
+        script: npm run montar && npx cap sync android
+      - name: Gerar o pacote para a Google Play (.aab)
+        script: |
+          cd android
+          export PAYAX_VERSAO_BUILD="$BUILD_NUMBER"
+          ./gradlew bundleRelease
+    artifacts:
+      - $CM_BUILD_DIR/pagamentos/app/android/app/build/outputs/bundle/release/*.aab
+
+  app-ios:
+    name: App PAY AX - iPhone
+    working_directory: pagamentos/app
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: PAY AX App Store Connect
+    environment:
+      node: 24
+      xcode: latest
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: br.com.payax.cliente
+      vars:
+        PAYAX_VERSAO: "1.0.0"
+    scripts:
+      - name: Instalar dependências
+        script: npm ci
+      - name: Montar as telas e sincronizar
+        script: npm run montar && npx cap sync ios
+      - name: Número da versão
+        script: |
+          sed -i '' -e "s/CURRENT_PROJECT_VERSION = [0-9]*;/CURRENT_PROJECT_VERSION = $BUILD_NUMBER;/" \
+            -e "s/MARKETING_VERSION = [0-9.]*;/MARKETING_VERSION = $PAYAX_VERSAO;/" ios/App/App.xcodeproj/project.pbxproj
+      - name: Assinatura
+        script: xcode-project use-profiles
+      - name: Gerar o pacote para a App Store (.ipa)
+        script: xcode-project build-ipa --project ios/App/App.xcodeproj --scheme App
+    artifacts:
+      - $CM_BUILD_DIR/pagamentos/app/build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

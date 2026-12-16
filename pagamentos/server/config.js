@@ -60,6 +60,10 @@ module.exports = {
   siteHosts: String(process.env.PAYAX_SITE_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean),
   // Página de ativação do acesso do cliente (ex.: acesso.payax.com.br): só ela e a API dela nesse endereço.
   acessoHosts: String(process.env.PAYAX_ACESSO_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean),
+  // Origens do app da Área do Cliente (iPhone: capacitor://localhost; Android: https://localhost). Só elas
+  // podem chamar a API da Área do Cliente de fora do próprio site. O app manda o token no cabeçalho, sem cookie.
+  appOrigens: String(process.env.PAYAX_APP_ORIGENS ?? 'capacitor://localhost,https://localhost')
+    .split(',').map((o) => o.trim().toLowerCase()).filter(Boolean),
   // Validade do link de ativação, em dias.
   ativacaoDias: Number(process.env.PAYAX_ATIVACAO_DIAS) || 7,
 

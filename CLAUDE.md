@@ -43,6 +43,7 @@ não guarda dinheiro de cliente. Integra com o sistema de gestão do cliente (IX
 | `site/` | Site público (`payax.com.br`) e abertura de conta |
 | `acesso/` | Página de ativação de acesso (`acesso.payax.com.br`) |
 | `comum/` | Arquivos compartilhados entre as áreas (estilos, ícones) |
+| `app/` | App da Área do Cliente para iPhone e Android (Capacitor); guia em `app/LEIA-ME.md` |
 | `implantacao/` | Instalação e operação do servidor (ver abaixo) |
 | `test/` | Testes automáticos |
 
@@ -168,6 +169,11 @@ O instalador roda `implantacao/verificar.sh` no fim (DNS, HTTPS, certificado, TL
 - Instalador para servidor com HestiaCP, verificação automática, cópias de segurança cifradas.
 - TLS 1.2 e 1.3 apenas, HSTS, cabeçalhos de segurança, CSP restrita.
 - Certificado OV: pedido, validação de domínio e de organização, instalação e proteção nos scripts.
+
+**App nas lojas (16/12/2026)**
+- `pagamentos/app/`: as telas de `cliente/` e `comum/` empacotadas com o Capacitor 9 (Node 24 para os comandos
+  do Capacitor). A API aceita o app pelas origens em `PAYAX_APP_ORIGENS`. Compilação na nuvem pelo
+  `codemagic.yaml` na raiz do repositório. Mudança nas telas só chega ao app numa versão nova nas lojas.
 
 **Pesquisa e material comercial**
 - Relatórios em `pesquisa/reports/`: "Boleto PAY AX no IXC" e "Terceiro habilitador no convênio".

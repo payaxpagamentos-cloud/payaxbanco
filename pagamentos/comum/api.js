@@ -72,6 +72,12 @@ export function criarApi({ base, chave, evento }) {
      * funcionando). A aba é aberta ANTES de esperar o servidor: senão o Safari bloqueia como pop-up.
      */
     async abrirFicha(boletoId) {
+      // Dentro do app das lojas não há aba nova: a ficha abre no navegador do próprio app.
+      const app = globalThis.PAYAX_APP;
+      if (app?.abrirUrl) {
+        const { url, caminho } = await chamar('GET', `/boletos/${boletoId}/link`, undefined, { idempotente: false });
+        return app.abrirUrl(url || new URL(caminho, base).href);
+      }
       const aba = window.open('', '_blank');
       if (aba) aba.opener = null;
       try {
@@ -91,6 +97,8 @@ export function criarApi({ base, chave, evento }) {
     },
     async baixar(caminho, nome) {
       const resp = await chamar('GET', caminho, undefined, { bruto: true, idempotente: false });
+      // No app, o arquivo vai para a janela de compartilhar do celular (salvar em Arquivos, WhatsApp, e-mail).
+      if (globalThis.PAYAX_APP?.salvar) return globalThis.PAYAX_APP.salvar(await resp.blob(), nome);
       const url = URL.createObjectURL(await resp.blob());
       const a = Object.assign(document.createElement('a'), { href: url, download: nome });
       document.body.append(a);

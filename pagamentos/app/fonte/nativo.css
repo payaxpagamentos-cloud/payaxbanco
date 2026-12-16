@@ -1,0 +1,23 @@
+/* Só no app das lojas: respeita o entalhe e a barra de status do celular e desenha a trava do app. */
+html.app-nativo { --seguro-topo: env(safe-area-inset-top, 0px); --seguro-base: env(safe-area-inset-bottom, 0px); background: #0a1526; }
+html.app-nativo body { padding-top: var(--seguro-topo); min-height: 100vh; }
+/* Faixa escura atrás da barra de status (hora, bateria), sempre por cima do conteúdo que rola. */
+html.app-nativo body::before { content: ''; position: fixed; inset: 0 0 auto 0; height: var(--seguro-topo); background: #0a1526; z-index: 120; }
+html.app-nativo .topo { top: var(--seguro-topo); }
+html.app-nativo .menu { padding-top: calc(12px + var(--seguro-topo)); padding-bottom: calc(10px + var(--seguro-base)); }
+html.app-nativo .modal-fundo { padding-top: calc(16px + var(--seguro-topo)); padding-bottom: calc(16px + var(--seguro-base)); }
+html.app-nativo .toasts { bottom: calc(18px + var(--seguro-base)); }
+@media (max-width: 920px) { html.app-nativo .toasts { bottom: calc(80px + var(--seguro-base)); } }
+/* No app não se seleciona texto da interface por engano ao tocar e segurar; campos e valores continuam. */
+html.app-nativo .menu, html.app-nativo .barra-inferior, html.app-nativo .topo { -webkit-user-select: none; user-select: none; }
+html.app-nativo a, html.app-nativo button { -webkit-tap-highlight-color: transparent; }
+
+.trava-app {
+  position: fixed; inset: 0; z-index: 200; background: #0a1526; color: #c9d4e2;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  padding: calc(24px + var(--seguro-topo, 0px)) 24px calc(24px + var(--seguro-base, 0px)); text-align: center;
+}
+.trava-app .trava-marca { margin-bottom: 18px; }
+.trava-app p { font-size: 15px; }
+.trava-app .trava-botao { min-width: 260px; justify-content: center; }
+.trava-app .trava-sair { background: none; border: 0; color: #8fb4e6; font: inherit; font-size: 14px; padding: 10px; text-decoration: underline; }

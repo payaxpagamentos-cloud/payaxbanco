@@ -22,5 +22,7 @@
     color: var(--texto-3); text-decoration: none !important; border-radius: 12px;
   }
   .barra-inferior a svg { width: 21px; height: 21px; }
+  /* Menu aberto fica por cima da barra de baixo: senão ela cobre o botão da conta (Minha conta, Sair). */
+  .menu.aberto { z-index: 50; }
   .barra-inferior a.ativo { color: var(--azul); background: var(--ciano-fundo); }
 }

@@ -1,0 +1,31 @@
+{
+  "name": "payax-app-cliente",
+  "version": "1.0.0",
+  "description": "App da Área do Cliente PAY AX para iPhone e Android (Capacitor).",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "montar": "node scripts/montar.mjs",
+    "sincronizar": "node scripts/montar.mjs && cap sync",
+    "icones": "capacitor-assets generate --ios --android --iconBackgroundColor '#0a1526' --iconBackgroundColorDark '#0a1526' --splashBackgroundColor '#0a1526' --splashBackgroundColorDark '#0a1526'",
+    "android": "node scripts/montar.mjs && cap sync android && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/browser": "^9.0.2",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/ios": "^9.2.0",
+    "@capacitor/preferences": "^9.0.2",
+    "@capacitor/share": "^9.0.2",
+    "@capacitor/splash-screen": "^9.0.2",
+    "@capacitor/status-bar": "^9.0.2",
+    "@capgo/capacitor-native-biometric": "^9.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.2.0",
+    "esbuild": "^0.28.2"
+  }
+}

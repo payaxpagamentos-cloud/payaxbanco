@@ -85,6 +85,19 @@ Roteiro do teste: `ROTEIRO-TESTE-IXC.md`.
   destaque para o beneficiário final; linha "Boleto emitido por ordem de [provedor]". Sem trocar rótulos.
 - Conferir no extrato a tarifa "TAR MAN SAC AVA" (R$ 97,55 por título numa tabela de 2021; não confirmado).
 
+## App da Área do Cliente nas lojas (pasta `app/`, desde 16/12/2026)
+
+- Feito: app para iPhone e Android com as mesmas telas da Área do Cliente, desbloqueio com Face ID ou
+  digital, PDF e CSV pela janela de compartilhar, ícone e tela de abertura, fotos de tela para as lojas,
+  compilação na nuvem (`codemagic.yaml`). O APK de teste e o pacote do Android compilaram aqui; o do iPhone
+  só compila no Mac do Codemagic. Ainda não foi aberto num celular de verdade.
+- O servidor só aceita o app a partir do próximo pacote (`PAYAX_APP_ORIGENS`): instalar antes de testar.
+- Falta (dono): D-U-N-S da empresa; contas de desenvolvedor da Apple e da Google como organização; Codemagic
+  ligado ao GitHub e à Apple; chave de envio do Android; acesso de revisão (perfil consulta, sem 2FA). Passo
+  a passo em `app/LEIA-ME.md`.
+- Para a Apple: o site precisa de um contato de atendimento (página de suporte).
+- Próxima fase: notificações no celular (boleto pago, transferência enviada).
+
 ## Ainda não feito
 
 - WhatsApp com o PDF anexado (depende da ferramenta do provedor: Opa! Suite ou API oficial).
