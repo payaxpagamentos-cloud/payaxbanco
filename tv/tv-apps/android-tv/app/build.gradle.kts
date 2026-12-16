@@ -18,7 +18,7 @@ android {
     applicationId = "br.com.playtechvip.app"
     minSdk = 23          // alcança TVs TCL/Android TV antigas
     targetSdk = 35   // a Play exige 34+ para Android TV; 35 é o degrau estável para TV
-    versionCode = 1
+    versionCode = 2
     versionName = "1.0.0"
   }
 

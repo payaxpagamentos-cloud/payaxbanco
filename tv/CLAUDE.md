@@ -116,6 +116,10 @@ npm test               # 223 testes; todos têm de passar
     Material da agência (Sims Tecnologia) montado para Google Play e App Store.
 15. 2026.12.14 — política de privacidade e termos de uso com os dados da empresa (razão social,
     CNPJ, endereço, foro de São Paulo/SP, atendimento por e-mail, servidores próprios).
+16. 2026.12.16 — ajustes pedidos pela agência nos apps nativos (não mexe no servidor): saiu a
+    tela que perguntava o endereço e o botão "Trocar o endereço do servidor" (Android, Android TV
+    e iPhone) — cada app abre só o servidor gravado nele; iPhone ganhou `PrivacyInfo.xcprivacy`;
+    "iptv" fora das palavras-chave. Android em versionCode 2.
 
 ## Pendências
 

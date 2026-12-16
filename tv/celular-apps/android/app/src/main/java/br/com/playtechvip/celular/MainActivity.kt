@@ -77,12 +77,6 @@ class MainActivity : AppCompatActivity() {
   @SuppressLint("SetJavaScriptEnabled")
   override fun onCreate(estado: Bundle?) {
     super.onCreate(estado)
-    // APK de teste ainda sem domínio gravado: pergunta o endereço antes de abrir.
-    if (Servidor.precisaPerguntar(this)) {
-      startActivity(Intent(this, ServidorActivity::class.java))
-      finish()
-      return
-    }
     // A página desenha até a borda da tela e respeita o recorte com env(safe-area-inset-*).
     WindowCompat.setDecorFitsSystemWindows(window, false)
 
@@ -180,14 +174,6 @@ class MainActivity : AppCompatActivity() {
       setOnClickListener {
         mostrarAvisoSemRede(false)
         navegador.reload()
-      }
-    })
-    caixa.addView(Button(this).apply {
-      text = getString(R.string.trocar_servidor)
-      setOnClickListener {
-        Servidor.limpar(this@MainActivity)
-        startActivity(Intent(this@MainActivity, ServidorActivity::class.java))
-        finish()
       }
     })
     return caixa

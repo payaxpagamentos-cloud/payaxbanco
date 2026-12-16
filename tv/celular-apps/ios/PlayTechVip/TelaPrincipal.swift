@@ -71,11 +71,6 @@ final class TelaPrincipal: UIViewController, WKNavigationDelegate, WKScriptMessa
   }
 
   private func abrir() {
-    // Versão de teste ainda sem domínio gravado: pergunta o endereço antes de abrir.
-    if Servidor.precisaPerguntar {
-      Servidor.perguntar(em: self) { [weak self] _ in self?.abrir() }
-      return
-    }
     guard let url = URL(string: Servidor.atual) else { return }
     navegador.load(URLRequest(url: url))
   }
@@ -170,18 +165,7 @@ final class TelaPrincipal: UIViewController, WKNavigationDelegate, WKScriptMessa
       self?.abrir()
     }, for: .touchUpInside)
 
-    let trocar = UIButton(type: .system)
-    trocar.setTitle("Trocar o endereço do servidor", for: .normal)
-    trocar.addAction(UIAction { [weak self] _ in
-      guard let self else { return }
-      Servidor.limpar()
-      Servidor.perguntar(em: self) { _ in
-        self.avisoSemRede.isHidden = true
-        self.abrir()
-      }
-    }, for: .touchUpInside)
-
-    let pilha = UIStackView(arrangedSubviews: [texto, botao, trocar])
+    let pilha = UIStackView(arrangedSubviews: [texto, botao])
     pilha.axis = .vertical
     pilha.spacing = 16
     pilha.translatesAutoresizingMaskIntoConstraints = false

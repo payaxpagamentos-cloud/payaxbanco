@@ -69,9 +69,11 @@ cd celular-apps/android
 | `PLAYTECHVIP-androidtv-teste.apk` | TCL, Google TV e demais Android TV |
 
 Instale direto no aparelho (no celular, abra o arquivo e autorize "instalar de fonte
-desconhecida"; na TV, `adb install -r arquivo.apk`). **Na primeira abertura o app pergunta o
-endereço do servidor** — é o que permite testar em qualquer instalação sem recompilar. Para
-trocar depois, o aviso de "sem internet" tem o botão *Trocar o endereço do servidor*.
+desconhecida"; na TV, `adb install -r arquivo.apk`). O app abre **só o servidor gravado nele**
+(`strings.xml` no Android, `Servidor.swift` no iPhone, escritos por `scripts/empacotar-apps.js`).
+A tela que perguntava o endereço e o botão *Trocar o endereço do servidor* foram retirados em
+2026.12.16: as lojas reprovam aplicativo que aceita qualquer servidor. Para testar em outra
+instalação, gere outro APK com o endereço dela.
 
 Esses dois APKs estão assinados com a **chave de depuração** do Android: servem para testar,
 não para publicar. Para a loja, rode `./gradlew bundleRelease` com a chave de vocês.

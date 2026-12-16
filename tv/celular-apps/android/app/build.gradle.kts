@@ -20,7 +20,7 @@ android {
     applicationId = "br.com.playtechvip.celular"
     minSdk = 24          // Android 7 em diante: cobre praticamente todo aparelho em uso
     targetSdk = 36       // exigido pela Google Play para app novo e para atualização
-    versionCode = 1
+    versionCode = 2
     versionName = "1.0.0"
   }
 

@@ -157,7 +157,8 @@ open PlayTechVip.xcodeproj     # Signing & Capabilities → escolha o Team
 **Ficha da loja:**
 
 - **Nome:** `PLAY TECH VIP` · **Subtítulo:** `TV ao vivo, filmes e séries`
-- **Palavras-chave:** `tv ao vivo,streaming,filmes,series,provedor,canais,iptv,guia,tv aberta`
+- **Palavras-chave:** `tv ao vivo,canais,provedor,guia de programação,tv aberta,esportes,notícias,streaming,televisão`
+  (sem a palavra "iptv": as lojas a associam a listas piratas e a agência pediu para tirar)
 - **Descrição:** a mesma da Play (acima)
 - **Categoria:** Entretenimento · **Classificação:** 17+ se o catálogo tiver títulos adultos
 - **URL de suporte** e **URL de privacidade**: obrigatórias as duas

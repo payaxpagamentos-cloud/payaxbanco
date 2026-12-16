@@ -24,7 +24,13 @@ targets:
     type: application
     platform: iOS
     sources:
-      - PlayTechVip
+      - path: PlayTechVip
+        excludes:
+          - PrivacyInfo.xcprivacy
+      # Manifesto de privacidade: tem de ir DENTRO do app (fase de recursos), senão a Apple
+      # recusa o envio. Declarado à parte para valer em qualquer versão do XcodeGen.
+      - path: PlayTechVip/PrivacyInfo.xcprivacy
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: br.com.playtechvip.celular
