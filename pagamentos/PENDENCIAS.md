@@ -44,7 +44,8 @@ Roteiro do teste: `ROTEIRO-TESTE-IXC.md`.
 - Resposta do banco em 11/12/2026 (chamado WF 104778, "Cadastro webhook | API Cobrança com QR Code"): há uma
   indisponibilidade temporária no portal para geração de credenciais; é preciso aguardar a normalização do
   serviço. O banco ficou de dar o posicionamento da área responsável.
-- A fazer quando normalizar e aprovarem: registrar a aplicação "PAY AX Pagamentos" nos dois produtos
+- Em 23/12/2026 o portal voltou ao ar; as duas assinaturas de Produção continuam **pendentes**.
+- A fazer quando aprovarem: registrar a aplicação "PAY AX Pagamentos" nos dois produtos
   (assinatura de Produção) e pedir a credencial. Sem assinatura de Produção aprovada, o botão
   "Solicitar Credencial" fica apagado e não há Client ID nem Client Secret de Produção.
 - Pré-requisitos de Produção que a página do produto "Cobrança com QR Code" mostra: ser cliente pessoa
