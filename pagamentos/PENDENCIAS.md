@@ -46,6 +46,11 @@ Roteiro do teste: `ROTEIRO-TESTE-IXC.md`.
   serviço. O banco ficou de dar o posicionamento da área responsável.
 - Em 23/12/2026 o portal voltou ao ar; as duas assinaturas de Produção continuam **pendentes**. No mesmo dia foi
   respondido o e-mail do chamado WF 104778 pedindo a aprovação e a confirmação dos indicadores 175 e 182.
+- Em 23/12/2026 o banco **recusou** a assinatura "Cobrança com QR Code - Produção". Motivo: "não há um processo
+  de implementação em aberto. Para prosseguir, solicite ao seu gerente de relacionamento a abertura do Forms de
+  Implementação API. Após essa etapa, você poderá solicitar uma nova assinatura." A de "Cobrança" deve ter o
+  mesmo destino. Próximo passo: pedir ao gerente a abertura do formulário; depois cancelar as recusadas e pedir
+  as assinaturas de novo.
 - A fazer quando aprovarem: registrar a aplicação "PAY AX Pagamentos" nos dois produtos
   (assinatura de Produção) e pedir a credencial. Sem assinatura de Produção aprovada, o botão
   "Solicitar Credencial" fica apagado e não há Client ID nem Client Secret de Produção.
