@@ -60,6 +60,14 @@ Roteiro do teste: `ROTEIRO-TESTE-IXC.md`.
   Implementação API. Após essa etapa, você poderá solicitar uma nova assinatura." A de "Cobrança" deve ter o
   mesmo destino. Próximo passo: pedir ao gerente a abertura do formulário; depois cancelar as recusadas e pedir
   as assinaturas de novo.
+- Em 28/12/2026 o banco (chamado WF 104778, e-mail "CAD PRD | WEBHOOK - API COBRANÇA COM QRCODE") respondeu
+  com o retorno da Governança API: "aprovado para Cobrança com QR code. Para você atuar com a API de cobrança o
+  CASH precisa abrir uma demanda a parte." Mandou o passo a passo (extração do certificado público, geração de
+  credenciais, registro de aplicação e pedido da credencial, PDF anexo) e ofereceu uma reunião no Teams com
+  compartilhamento da tela do portal (pede três datas e horários). Próximos passos: marcar a reunião; ter o
+  e-CNPJ A1 em mãos antes dela (a extração do certificado público depende dele); pedir a demanda à parte para
+  a API de Cobrança (boleto sem QR Code) e perguntar o caminho da API de pagamento por PIX (repasse automático).
+  Na hora de gerar a credencial, parar de compartilhar a tela: o Client Secret vai direto para Integrações → Banco.
 - A fazer quando aprovarem: registrar a aplicação "PAY AX Pagamentos" nos dois produtos
   (assinatura de Produção) e pedir a credencial. Sem assinatura de Produção aprovada, o botão
   "Solicitar Credencial" fica apagado e não há Client ID nem Client Secret de Produção.
