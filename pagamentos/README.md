@@ -103,6 +103,14 @@ com a data, em Transferências. A única coisa que a PAY AX **não** vê é o ex
   dia útil). Conferir esse prazo no contrato de cobrança.
 - **Backoffice → Conformidade** vigia isso sozinho: crédito de ontem ainda na nossa conta aparece como fora da norma.
 
+**Repasse manual (enquanto a API do banco não está ligada):** no modo arquivo (CNAB) sem credenciais da API, o PIX
+não tem como sair sozinho. A rodada deixa de tentar, e **Backoffice → Repasses** mostra a lista **A pagar hoje**:
+cada cliente, para onde mandar o PIX e quanto (recebido − tarifas; ex.: 10 boletos somando R$ 10.000,00 com tarifa
+de R$ 2,00 cada = R$ 9.980,00). A equipe faz o PIX no internet banking e toca em **Paguei**, informando o valor e a
+identificação do PIX (end-to-end) do comprovante. O valor sai do saldo do cliente, que vê a transferência na Área do
+Cliente. Pagamento menor deixa a diferença na lista; o mesmo PIX não é registrado duas vezes; a lista sai também em
+CSV. Quem só consulta vê a lista mas não registra. Liga e desliga com `PAYAX_REPASSE_MANUAL` (ver Configuração).
+
 ## Módulos
 
 | # | Módulo | O que tem |
@@ -351,6 +359,7 @@ Para ligar a exigência, o próprio administrador precisa ter 2FA ativo: não d�
 | `PAYAX_CHAVE_CREDENCIAIS` | derivada do segredo | Chave AES-256 (64 hex) que cifra as credenciais do banco e dos IXC. **Obrigatória em produção.** |
 | `PAYAX_ADMIN_EMAIL` / `PAYAX_ADMIN_SENHA` / `PAYAX_ADMIN_NOME` | — | Administrador criado no primeiro start. Senha obrigatória em produção (mín. 12). |
 | `PAYAX_BANCO_MODO` | `simulador` (`bradesco` em produção) | Modo do conector do banco. |
+| `PAYAX_REPASSE_MANUAL` | automático | `1` liga o repasse manual (lista A pagar e botão Paguei), `0` desliga. Sem valor, liga sozinho no modo `cnab` sem credenciais da API. |
 | `PAYAX_BANCO_AMBIENTE` | `homologacao` | `homologacao` ou `producao`. |
 | `PAYAX_ROTINAS` | ligado | Rotinas automáticas (repasses, baixas no IXC, importação). `0` desliga. |
 | `PAYAX_BACKUP` | ligado | Backup automático do banco. `0` desliga (só manual). |

@@ -991,6 +991,15 @@ CREATE INDEX idx_emails_boleto ON emails_enviados(boleto_id);
 CREATE INDEX idx_emails_cliente ON emails_enviados(cliente_id, criado_em);
 `,
   },
+  {
+    versao: 28,
+    nome: 'repasse-manual',
+    sql: `
+-- Repasse feito à mão pela equipe (PIX no internet banking) enquanto a API do banco não está ligada.
+ALTER TABLE repasses ADD COLUMN manual INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX idx_repasses_end_to_end ON repasses(end_to_end);
+`,
+  },
 ];
 
 const agora = () => new Date().toISOString();

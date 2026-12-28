@@ -1,5 +1,14 @@
 # Pendências
 
+## Repasse manual (28/12/2026, para o próximo pacote)
+
+- Enquanto a API do banco não está ligada, o PIX ao cliente é feito à mão no internet banking.
+  Backoffice → Repasses mostra **A pagar hoje** (cliente, chave ou conta de destino, recebido − tarifas = a pagar)
+  e o botão **Paguei** registra o PIX com a identificação do comprovante. Lista também em CSV.
+- Liga sozinho no modo arquivo sem credenciais da API; `PAYAX_REPASSE_MANUAL=0` desliga, `1` força.
+- Quando a API ligar, o repasse volta a ser automático sem mudar nada (a lista some).
+- Pagar no mesmo dia em que o banco creditar: a Conformidade acusa valor de cliente parado desde ontem.
+
 ## Entrou neste pacote (para o teste no IXC)
 
 - Boleto em PDF de verdade (arquivo), no painel, na Área do Cliente e no link do pagador (`...pdf`).

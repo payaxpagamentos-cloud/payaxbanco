@@ -33,6 +33,7 @@ module.exports = (db) => {
     const lista = listaPaginada(db, sql, p, req.query);
     res.json({
       ...lista,
+      manual: repassesLib.manual(db),
       resumo: db.prepare(`SELECT situacao, COUNT(*) AS quantidade, IFNULL(SUM(valor_liquido_centavos), 0) AS valor_centavos
         FROM repasses GROUP BY situacao`).all(),
     });
@@ -89,6 +90,34 @@ module.exports = (db) => {
         x.pix_chave, x.situacao, x.end_to_end ?? '']);
     }
     res.type('text/csv; charset=utf-8').attachment(`repasses-${hoje()}.csv`).send(csv(linhas));
+  });
+
+  /** Repasse manual: quanto pagar hoje a cada cliente, para onde, e de onde vem o valor. */
+  r.get('/a-pagar', exigir('repasses.ver'), (req, res) => {
+    res.json(repassesLib.aPagar(db));
+  });
+
+  r.get('/a-pagar.csv', exigir('repasses.ver'), (req, res) => {
+    const d = repassesLib.aPagar(db);
+    const reais = (c) => (c / 100).toFixed(2).replace('.', ',');
+    const linhas = [['Cliente', 'CNPJ', 'Para onde', 'Titular', 'Documento do titular', 'Boletos pagos', 'Recebido (R$)', 'Tarifas (R$)',
+      'Tarifa do repasse (R$)', 'A pagar (R$)', 'Observação']];
+    for (const x of d.itens) {
+      linhas.push([x.razao_social, x.cnpj, x.destino?.descricao ?? 'SEM CONTA DE DESTINO', x.destino?.titular_nome ?? '', x.destino?.titular_documento ?? '',
+        x.composicao.boletos_pagos, reais(x.composicao.recebido_centavos), reais(x.composicao.tarifas_centavos), reais(x.taxa_repasse_centavos),
+        reais(x.a_pagar_centavos), x.suspenso ? 'Suspenso por ordem legal: não pagar' : x.atrasado_centavos ? 'Atrasado: pagar hoje' : '']);
+    }
+    res.type('text/csv; charset=utf-8').attachment(`repasses-a-pagar-${d.data}.csv`).send(csv(linhas));
+  });
+
+  /** Registra o PIX feito pela equipe no internet banking (repasse manual). */
+  r.post('/manual', exigir('repasses.aprovar'), (req, res) => {
+    const cliente = buscarCliente(req.body?.cliente_id);
+    const valor = req.body?.valor_centavos !== undefined ? Number(req.body.valor_centavos) : v.centavos(req.body?.valor, 'o valor do PIX');
+    const out = repassesLib.pagarManual(db, cliente.id, { valor_centavos: valor, end_to_end: req.body?.end_to_end }, req.usuario);
+    auditoria.registrar(db, req, { acao: 'repasse.manual', entidade: 'repasse', entidade_id: out.id, cliente_id: cliente.id,
+      depois: { valor_liquido_centavos: out.valor_liquido_centavos, end_to_end: out.end_to_end } });
+    res.status(201).json(out);
   });
 
   /** Repassa agora tudo o que está liberado para um cliente, sem esperar a próxima rodada. */

@@ -64,6 +64,9 @@ module.exports = {
   // podem chamar a API da Área do Cliente de fora do próprio site. O app manda o token no cabeçalho, sem cookie.
   appOrigens: String(process.env.PAYAX_APP_ORIGENS ?? 'capacitor://localhost,https://localhost')
     .split(',').map((o) => o.trim().toLowerCase()).filter(Boolean),
+  // Repasse manual (o PIX é feito pela equipe no internet banking e registrado no sistema): '1' liga, '0' desliga.
+  // Sem valor, liga sozinho no modo arquivo (CNAB) enquanto não houver credenciais da API do banco.
+  repasseManual: process.env.PAYAX_REPASSE_MANUAL ?? '',
   // Validade do link de ativação, em dias.
   ativacaoDias: Number(process.env.PAYAX_ATIVACAO_DIAS) || 7,
 

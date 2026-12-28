@@ -2,8 +2,75 @@ import { api, ir, pode } from '../app.js';
 import { qs } from '../../comum/api.js';
 import {
   el, montar, cartao, tabela, paginacao, kpi, campo, lerForm, confirmar, toast, acao, aviso, selo,
-  dinheiro, numero, data, dataHora, hojeIso, documento, R, icone
+  dinheiro, numero, data, dataHora, hojeIso, documento, R, icone, modal, copiar
 } from '../../comum/ui.js';
+
+// ------------------------------------------------------------------ Repasse manual
+/**
+ * Enquanto a API do banco não está ligada, o PIX não sai sozinho: a lista mostra quanto pagar a cada cliente
+ * (recebido menos tarifas) e para onde. A equipe faz o PIX no internet banking e registra em "Paguei".
+ */
+function blocoAPagar(ap, recarregar) {
+  const linhaConta = (x) => {
+    const c = x.composicao;
+    const partes = [`${numero(c.boletos_pagos)} boleto(s) pago(s): ${dinheiro(c.recebido_centavos)}`, `− tarifas ${dinheiro(c.tarifas_centavos)}`];
+    if (c.creditado_pelo_banco_centavos) partes.push(`− creditado pelo banco ${dinheiro(c.creditado_pelo_banco_centavos)}`);
+    if (c.outros_centavos) partes.push(`${c.outros_centavos < 0 ? '−' : '+'} ajustes ${dinheiro(Math.abs(c.outros_centavos))}`);
+    if (c.saldo_anterior_centavos) partes.push(`${c.saldo_anterior_centavos < 0 ? '−' : '+'} saldo anterior ${dinheiro(Math.abs(c.saldo_anterior_centavos))}`);
+    if (x.taxa_repasse_centavos) partes.push(`− tarifa do repasse ${dinheiro(x.taxa_repasse_centavos)}`);
+    return partes.join(' ');
+  };
+  return el('div', {},
+    aviso('Repasse manual: a API do banco ainda não está ligada, então o PIX não sai sozinho. Faça o PIX no internet banking do banco e toque em "Paguei" para registrar. Pague no mesmo dia em que o banco creditar: dinheiro de cliente não fica parado.', 'aviso'),
+    el('div', { class: 'grade kpis', style: 'margin-top:12px' },
+      kpi({ rotulo: 'Clientes a pagar hoje', valor: numero(ap.clientes), ic: 'troca', menor: true }),
+      kpi({ rotulo: 'Total a pagar', valor: dinheiro(ap.total_centavos), ic: 'pix', menor: true,
+        tom: ap.itens.some((x) => x.atrasado_centavos) ? 'negativo' : '' })),
+    cartao('A pagar hoje', tabela({
+      colunas: [
+        { titulo: 'Cliente', conteudo: (x) => el('span', {}, el('span', { class: 'forte' }, x.cliente),
+          el('span', { class: 'sub' }, documento(x.cnpj))) },
+        { titulo: 'Para onde', conteudo: (x) => x.destino
+          ? el('span', {}, el('span', {}, x.destino.descricao), el('span', { class: 'sub' }, `${x.destino.titular_nome} · ${documento(x.destino.titular_documento)}`))
+          : el('span', { class: 'sub' }, 'Sem conta de destino: cadastre antes de pagar') },
+        { titulo: 'Conta', conteudo: (x) => el('span', { class: 'sub' }, linhaConta(x)) },
+        { titulo: 'A pagar', dir: true, conteudo: (x) => el('span', {}, el('strong', {}, dinheiro(x.a_pagar_centavos)),
+          x.suspenso ? el('span', { class: 'sub' }, 'Suspenso por ordem legal: não pagar')
+            : x.atrasado_centavos ? el('span', { class: 'sub', style: 'color:var(--vermelho, #c0392b)' }, 'Atrasado: pagar hoje') : null) },
+        { titulo: '', dir: true, conteudo: (x) => (x.destino && !x.suspenso && pode('repasses.aprovar')
+          ? el('button', { class: 'botao pequeno', onclick: (e) => { e.stopPropagation(); paguei(x, recarregar); } }, 'Paguei') : null) },
+      ],
+      itens: ap.itens,
+      vazio: 'Nenhum valor a pagar agora.',
+    })));
+}
+
+function paguei(x, recarregar) {
+  const valorTexto = (x.a_pagar_centavos / 100).toFixed(2).replace('.', ',');
+  const chave = x.destino.pix_chave;
+  const form = el('form', { onsubmit: (e) => { e.preventDefault(); enviar(botao); } },
+    el('div', { class: 'pares' },
+      el('div', { class: 'par' }, el('span', { class: 'rot' }, 'Cliente'), el('span', { class: 'val' }, x.razao_social)),
+      el('div', { class: 'par' }, el('span', { class: 'rot' }, 'Para onde'), el('span', { class: 'val' }, x.destino.descricao,
+        chave ? el('button', { type: 'button', class: 'botao sec pequeno', style: 'margin-left:8px', onclick: () => copiar(chave, 'Chave PIX copiada.') }, icone('copiar'), 'Copiar') : null)),
+      el('div', { class: 'par' }, el('span', { class: 'rot' }, 'Titular'), el('span', { class: 'val' }, `${x.destino.titular_nome} · ${documento(x.destino.titular_documento)}`)),
+      el('div', { class: 'par' }, el('span', { class: 'rot' }, 'Valor a pagar'), el('span', { class: 'val' }, el('strong', {}, dinheiro(x.a_pagar_centavos)),
+        el('button', { type: 'button', class: 'botao sec pequeno', style: 'margin-left:8px', onclick: () => copiar(valorTexto, 'Valor copiado.') }, icone('copiar'), 'Copiar')))),
+    el('p', { class: 'sub', style: 'margin:12px 0' }, 'Faça o PIX no internet banking do banco e preencha com o que está no comprovante.'),
+    el('div', { class: 'linha-form' },
+      campo({ nome: 'valor', rotulo: 'Valor do PIX feito (R$)', valor: valorTexto, obrigatorio: true, atributos: { inputmode: 'decimal' } }),
+      campo({ nome: 'end_to_end', rotulo: 'ID da transação (end-to-end) do comprovante', obrigatorio: true, atributos: { autocomplete: 'off', spellcheck: 'false' } })));
+  const botao = el('button', { class: 'botao', type: 'submit' }, 'Registrar pagamento');
+  form.append(el('div', { style: 'margin-top:12px;display:flex;justify-content:flex-end' }, botao));
+  const m = modal({ titulo: 'Registrar PIX feito', corpo: [form] });
+  const enviar = (b) => acao(b, async () => {
+    const dados = lerForm(form);
+    await api.post('/repasses/manual', { cliente_id: x.cliente_id, valor: dados.valor, end_to_end: dados.end_to_end });
+    toast('Pagamento registrado.', 'ok');
+    m.fechar();
+    recarregar();
+  });
+}
 
 /** As duas formas de o dinheiro chegar ao cliente: PIX enviado pela PAY AX, ou crédito feito pelo próprio banco. */
 const abas = (ativa) => el('div', { class: 'abas' },
@@ -19,6 +86,7 @@ export default async function repasses({ alvo, query, recarregar }) {
   if (query.ver === 'banco') return creditadoPeloBanco({ alvo, query });
   const filtros = { situacao: query.situacao ?? '', de: query.de ?? '', ate: query.ate ?? '', pagina: Number(query.pagina) || 1 };
   const d = await api.get(`/repasses${qs(filtros)}`);
+  const ap = d.manual ? await api.get('/repasses/a-pagar') : null;
   const porSituacao = Object.fromEntries(d.resumo.map((r) => [r.situacao, r]));
   const q = (s) => porSituacao[s] ?? { quantidade: 0, valor_centavos: 0 };
 
@@ -33,13 +101,16 @@ export default async function repasses({ alvo, query, recarregar }) {
   montar(alvo, 
     el('div', { class: 'cabecalho-tela' },
       el('div', {}, el('h1', {}, 'Repasses'), el('p', {}, 'O valor de cada cliente saindo por PIX assim que o banco credita — nada fica parado na nossa conta')),
-      pode('repasses.enviar') ? el('div', { class: 'acoes' },
+      ap ? el('div', { class: 'acoes' },
+        el('button', { class: 'botao sec', onclick: (e) => acao(e.currentTarget, () => api.baixar('/repasses/a-pagar.csv', `repasses-a-pagar-${ap.data}.csv`)) }, icone('baixar'), 'Lista a pagar (CSV)'))
+      : pode('repasses.enviar') ? el('div', { class: 'acoes' },
         el('button', { class: 'botao sec', onclick: (e) => acao(e.currentTarget, async () => {
           const r = await api.post('/repasses/rotina', {});
           toast(`Rodada concluída: ${r.enviados} enviado(s), ${r.falhas} falha(s).`, r.falhas ? 'erro' : 'ok');
           recarregar();
         }) }, icone('atualizar'), 'Repassar agora')) : null),
 
+    ap ? blocoAPagar(ap, recarregar) : null,
     abas('pix'),
     el('div', { class: 'grade kpis' },
       kpi({ rotulo: 'Em envio', valor: numero(q('aprovado').quantidade + q('enviado').quantidade),

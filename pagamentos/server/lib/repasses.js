@@ -96,41 +96,150 @@ function destinoDe(cliente) {
   };
 }
 
+/**
+ * Grava o repasse e tira o valor do saldo do cliente (lançamentos do repasse e da tarifa dele).
+ * Automático: nasce "aprovado" e a rodada envia. Manual: nasce "confirmado" (o PIX já foi feito pela equipe).
+ */
+function gravar(db, cliente, { valor, taxa, liquido, manual = false, end_to_end = null, usuario = null }) {
+  const data = hoje();
+  const destino = destinoDe(cliente);
+  const momento = agora();
+  const r = db.prepare(`INSERT INTO repasses (cliente_id, valor_centavos, taxa_centavos, valor_liquido_centavos, meio,
+      pix_tipo, pix_chave, titular_nome, titular_documento, destino_banco, destino_agencia, destino_conta, destino_ispb, destino_tipo,
+      situacao, automatico, manual, end_to_end, solicitado_por, aprovado_por, aprovado_em, enviado_em, confirmado_em, criado_em)
+    VALUES (?, ?, ?, ?, 'pix', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`)
+    .get(cliente.id, valor, taxa, liquido, destino.pix_tipo, destino.pix_chave, destino.titular_nome, destino.titular_documento,
+      destino.banco ?? null, destino.agencia ?? null, destino.conta ?? null, destino.ispb ?? null, destino.tipo_conta ?? null,
+      manual ? 'confirmado' : 'aprovado', manual ? 0 : 1, manual ? 1 : 0, end_to_end,
+      usuario?.id ?? null, usuario?.id ?? null, momento, manual ? momento : null, manual ? momento : null, momento);
+
+  // Custo do PIX no banco (resultado da PAY AX), congelado no repasse. PIX que falha não conta (ver resultado.js).
+  const custoPix = db.prepare('SELECT custo_pix_centavos FROM contas_bancarias WHERE ativa = 1 ORDER BY padrao DESC, id LIMIT 1').get()?.custo_pix_centavos ?? 0;
+  if (custoPix) db.prepare('UPDATE repasses SET custo_banco_centavos = ? WHERE id = ?').run(custoPix, r.id);
+
+  razao.lancar(db, { cliente_id: cliente.id, repasse_id: r.id, tipo: 'repasse', valor_centavos: -liquido,
+    descricao: `Repasse PIX #${r.id}${manual ? ' (feito pela equipe)' : ''} · ${destino.descricao}`, data_competencia: data, data_liberacao: data, criado_por: usuario?.id ?? null });
+  if (taxa) {
+    razao.lancar(db, { cliente_id: cliente.id, repasse_id: r.id, tipo: 'taxa_repasse', valor_centavos: -taxa,
+      descricao: `Tarifa do repasse #${r.id}`, data_competencia: data, data_liberacao: data, criado_por: usuario?.id ?? null });
+  }
+  return db.prepare('SELECT * FROM repasses WHERE id = ?').get(r.id);
+}
+
 /** Cria o repasse de TUDO o que está liberado, já aprovado. Devolve null se não há o que repassar. */
 function criar(db, cliente, { usuario = null } = {}) {
   return transacao(db, () => {
-    const data = hoje();
-    const d = disponivel(db, cliente, data);
+    const d = disponivel(db, cliente, hoje());
     const valor = d.disponivel_centavos;
     const taxa = d.taxa_repasse_centavos;
     const liquido = valor - taxa;
     if (liquido <= 0) return null;
-    const destino = destinoDe(cliente);
+    return gravar(db, cliente, { valor, taxa, liquido, usuario });
+  });
+}
 
-    const r = db.prepare(`INSERT INTO repasses (cliente_id, valor_centavos, taxa_centavos, valor_liquido_centavos, meio,
-        pix_tipo, pix_chave, titular_nome, titular_documento, destino_banco, destino_agencia, destino_conta, destino_ispb, destino_tipo,
-        situacao, automatico, solicitado_por, aprovado_por, aprovado_em, criado_em)
-      VALUES (?, ?, ?, ?, 'pix', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'aprovado', 1, ?, ?, ?, ?) RETURNING *`)
-      .get(cliente.id, valor, taxa, liquido, destino.pix_tipo, destino.pix_chave, destino.titular_nome, destino.titular_documento,
-        destino.banco ?? null, destino.agencia ?? null, destino.conta ?? null, destino.ispb ?? null, destino.tipo_conta ?? null,
-        usuario?.id ?? null, usuario?.id ?? null, agora(), agora());
+// ------------------------------------------------------------------ Repasse manual
+/**
+ * Enquanto a API do banco não está ligada, o PIX não sai sozinho: a equipe faz o PIX no internet banking e
+ * registra aqui. Liga com PAYAX_REPASSE_MANUAL=1 ou, sem essa variável, no modo arquivo (CNAB) sem credenciais.
+ */
+function manual(db) {
+  if (config.repasseManual === '1') return true;
+  if (config.repasseManual === '0') return false;
+  if (config.banco.modo !== 'cnab') return false;
+  try { return !credenciaisDaConta(db, contaDe(db).id)?.client_id; } catch { return true; }
+}
 
-    // Custo do PIX no banco (resultado da PAY AX), congelado no repasse. PIX que falha não conta (ver resultado.js).
-    const custoPix = db.prepare('SELECT custo_pix_centavos FROM contas_bancarias WHERE ativa = 1 ORDER BY padrao DESC, id LIMIT 1').get()?.custo_pix_centavos ?? 0;
-    if (custoPix) db.prepare('UPDATE repasses SET custo_banco_centavos = ? WHERE id = ?').run(custoPix, r.id);
+const TARIFAS = ['tarifa_banco', 'comissao', 'tarifa_emissao'];
 
-    razao.lancar(db, { cliente_id: cliente.id, repasse_id: r.id, tipo: 'repasse', valor_centavos: -liquido,
-      descricao: `Repasse PIX #${r.id} · ${destino.descricao}`, data_competencia: data, data_liberacao: data, criado_por: usuario?.id ?? null });
-    if (taxa) {
-      razao.lancar(db, { cliente_id: cliente.id, repasse_id: r.id, tipo: 'taxa_repasse', valor_centavos: -taxa,
-        descricao: `Tarifa do repasse #${r.id}`, data_competencia: data, data_liberacao: data, criado_por: usuario?.id ?? null });
+/**
+ * De onde vem o valor a pagar ao cliente: o que entrou desde o último repasse, menos as tarifas.
+ * "saldo_anterior" fecha a conta com o que já estava no saldo antes (ajuste, estorno de repasse, sobra).
+ */
+function composicao(db, cliente, data, disponivelCentavos) {
+  const ultimo = db.prepare(`SELECT l.id, l.data_liberacao FROM lancamentos l JOIN repasses r ON r.id = l.repasse_id
+    WHERE l.cliente_id = ? AND l.tipo = 'repasse' AND r.situacao IN ('aprovado','enviado','confirmado')
+    ORDER BY l.data_liberacao DESC, l.id DESC LIMIT 1`).get(cliente.id);
+  const janela = db.prepare(`SELECT tipo, repasse_id, valor_centavos FROM lancamentos
+    WHERE cliente_id = ? AND data_liberacao <= ? AND repasse_id IS NULL
+      AND (? IS NULL OR data_liberacao > ? OR (data_liberacao = ? AND id > ?))`)
+    .all(cliente.id, data, ultimo?.id ?? null, ultimo?.data_liberacao ?? null, ultimo?.data_liberacao ?? null, ultimo?.id ?? 0);
+  const c = { boletos_pagos: 0, recebido_centavos: 0, tarifas_centavos: 0, creditado_pelo_banco_centavos: 0, outros_centavos: 0 };
+  for (const l of janela) {
+    if (l.tipo === 'credito_liquidacao') { c.boletos_pagos += 1; c.recebido_centavos += l.valor_centavos; }
+    else if (TARIFAS.includes(l.tipo)) c.tarifas_centavos += -l.valor_centavos;
+    else if (l.tipo === 'repasse') c.creditado_pelo_banco_centavos += -l.valor_centavos;
+    else c.outros_centavos += l.valor_centavos;
+  }
+  const soma = c.recebido_centavos - c.tarifas_centavos - c.creditado_pelo_banco_centavos + c.outros_centavos;
+  return { ...c, saldo_anterior_centavos: disponivelCentavos - soma, desde: ultimo?.data_liberacao ?? null };
+}
+
+/** Lista do dia: cada cliente com valor liberado, para onde mandar o PIX e quanto. */
+function aPagar(db, data = hoje()) {
+  const clientes = db.prepare(`SELECT * FROM clientes WHERE situacao <> 'encerrado'
+    ORDER BY COALESCE(nome_fantasia, razao_social)`).all();
+  const itens = [];
+  const atrasados = new Map(parados(db, data).map((x) => [x.id, x.valor_centavos]));
+  for (const c of clientes) {
+    const d = disponivel(db, c, data);
+    const liquido = d.disponivel_centavos - d.taxa_repasse_centavos;
+    if (liquido <= 0) continue;
+    let destino = null;
+    try { destino = destinoDe(c); } catch { /* sem destino: aparece com o aviso */ }
+    itens.push({
+      cliente_id: c.id,
+      cliente: c.nome_fantasia || c.razao_social,
+      razao_social: c.razao_social,
+      cnpj: c.cnpj,
+      destino,
+      disponivel_centavos: d.disponivel_centavos,
+      taxa_repasse_centavos: d.taxa_repasse_centavos,
+      a_pagar_centavos: liquido,
+      atrasado_centavos: atrasados.get(c.id) ?? 0,
+      suspenso: c.bloqueio_repasse ? { motivo: c.bloqueio_repasse } : null,
+      composicao: composicao(db, c, data, d.disponivel_centavos),
+    });
+  }
+  const pagaveis = itens.filter((x) => !x.suspenso && x.destino);
+  return {
+    manual: manual(db),
+    data,
+    clientes: pagaveis.length,
+    total_centavos: pagaveis.reduce((s, x) => s + x.a_pagar_centavos, 0),
+    itens,
+  };
+}
+
+/**
+ * Registra o PIX que a equipe fez no internet banking. O valor é o que foi pago de fato: até o total a pagar.
+ * Se entrou outro pagamento enquanto isso, a diferença continua na lista para o próximo PIX.
+ */
+function pagarManual(db, clienteId, { valor_centavos, end_to_end }, usuario) {
+  if (!manual(db)) throw new ErroNegocio('O repasse está automático (API do banco ligada): o PIX sai sozinho.', 409);
+  return transacao(db, () => {
+    const cliente = db.prepare('SELECT * FROM clientes WHERE id = ?').get(Number(clienteId));
+    if (!cliente) throw naoEncontrado('Cliente');
+    if (cliente.bloqueio_repasse) throw new ErroNegocio('Os repasses deste cliente estão suspensos por ordem legal (tela PLD).', 409);
+    const valor = Number(valor_centavos);
+    if (!Number.isInteger(valor) || valor <= 0) throw new ErroNegocio('Informe o valor do PIX feito.', 422);
+    const e2e = String(end_to_end ?? '').replace(/\s+/g, '').toUpperCase();
+    if (!/^[A-Z0-9-]{6,60}$/.test(e2e)) throw new ErroNegocio('Informe a identificação do PIX que aparece no comprovante (ID da transação / end-to-end).', 422);
+    if (db.prepare("SELECT 1 FROM repasses WHERE end_to_end = ? AND situacao = 'confirmado'").get(e2e)) {
+      throw new ErroNegocio('Esse PIX já foi registrado em outro repasse.', 409);
     }
-    return r;
+    const d = disponivel(db, cliente, hoje());
+    const taxa = d.taxa_repasse_centavos;
+    const aPagarAgora = d.disponivel_centavos - taxa;
+    if (aPagarAgora <= 0) throw new ErroNegocio('Não há valor a pagar a este cliente agora.', 409);
+    if (valor > aPagarAgora) throw new ErroNegocio(`O valor informado passa do que há para pagar (${brl(aPagarAgora)}). Confira o PIX.`, 409);
+    return gravar(db, cliente, { valor: valor + taxa, taxa, liquido: valor, manual: true, end_to_end: e2e, usuario });
   });
 }
 
 /** Repassa agora tudo o que está liberado para um cliente. Devolve o repasse (ou null). */
 async function repassar(db, cliente, { usuario = null } = {}) {
+  if (manual(db)) throw new ErroNegocio('Repasse manual: faça o PIX no internet banking e registre em Repasses → A pagar.', 409);
   if (cliente.bloqueio_repasse) throw new ErroNegocio('Os repasses deste cliente estão suspensos por ordem legal (tela PLD).', 409);
   const r = criar(db, cliente, { usuario });
   if (!r) return null;
@@ -139,6 +248,7 @@ async function repassar(db, cliente, { usuario = null } = {}) {
 
 /** Atalho para quem acabou de dar baixa num título: repassa o cliente dele, se já houver crédito. */
 async function repassarCliente(db, clienteId) {
+  if (manual(db)) return null;
   const c = db.prepare(`SELECT * FROM clientes WHERE id = ? AND situacao <> 'encerrado' AND bloqueio_repasse IS NULL
     AND (pix_chave IS NOT NULL OR destino_conta IS NOT NULL)`).get(clienteId);
   if (!c) return null;
@@ -240,6 +350,8 @@ async function enviar(db, id, { usuario = null } = {}) {
  */
 async function rotinaAutomatica(db, { usuario = null } = {}) {
   const data = hoje();
+  // Repasse manual: a equipe paga pela lista "A pagar"; a rodada não tenta PIX que não tem como sair.
+  if (manual(db)) return { data, manual: true, criados: 0, enviados: 0, falhas: 0, detalhes: [] };
   // Cliente com repasse suspenso por ordem legal fica de fora (a única exceção ao repasse imediato).
   const clientes = db.prepare(`SELECT * FROM clientes WHERE situacao <> 'encerrado' AND bloqueio_repasse IS NULL
     AND (pix_chave IS NOT NULL OR destino_conta IS NOT NULL)`).all();
@@ -289,4 +401,4 @@ function parados(db, data = hoje(), { suspensos = false } = {}) {
 /** Valor retido por ordem legal: não é "dinheiro parado", é cumprimento de ordem — aparece à parte. */
 const retidosPorOrdem = (db, data = hoje()) => parados(db, data, { suspensos: true });
 
-module.exports = { disponivel, resumoCliente, criar, repassar, repassarCliente, aprovar, cancelar, enviar, rotinaAutomatica, parados, retidosPorOrdem, destinoDe, confirmarEnvio };
+module.exports = { disponivel, resumoCliente, criar, manual, aPagar, pagarManual, repassar, repassarCliente, aprovar, cancelar, enviar, rotinaAutomatica, parados, retidosPorOrdem, destinoDe, confirmarEnvio };
