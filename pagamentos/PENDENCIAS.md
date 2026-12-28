@@ -68,6 +68,8 @@ Roteiro do teste: `ROTEIRO-TESTE-IXC.md`.
   e-CNPJ A1 em mãos antes dela (a extração do certificado público depende dele); pedir a demanda à parte para
   a API de Cobrança (boleto sem QR Code) e perguntar o caminho da API de pagamento por PIX (repasse automático).
   Na hora de gerar a credencial, parar de compartilhar a tela: o Client Secret vai direto para Integrações → Banco.
+- Em 28/12/2026 o gerente abriu a demanda (formulário de implementação) para a API de Cobrança e a de envio
+  por PIX, e confirmou que os indicadores 175 e 182 do contrato de cobrança estão ativos.
 - A fazer quando aprovarem: registrar a aplicação "PAY AX Pagamentos" nos dois produtos
   (assinatura de Produção) e pedir a credencial. Sem assinatura de Produção aprovada, o botão
   "Solicitar Credencial" fica apagado e não há Client ID nem Client Secret de Produção.
