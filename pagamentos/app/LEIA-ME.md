@@ -93,7 +93,7 @@ mkdir -p /root/app-chave && cd /root/app-chave && openssl req -x509 -newkey rsa:
 
 ## 4. Compilar
 
-1. Codemagic → o repositório → Start new build → branch `claude/awesome-hawking-11sx73`.
+1. Codemagic → o repositório → Start new build → o branch de trabalho do repositório.
 2. **App PAY AX - iPhone**: compila e já manda para o TestFlight. No iPhone, instale o app TestFlight e
    teste antes de mandar para revisão.
 3. **App PAY AX - Android**: gera o `.aab` para baixar no fim da compilação. A primeira vez ele entra à mão
